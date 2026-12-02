@@ -28,7 +28,7 @@ import { keepOnTrail, pullMailboxFor } from "./contact-trail";
 import { suggestShips } from "./cabins";
 import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
 import {
-  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords,
+  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor,
   type TripFacts, type GenieProfile,
 } from "../lib/genie-interview";
 import { liveSailings, liveSailingsOf, type LiveAnswer } from "../lib/genie-live";
@@ -167,6 +167,9 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     const { trip } = parsed;
     const profile = genieProfile(choices, trip.childAges.length > 0);
     if (!profile) return res.status(400).json({ error: "One of the questions about you has no answer. Go back and pick one." });
+    // The room: what they said outright, or a balcony unless every test for an interior room passes.
+    const verdict = roomFor(parsed.trip, choices);
+    trip.room = verdict.room;
     // The labels only word the "I picked them because" line and gate the quiet-enclave offer; food and
     // active are the two that line reads as numbers. The ship itself is chosen from `profile`.
     const axes = profileAxes(profile);
@@ -189,10 +192,10 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     if (!out) throw new Error("virtue matrix unavailable");
 
     await patch(row.id, {
-      trip, choices, answers_words: answersInWords(choices), traits: profile, axes,
+      trip: { ...trip, roomWhy: verdict.why, roomTests: verdict.tests }, choices, answers_words: answersInWords(choices), traits: profile, axes,
       suggested_ships: [...out.picks.map((p) => p.slug), ...(out.worthALook ? [out.worthALook.slug] : [])],
     });
-    return res.json({ ...out, party: partyOf(trip), noSailings: out.picks.length === 0 });
+    return res.json({ ...out, party: partyOf(trip), noSailings: out.picks.length === 0, room: verdict.room });
   } catch (err) {
     logger.error({ err }, "genie/ships failed");
     return res.status(500).json({ error: "I could not match a ship just now. Try again in a minute." });
@@ -278,6 +281,18 @@ router.post("/genie/price", async (req: Request, res: Response) => {
 // ── 5. Hand the file to Mark ─────────────────────────────────────────────────
 const ROOM_WORD: Record<string, string> = { inside: "Interior", oceanview: "Ocean view", balcony: "Balcony", suite: "Suite" };
 
+/** Why that room, and the four interior tests as they ran, for Mark's file. Nothing on a file from before the tree. */
+function roomRows(t: TripFacts): [string, string][] {
+  const x = t as TripFacts & { roomWhy?: unknown; roomTests?: unknown };
+  const out: [string, string][] = [];
+  if (typeof x.roomWhy === "string" && x.roomWhy) out.push(["Why that room", x.roomWhy]);
+  for (const test of Array.isArray(x.roomTests) ? (x.roomTests as { name?: unknown; passed?: unknown; detail?: unknown }[]) : []) {
+    if (typeof test.name !== "string") continue;
+    out.push([`Interior test: ${test.name}`, `${test.passed === true ? "Yes" : "No"}. ${typeof test.detail === "string" ? test.detail : ""}`.trim()]);
+  }
+  return out;
+}
+
 /** The whole file as rows of [label, value], for Mark's email and his dashboard. Plain words throughout. */
 export function fileRows(row: Row): [string, string][] {
   const t = row.trip;
@@ -294,6 +309,7 @@ export function fileRows(row: Row): [string, string][] {
       ["Trip length", t.nightsMin === t.nightsMax ? `${t.nightsMin} nights` : `${t.nightsMin} to ${t.nightsMax} nights`],
       ["Where", t.destination === "surprise" ? "Open: wherever the ship fits" : t.destination.replace(/_/g, " ")],
       ["Room their answers point to", ROOM_WORD[t.room] ?? t.room],
+      ...roomRows(t),
       ["Matters most aboard", t.priority], ["Budget", t.budget],
       ["Seasick", t.seasick ? "Yes" : "No"], ["First cruise", t.firstCruise ? "Yes" : "No"],
       ["Occasion", t.occasion === "none" ? "None given" : t.occasion],

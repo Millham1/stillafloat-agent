@@ -6,12 +6,13 @@ import { join } from "node:path";
 import {
   GENIE_PERSONALITY_QS, VIRTUES, ROOM_CHOICES, PRIORITY_CHOICES, BUDGET_CHOICES, DESTINATION_CHOICES, OCCASION_CHOICES,
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, type Virtue,
+  roomFor, INTERIOR_TREE, type TripFacts,
 } from "./genie-interview";
 
 const TODAY = "2026-11-24";
 const good = {
   adults: 2, childAges: [], rooms: 1, earliest: "2027-02-01", latest: "2027-03-15", nightsMin: 6, nightsMax: 8,
-  destination: "w_caribbean", room: "inside", priority: "quiet", budget: "middle", seasick: false, firstCruise: true,
+  destination: "w_caribbean", room: "crash", priority: "quiet", budget: "middle", seasick: false, firstCruise: true,
   occasion: "anniversary", mobility: false, notes: "  We want Cozumel.  ",
 };
 
@@ -119,12 +120,94 @@ test("Mark's read of the answers is sentences, with no scores in it", () => {
 test("a good trip parses, with the note trimmed", () => {
   const r = parseTrip(good, TODAY);
   assert.ok("trip" in r);
-  if ("trip" in r) { assert.equal(r.trip.room, "inside"); assert.equal(r.trip.notes, "We want Cozumel."); assert.equal(r.trip.firstCruise, true); }
+  if ("trip" in r) { assert.equal(r.trip.room, "balcony"); assert.equal(r.trip.roomScene, "crash"); assert.equal(r.trip.notes, "We want Cozumel."); assert.equal(r.trip.firstCruise, true); }
 });
 
-test("the room is asked as the Room Concierge's scene, never as a room type, and interior is one of the answers", () => {
-  assert.ok(ROOM_CHOICES.some((c) => c.value === "inside"));
+test("the room is asked as the Room Concierge's scene, never as a room type, and no scene is an interior room outright", () => {
   for (const c of ROOM_CHOICES) assert.ok(!/interior|ocean view|balcony|suite/i.test(c.label), `"${c.label}" names a room type`);
+  assert.ok(!ROOM_CHOICES.some((c) => (c.value as string) === "inside"), "an interior room is decided by the tree, never by one answer");
+  assert.deepEqual(ROOM_CHOICES.map((c) => c.value), ["crash", "oceanview", "balcony", "suite", "unsure"]);
+});
+
+// ── the interior-room logic tree (Mark, 2026-11-27) ─────────────────────────────────────────────────────
+
+/** The 17 answers with the named ones set by their wording; every other question takes its first answer unless that is a tree answer. */
+function answersWith(picks: Record<string, string>): number[] {
+  const tree = new Set([...INTERIOR_TREE.dealAnswers, ...INTERIOR_TREE.outAllDayAnswers].map(([k, l]) => `${k}|${l}`));
+  return GENIE_PERSONALITY_QS.map((q) => {
+    if (picks[q.key]) { const i = q.options.findIndex((o) => o.label === picks[q.key]); assert.ok(i >= 0, `no answer "${picks[q.key]}" on ${q.key}`); return i; }
+    const neutral = q.options.findIndex((o) => !tree.has(`${q.key}|${o.label}`));
+    return neutral;
+  });
+}
+const DEAL2 = { threeHundred: "Nothing yet. First I find out what's already included", oneSentence: "How not to overpay" };
+const BUSY2 = { seaDay: "Done six of them, and I'm annoyed about the seventh", lastNight: "There was something on this ship I never tried" };
+const tripWith = (o: Record<string, unknown>) => {
+  const r = parseTrip({ ...good, room: "crash", budget: "lean", priority: "quiet", occasion: "none", seasick: false, ...o }, TODAY);
+  assert.ok("trip" in r, JSON.stringify(r)); return (r as { trip: TripFacts }).trip;
+};
+
+test("every answer the tree reads still exists, word for word", () => {
+  for (const [key, label] of [...INTERIOR_TREE.dealAnswers, ...INTERIOR_TREE.outAllDayAnswers]) {
+    const q = GENIE_PERSONALITY_QS.find((x) => x.key === key);
+    assert.ok(q?.options.some((o) => o.label === label), `"${label}" is gone from ${key}`);
+  }
+  assert.equal(INTERIOR_TREE.dealAnswers.length, 4); assert.equal(INTERIOR_TREE.outAllDayAnswers.length, 6);
+});
+
+test("they named the room: ocean view, balcony and suite are taken at their word, whatever else they said", () => {
+  for (const scene of ["oceanview", "balcony", "suite"] as const) {
+    const v = roomFor(tripWith({ room: scene }), answersWith({ ...DEAL2, ...BUSY2 }));
+    assert.equal(v.room, scene); assert.equal(v.interiorCandidate, false); assert.equal(v.tests.length, 0);
+  }
+});
+
+test("crash and recharge is NOT an interior room by itself: without the deal answers it is a balcony", () => {
+  const v = roomFor(tripWith({ room: "crash" }), answersWith({}));
+  assert.equal(v.room, "balcony"); assert.equal(v.interiorCandidate, false);
+  assert.match(v.why, /they hunt the deal/);
+  assert.equal(v.tests.find((t) => t.name === "They are never in the room")!.passed, true, "crash and recharge passes that test by their own word");
+});
+
+test("crash and recharge + tight budget + two deal answers + no rule-out = interior candidate", () => {
+  const v = roomFor(tripWith({ room: "crash" }), answersWith(DEAL2));
+  assert.equal(v.room, "inside"); assert.equal(v.interiorCandidate, true);
+  assert.ok(v.tests.every((t) => t.passed)); assert.match(v.why, /^Interior candidate/);
+});
+
+test("no idea, pick for me: a balcony by default, an interior only when all four tests pass", () => {
+  assert.equal(roomFor(tripWith({ room: "unsure" }), answersWith({})).room, "balcony");
+  assert.equal(roomFor(tripWith({ room: "unsure" }), answersWith(DEAL2)).room, "balcony", "deal-hunting alone: still in the room");
+  assert.equal(roomFor(tripWith({ room: "unsure" }), answersWith(BUSY2)).room, "balcony", "out all day alone: no deal-hunting");
+  assert.equal(roomFor(tripWith({ room: "unsure" }), answersWith({ ...DEAL2, seaDay: BUSY2.seaDay })).room, "balcony", "one out-all-day answer is not two");
+  const v = roomFor(tripWith({ room: "unsure" }), answersWith({ ...DEAL2, ...BUSY2 }));
+  assert.equal(v.room, "inside"); assert.equal(v.interiorCandidate, true);
+});
+
+test("each test, failed alone, keeps the balcony and is named in the reason", () => {
+  const all = answersWith({ ...DEAL2, ...BUSY2 });
+  const cases: [Record<string, unknown>, RegExp][] = [
+    [{ budget: "middle" }, /the budget is tight/],
+    [{ priority: "ocean" }, /nothing rules an interior out/],
+    [{ priority: "space" }, /nothing rules an interior out/],
+    [{ seasick: true }, /nothing rules an interior out/],
+    [{ occasion: "anniversary" }, /nothing rules an interior out/],
+    [{ adults: 3 }, /nothing rules an interior out/],
+  ];
+  for (const [change, why] of cases) {
+    for (const scene of ["crash", "unsure"]) {
+      const v = roomFor(tripWith({ room: scene, ...change }), all);
+      assert.equal(v.room, "balcony", `${scene} + ${JSON.stringify(change)}`); assert.match(v.why, why);
+    }
+  }
+  const one = roomFor(tripWith({ room: "crash" }), answersWith({ threeHundred: DEAL2.threeHundred }));
+  assert.equal(one.room, "balcony", "one deal answer is not two");
+});
+
+test("a file from the old page, which sent a room type, keeps the type it sent", () => {
+  const r = parseTrip({ ...good, room: "inside" }, TODAY);
+  assert.ok("trip" in r);
+  if ("trip" in r) { assert.equal(r.trip.roomScene, null); assert.equal(roomFor(r.trip, answersWith({})).room, "inside"); }
 });
 
 test("each thing wrong with a trip comes back as one sentence saying what to fix", () => {

@@ -218,15 +218,20 @@ export const GENIE_PERSONALITY_QS: readonly GenieQuestion[] = [
  * How they picture using the room: the Room Concierge's own scene, word for word, asked inside the interview
  * after the scenes about them. The Genie never asks "what kind of room do you want" (Mark, 2026-11-26: "which
  * shouldn't be asked. That's what the interview is supposed to help determine. the ship and the room.").
- * "Crash and recharge" is the interior room.
+ *
+ * The value is the SCENE they picked, not a room type. Three of them name a room outright; "Crash and
+ * recharge" and "no idea" do not (Mark, 2026-11-27: "crash & recharge doesnt automatically mean interior"),
+ * and for those two roomFor() below decides between a balcony and an interior room.
  */
 export const ROOM_CHOICES = [
-  { label: "Crash and recharge", value: "inside" },
+  { label: "Crash and recharge", value: "crash" },
   { label: "Wake up to daylight and water", value: "oceanview" },
   { label: "Coffee outside in my pajamas", value: "balcony" },
   { label: "The room is part of the vacation", value: "suite" },
-  { label: "Honestly, no idea — pick for me", value: "balcony" },
+  { label: "Honestly, no idea — pick for me", value: "unsure" },
 ] as const;
+export type RoomScene = (typeof ROOM_CHOICES)[number]["value"];
+export type RoomType = "inside" | "oceanview" | "balcony" | "suite";
 
 export const PRIORITY_CHOICES = [
   { label: "Waking up to the ocean", value: "ocean" },
@@ -278,7 +283,10 @@ export interface TripFacts {
   nightsMin: number;
   nightsMax: number;
   destination: string;
-  room: "inside" | "oceanview" | "balcony" | "suite";
+  /** The room their answers point to. For "crash" and "unsure" it is a balcony until roomFor() has read the interview. */
+  room: RoomType;
+  /** The scene they picked on "How do you picture using your room?". null on a file from before 2026-12-02. */
+  roomScene: RoomScene | null;
   priority: "ocean" | "quiet" | "action" | "space";
   budget: "lean" | "middle" | "treat" | "sky";
   seasick: boolean;
@@ -333,8 +341,12 @@ export function parseTrip(raw: unknown, today: string): { trip: TripFacts } | { 
 
   const destination = oneOf(DESTINATION_CHOICES, r["destination"]);
   if (!destination) return { error: "Pick where you want to go, or pick Surprise me." };
-  const room = oneOf(ROOM_CHOICES, r["room"]);
-  if (!room) return { error: "Tell me how you picture using your room, or pick No idea." };
+  // The scene they picked. A page loaded before 2026-12-02 still sends a room type; that is honoured as it is.
+  const legacy = (["inside", "oceanview", "balcony", "suite"] as const).find((t) => t === r["room"]) ?? null;
+  const roomScene = oneOf(ROOM_CHOICES, r["roomScene"]) ?? oneOf(ROOM_CHOICES, r["room"]);
+  if (!roomScene && !legacy) return { error: "Tell me how you picture using your room, or pick No idea." };
+  const room: RoomType = roomScene === "oceanview" || roomScene === "suite" || roomScene === "balcony" ? roomScene
+    : roomScene ? "balcony" : legacy!;
   const priority = oneOf(PRIORITY_CHOICES, r["priority"]);
   if (!priority) return { error: "Pick what matters most once you are aboard." };
   const budget = oneOf(BUDGET_CHOICES, r["budget"]);
@@ -344,7 +356,7 @@ export function parseTrip(raw: unknown, today: string): { trip: TripFacts } | { 
 
   return {
     trip: {
-      adults, childAges, rooms, earliest, latest, nightsMin, nightsMax, destination, room, priority, budget,
+      adults, childAges, rooms, earliest, latest, nightsMin, nightsMax, destination, room, roomScene, priority, budget,
       seasick: r["seasick"] === true, firstCruise: r["firstCruise"] === true, occasion,
       mobility: r["mobility"] === true, notes,
     },
@@ -362,6 +374,99 @@ export function partyOf(trip: Pick<TripFacts, "adults" | "childAges" | "rooms">)
 /** How many people sleep in the fullest room: what a fare has to be asked for. */
 export function guestsPerRoom(trip: Pick<TripFacts, "adults" | "childAges" | "rooms">): number {
   return Math.ceil((trip.adults + trip.childAges.length) / trip.rooms);
+}
+
+// ── which room: a balcony unless every test for an interior room passes ──────────────────────────────
+//
+// Mark, 2026-11-27: "if given a choice pick the balcony. figure out how to identify a candidate for an
+// interior room", then on the first tree: "crash & recharge doesnt automatically mean interior". The tree he
+// was shown and corrected:
+//
+//   "Wake up to daylight and water" / "Coffee outside in my pajamas" / "The room is part of the vacation"
+//        -> they told us: ocean view / balcony / suite.
+//   "Crash and recharge" or "Honestly, no idea"  -> a BALCONY, unless all four of these hold:
+//     1. the budget answer is "There's a number, and we respect it";
+//     2. at least two of the four deal-hunting answers;
+//     3. they are never in the room: "Crash and recharge" says so outright, otherwise at least two of the six
+//        out-all-day answers;
+//     4. nothing rules an interior out: what matters most is the ocean or space, someone gets seasick, an
+//        anniversary or honeymoon, or more than two people in the room.
+//
+// The answers are named by question and wording, so a reworded or reordered question fails the test
+// instead of silently reading a different answer.
+
+const DEAL_ANSWERS: readonly [string, string][] = [
+  ["threeHundred", "Nothing yet. First I find out what's already included"],
+  ["oneSentence", "How not to overpay"],
+  ["airportStory", "We paid half what you'd think"],
+  ["steakhouse", "Skip it. The included dinner is already more than I eat at home"],
+];
+const OUT_ALL_DAY_ANSWERS: readonly [string, string][] = [
+  ["seaDay", "Done six of them, and I'm annoyed about the seventh"],
+  ["threeHundred", "The thing with a harness and a waiver"],
+  ["nextLoungers", "They've been asleep since nine. It's a vacation, do something"],
+  ["oneSentence", "What not to miss"],
+  ["airportStory", "We never did the same thing twice"],
+  ["lastNight", "There was something on this ship I never tried"],
+];
+export const INTERIOR_TREE = { dealAnswers: DEAL_ANSWERS, outAllDayAnswers: OUT_ALL_DAY_ANSWERS, dealNeeded: 2, outAllDayNeeded: 2 } as const;
+
+/** Which of the listed answers they gave, as [scene title, their words]. */
+function gave(list: readonly [string, string][], choices: readonly number[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [key, label] of list) {
+    const qi = GENIE_PERSONALITY_QS.findIndex((q) => q.key === key);
+    const q = GENIE_PERSONALITY_QS[qi];
+    if (q && q.options[choices[qi] ?? -1]?.label === label) out.push([q.title, label]);
+  }
+  return out;
+}
+
+export interface RoomVerdict {
+  room: RoomType;
+  /** true only when "crash" or "unsure" passed all four tests. */
+  interiorCandidate: boolean;
+  /** One plain sentence for Mark's file: why this room. */
+  why: string;
+  /** The four tests as run (empty when they named the room themselves). */
+  tests: { name: string; passed: boolean; detail: string }[];
+}
+
+/** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
+export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
+  const scene = trip.roomScene;
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [] };
+  const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
+  if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
+    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [] };
+  }
+  const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);
+  const perRoom = guestsPerRoom(trip);
+  const ruledOut = [
+    trip.priority === "ocean" ? "what matters most to them is waking up to the ocean" : null,
+    trip.priority === "space" ? "what matters most to them is room to spread out" : null,
+    trip.seasick ? "someone gets seasick" : null,
+    trip.occasion === "anniversary" ? "it is an anniversary or honeymoon" : null,
+    perRoom > 2 ? `${perRoom} people share the room` : null,
+  ].filter((x): x is string => x !== null);
+  const quote = (l: [string, string][]) => l.map(([, a]) => `"${a}"`).join("; ");
+  const tests = [
+    { name: "The budget is tight", passed: trip.budget === "lean",
+      detail: trip.budget === "lean" ? `"There's a number, and we respect it"` : "They did not pick the tight-budget answer" },
+    { name: "They hunt the deal", passed: deals.length >= INTERIOR_TREE.dealNeeded,
+      detail: deals.length ? `${deals.length} of 4: ${quote(deals)}` : "None of the four deal answers" },
+    { name: "They are never in the room", passed: scene === "crash" || busy.length >= INTERIOR_TREE.outAllDayNeeded,
+      detail: scene === "crash" ? `They said so: "Crash and recharge"` : busy.length ? `${busy.length} of 6: ${quote(busy)}` : "None of the six out-all-day answers" },
+    { name: "Nothing rules an interior out", passed: ruledOut.length === 0,
+      detail: ruledOut.length ? `Ruled out: ${ruledOut.join("; ")}` : "No rule-out applies" },
+  ];
+  const failed = tests.filter((t) => !t.passed);
+  if (failed.length === 0) {
+    return { room: "inside", interiorCandidate: true, tests,
+      why: `Interior candidate: they said "${said}", and the budget, the deal-hunting, the time out of the room and the rule-outs all point to an interior.` };
+  }
+  return { room: "balcony", interiorCandidate: false, tests,
+    why: `Balcony: they said "${said}", and an interior needs all four tests. Not met: ${failed.map((t) => t.name.toLowerCase()).join("; ")}.` };
 }
 
 /** What the answers add up to: where the person sits on each virtue, and how much each one counts. */
