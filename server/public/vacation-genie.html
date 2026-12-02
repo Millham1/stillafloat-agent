@@ -476,9 +476,9 @@ const TRIP_QS = [
    the room). Values are the server's (parseTrip). */
 const ROOM_QS = [
   { key:"room", q:"How do you picture using your room?", opts:[
-      ["Crash and recharge","inside"],["Wake up to daylight and water","oceanview"],
+      ["Crash and recharge","crash"],["Wake up to daylight and water","oceanview"],
       ["Coffee outside in my pajamas","balcony"],["The room is part of the vacation","suite"],
-      ["Honestly, no idea — pick for me","balcony"]] },
+      ["Honestly, no idea — pick for me","unsure"]] },
   { key:"priority", q:"What matters most once you're aboard?", opts:[
       ["Waking up to the ocean","ocean"],["Peace and quiet","quiet"],
       ["Being near the action","action"],["Room to spread out","space"]] },
@@ -771,7 +771,7 @@ class VacationGenieFlow {
         <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.reveal()">Try again</button></div>`;
       return;
     }
-    this.party=d.party; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||"";
+    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||"";
     await this.drawReveal();
   }
   async drawReveal(){
@@ -895,6 +895,9 @@ class VacationGenieFlow {
       : {lead:`for both of you${extra}`, rest:`${money(Math.round(fa.price/2))} per person, ${tax}`};
     return {lead:"", rest:`The line's advertised price, ${tax}. I'll confirm on the call whether it is per person.`};
   }
+  /* The room their answers point to. The server decides it with the ships (a balcony unless every test for an
+     interior room passes); until then, what the scene itself says. */
+  roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
   fareFor(type){
     const f=this.priced&&this.priced.fares;
     return (f&&f.fares||[]).find(fa=>fa.type===type)||null;
@@ -904,8 +907,8 @@ class VacationGenieFlow {
     const people=t.adults+t.childAges.length;
     let body;
     if(f&&f.fares&&f.fares.length){
-      const rows=f.fares.map(fa=>`<div class="g-fare${fa.type===t.room?" mine":""}">
-        <div><span class="t">${ROOM_WORD[fa.type]}${fa.type===t.room?" — the one your answers point to":""}</span>
+      const rows=f.fares.map(fa=>`<div class="g-fare${fa.type===this.roomPointed()?" mine":""}">
+        <div><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?" — the one your answers point to":""}</span>
         <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):(fa.status==="sold_out"?"Sold out on this sailing":"No fare listed today")}</span>
         ${s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:""}</div>
         <b>${fa.price!=null?money(fa.price):"—"}</b></div>`).join("");
@@ -917,8 +920,8 @@ class VacationGenieFlow {
     } else {
       body=`<p class="re-intro">I can't pull a live fare for this sailing from here, so I'll price it by hand and send it with your quote.
         You lose nothing by going on. Pick your room and send it over.</p>
-        ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${["inside","oceanview","balcony","suite"].map(ty=>`<div class="g-fare${ty===t.room?" mine":""}">
-          <div><span class="t">${ROOM_WORD[ty]}${ty===t.room?" — the one your answers point to":""}</span>
+        ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${["inside","oceanview","balcony","suite"].map(ty=>`<div class="g-fare${ty===this.roomPointed()?" mine":""}">
+          <div><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?" — the one your answers point to":""}</span>
           <button class="re-btn no see" onclick="VG.rooms('${ty}')">Show me ${ROOM_WORD[ty].toLowerCase()} rooms &rarr;</button></div><b>—</b></div>`).join("")}</div>`:""}`;
     }
     const next=s.hasRooms
@@ -937,7 +940,7 @@ class VacationGenieFlow {
   async rooms(type){
     this.push('drawPrice');
     const s=this.shipPick, t=this.trip;
-    this.roomType=ROOM_WORD[type]?type:t.room;
+    this.roomType=ROOM_WORD[type]?type:this.roomPointed();
     this.busy("Your rooms",`Reading the deck plans for ${esc(s.ship)}…`,"Checking every cabin on that hull against what you told me.");
     let d=null;
     try{
@@ -958,7 +961,7 @@ class VacationGenieFlow {
        read"): the room type and what it costs, the cabin and its deck in plain dark type, why I picked it. */
     const picks=d.picks.map(p=>{
       const f=p.facts||{}, on=this.picked.has(p.cabin);
-      const type=roomTypeOf(f.category,this.roomType||this.trip.room), fa=this.fareFor(type);
+      const type=roomTypeOf(f.category,this.roomType||this.roomPointed()), fa=this.fareFor(type);
       const w=fa&&fa.price!=null?this.priceWords(fa):null;
       const price=w?`<b>${money(fa.price)}${w.lead?` <span>${w.lead}</span>`:""}</b><small>${w.rest}</small>`
         :fa&&fa.status==="sold_out"?`<small>Sold out on this sailing at the public price. I'll check what I can get.</small>`
