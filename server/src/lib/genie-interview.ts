@@ -428,6 +428,9 @@ export interface RoomVerdict {
   interiorCandidate: boolean;
   /** One plain sentence for Mark's file: why this room. */
   why: string;
+  /** The same reason said to the visitor, on the ship cards (Mark, 2026-12-02: the reason "should also
+   *  tell them what room category you are suggesting and why"). */
+  toThem: string;
   /** The four tests as run (empty when they named the room themselves). */
   tests: { name: string; passed: boolean; detail: string }[];
 }
@@ -435,10 +438,13 @@ export interface RoomVerdict {
 /** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
 export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
   const scene = trip.roomScene;
-  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [] };
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: "It is the room you asked for." };
   const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
   if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
-    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [] };
+    const toThem = scene === "oceanview" ? "You told me you want to wake up to daylight and water."
+      : scene === "balcony" ? "You told me you want coffee outside in your pajamas."
+      : "You told me the room is part of the vacation.";
+    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [], toThem };
   }
   const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);
   const perRoom = guestsPerRoom(trip);
@@ -461,11 +467,22 @@ export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdic
       detail: ruledOut.length ? `Ruled out: ${ruledOut.join("; ")}` : "No rule-out applies" },
   ];
   const failed = tests.filter((t) => !t.passed);
+  const opener = scene === "crash" ? "You said the room is for crashing and recharging" : "You left the room to me";
   if (failed.length === 0) {
     return { room: "inside", interiorCandidate: true, tests,
+      toThem: `${opener}. You watch the fare and you are out of the room all day, so the money does more for you on the trip than on a window.`,
       why: `Interior candidate: they said "${said}", and the budget, the deal-hunting, the time out of the room and the rule-outs all point to an interior.` };
   }
+  // The first reason that holds, said to them: what they told us outright before what we inferred.
+  const because = trip.priority === "ocean" ? "you told me waking up to the ocean matters most to you"
+    : trip.priority === "space" ? "you told me room to spread out matters most to you"
+    : trip.seasick ? "someone with you gets seasick, and fresh air and a view of the horizon help"
+    : trip.occasion === "anniversary" ? "this is an anniversary trip, and that is not the week to go without a view"
+    : perRoom > 2 ? `${perRoom} of you share the room, and the balcony is the extra space`
+    : trip.budget !== "lean" ? "your budget has room for it, and it is the room most people are glad they paid for"
+    : "you did not sound like someone who wants the lowest fare at any cost, and it is the room most people are glad they paid for";
   return { room: "balcony", interiorCandidate: false, tests,
+    toThem: `${opener}. I would still put you in a balcony: ${because}.`,
     why: `Balcony: they said "${said}", and an interior needs all four tests. Not met: ${failed.map((t) => t.name.toLowerCase()).join("; ")}.` };
 }
 

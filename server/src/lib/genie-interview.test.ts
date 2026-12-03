@@ -336,3 +336,21 @@ test("shipFit: the matrix row never reaches the visitor (the page shows words on
   assert.ok(html.includes("Why she fits you"), "the ship card lost its reason");
   assert.ok(!/s\.virtues/.test(html), "the page must not read the matrix row");
 });
+
+test("roomFor: the reason said to the visitor names what they told us (Mark, 2026-12-02)", () => {
+  assert.match(roomFor(tripWith({ room: "balcony" }), answersWith({})).toThem, /coffee outside/);
+  assert.match(roomFor(tripWith({ room: "oceanview" }), answersWith({})).toThem, /daylight and water/);
+  assert.match(roomFor(tripWith({ room: "suite" }), answersWith({})).toThem, /part of the vacation/);
+  const ocean = roomFor(tripWith({ room: "crash", priority: "ocean" }), answersWith({}));
+  assert.equal(ocean.room, "balcony");
+  assert.match(ocean.toThem, /^You said the room is for crashing.*still put you in a balcony.*waking up to the ocean/);
+  const left = roomFor(tripWith({ room: "unsure", seasick: true }), answersWith({}));
+  assert.match(left.toThem, /^You left the room to me.*seasick/);
+  for (const scene of ["crash", "unsure"]) {
+    const v = roomFor(tripWith({ room: scene }), answersWith({ ...DEAL2, ...BUSY2 }));
+    if (v.room === "inside") assert.match(v.toThem, /out of the room all day/);
+  }
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(html.includes("The room I'd put you in"), "the ship card lost the room line");
+  assert.ok(!html.includes(">Interior from<"), "the sailing price must name the room it is for");
+});

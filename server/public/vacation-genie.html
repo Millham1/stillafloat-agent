@@ -202,6 +202,7 @@ input#shipSearch:focus{border-color:#023e6e}
 .vg-fits{margin:2px 0 0;padding-left:20px}
 .vg-fits li{font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600;margin:3px 0}
 .vg-part.fit .vg-miss{margin-top:6px;font-weight:500}
+.vg-part.fit .vg-roomline{margin-top:8px;padding-top:8px;border-top:1px solid rgba(2,62,110,.2);font-weight:500}
 .salty{display:flex;gap:11px;align-items:center;background:rgba(76,29,149,.07);border:1px solid rgba(76,29,149,.2);border-radius:14px;padding:9px 13px}
 .salty img{width:clamp(42.8px,4.16vw,65.5px);height:clamp(42.8px,4.16vw,65.5px);border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff;box-shadow:0 2px 8px rgba(4,17,46,.18)}
 .salty .sl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#46216f;display:block;margin-bottom:2px}
@@ -339,6 +340,7 @@ textarea.g-in{min-height:90px;resize:vertical}
 .g-sail-price .fa{font-size:clamp(26px,2.5vw,40px);font-weight:900;color:#07183f!important;margin:2px 0 1px}
 .g-sail-price .fb{font-size:clamp(14.5px,1.15vw,18.5px);font-weight:800;color:#07183f!important}
 .g-sail-price .ft{font-size:clamp(12px,.9vw,14px);font-weight:500;margin-top:3px}
+.g-sail-price .fm{font-size:clamp(12px,.9vw,14px);font-weight:800;color:#8a3b00!important;margin-top:4px;max-width:15em}
 @media (max-width:560px){ .g-sail{flex-direction:column;align-items:stretch;gap:8px}
   .g-sail-price{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:0 7px;
     min-width:0;padding:8px 0 0;border-left:0;border-top:1px solid rgba(2,62,110,.22)} .g-sail-price .ft{flex-basis:100%} }
@@ -787,7 +789,7 @@ class VacationGenieFlow {
         <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.reveal()">Try again</button></div>`;
       return;
     }
-    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||"";
+    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||""; this.roomWhy=d.roomWhy||"";
     await this.drawReveal();
   }
   async drawReveal(){
@@ -839,7 +841,8 @@ class VacationGenieFlow {
       ${(dest&&dest!=="surprise")?`<p style="margin:2px 0 6px;font-size:15px;font-weight:800;color:#023e6e">⚓ Sails ${REGION_NAMES[dest]||dest} in your dates</p>`:""}
       ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
         <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
-        ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}</div>`:""}
+        ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}
+        ${this.roomLine(s)}</div>`:""}
       ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Our Conga Line rating — how many join the dance</p>
       <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';
         return [1,2,3,4,5].map(n=>n<=full?`<span class="dancer"><img src="${DANCERS[n]}" alt=""></span>`
@@ -883,7 +886,7 @@ class VacationGenieFlow {
     const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
       <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
       ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}</span>
-      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">Interior from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span></span>`:""}</button>`).join("");
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">No ${ROOM_WORD[x.wantedMissing].toLowerCase()} fare listed for this date</span>`:""}</span>`:""}</button>`).join("");
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
@@ -916,6 +919,13 @@ class VacationGenieFlow {
   }
   /* The room their answers point to. The server decides it with the ships (a balcony unless every test for an
      interior room passes); until then, what the scene itself says. */
+  /* The room we are suggesting and why, said on every ship card, with that room's lowest fare on this ship
+     in their dates when the fare service lists one (Mark, 2026-12-02). */
+  roomLine(s){
+    const ty=this.roomPointed(), f=s.roomFrom;
+    const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
+    return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
+  },
   roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
   fareFor(type){
     const f=this.priced&&this.priced.fares;
