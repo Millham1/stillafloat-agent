@@ -32,7 +32,7 @@ import {
   type TripFacts, type GenieProfile, ADD_ON_WORD, cleanAddOns } from "../lib/genie-interview";
 import { liveSailings, liveSailingsOf, shownPrice, type LiveAnswer } from "../lib/genie-live";
 import {
-  fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine,
+  fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine, fareAcross,
   type SailingFares, type SailingRow, type SailingChoice,
 } from "../lib/genie-pricing";
 
@@ -177,28 +177,41 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     // length. It answers for the eleven lines it carries; the table answers for the rest.
     const { live, carried } = await liveFor(trip);
 
-    const out = await suggestShips({
+    // The suggested room's fare across a ship's sailings in their dates: the same Fare the price card shows,
+    // figure or not, with the same words when there is none (genie-pricing fareAcross / fareSaid). One
+    // place: the gate below and the ship card both read it.
+    const roomFare = (shipName: string) => {
+      const hers = live ? liveSailingsOf(live, shipName) ?? [] : [];
+      return fareAcross(hers.map((x) => x.fares.find((f) => f.type === verdict.room)), verdict.room, row.lang);
+    };
+    // A ship is offered only when she has a sailing inside their dates, at their length, to where they
+    // want to go (the same test the sailing list applies after they pick her), AND, Mark 2026-12-03, a
+    // price to show for the room we are suggesting: "If a price is unavailable or sold out, select the
+    // next best ships." A ship whose room is sold out or has no price is passed over for the next best fit.
+    const suggest = (needFare: boolean) => suggestShips({
       personality: axes, party: partyOf(trip), budget: trip.budget, destination: trip.destination,
       traits: { food: profile.target.dining, active: profile.target.activity }, profile,
-      // A ship is offered only when she has a sailing inside their dates, at their length, to where
-      // they want to go: the same test the sailing list applies after they pick her.
       available: async (ships) => {
         const open = new Set<string>();
-        await Promise.all(ships.map(async (sh) => { if (await sailsTheTrip(sh.ship, trip, live, carried)) open.add(sh.slug); }));
+        await Promise.all(ships.map(async (sh) => {
+          if (needFare && roomFare(sh.ship).price === null) return;
+          if (await sailsTheTrip(sh.ship, trip, live, carried)) open.add(sh.slug);
+        }));
         return open;
       },
     }, row.lang);
+    // When no ship that sails the trip has a price for that room (the fare service gave no answer, or it
+    // does not carry these lines), the page is never left empty: the best fits are shown and each card
+    // says the price is unavailable.
+    let out = await suggest(true);
+    if (out && out.picks.length === 0) out = await suggest(false);
     if (!out) throw new Error("virtue matrix unavailable");
 
     // Why each ship fits THIS person, from the same profile and matrix row that chose her. The matrix
     // row itself stays on the server.
     const withFit = <T extends { ship: string; virtues?: Record<string, number> }>(sh: T) => {
       const { virtues, ...rest } = sh;
-      // The lowest fare for the suggested room on her sailings in their dates, when the fare service lists her.
-      const hers = live ? liveSailingsOf(live, sh.ship) ?? [] : [];
-      const priced = hers.filter((x) => x.prices[verdict.room] !== undefined && x.basis !== "unconfirmed")
-        .sort((a, b) => a.prices[verdict.room]! - b.prices[verdict.room]!)[0];
-      const roomFrom = priced ? { type: verdict.room, price: priced.prices[verdict.room]!, basis: priced.basis } : null;
+      const roomFrom = roomFare(sh.ship);
       return { ...rest, fit: shipFit(profile, trip, virtues ?? {}), roomFrom };
     };
     // Ships shown together never repeat a sentence: a line an earlier ship used gets its second wording.
@@ -234,7 +247,7 @@ router.post("/genie/sailings", async (req: Request, res: Response) => {
     const { live, carried } = await liveFor(row.trip);
     const listed = live ? liveSailingsOf(live, ship.ship) : null;
     // Each sailing's price is the room their answers point to, not the interior (Mark, 2026-12-02).
-    const sailings: SailingChoice[] = listed ? listed.slice(0, 12).map((x) => ({ ...x, ...shownPrice(x.prices, row.trip!.room) }))
+    const sailings: SailingChoice[] = listed ? listed.slice(0, 12).map((x) => ({ ...x, ...shownPrice(x.prices, row.trip!.room, x.fares) }))
       : live?.complete && isCarried(ship.ship, carried) ? []
       : sailingChoices(await plannedRowsFor(ship.ship, row.trip), row.trip);
     await patch(row.id, { ship_slug: ship.slug, ship_name: ship.ship, ship_line: ship.line, sailing: null, fares: null, cabins: null });
@@ -350,7 +363,7 @@ export function fileRows(row: Row): [string, string][] {
   else if (row.sailing) out.push(["Fare shown", "None: no fare came back for this sailing"]);
   if (row.room_asked && ROOM_WORD[row.room_asked]) {
     const f = row.fares?.fares.find((x) => x.type === row.room_asked);
-    out.push(["Room type they asked for", `${ROOM_WORD[row.room_asked]}${f?.status === "sold_out" ? " (showed as sold out at the public price: check what you can get)" : ""}`]);
+    out.push(["Room type they asked for", `${ROOM_WORD[row.room_asked]}${f?.status === "sold_out" ? " (showed as sold out at the public price: check what you can get)" : f && f.price === null ? " (showed as: This price is currently unavailable. Check what you can get)" : ""}`]);
   }
   if (row.cabins?.length) out.push(["Cabins they picked", row.cabins.join(", ")]);
   if (row.add_ons) out.push(["Price into the quote", row.add_ons.length ? row.add_ons.map((k) => ADD_ON_WORD[k] ?? k).join(", ") : "Nothing extra: just the cruise"]);

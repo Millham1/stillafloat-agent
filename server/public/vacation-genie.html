@@ -299,6 +299,7 @@ details.cat-info p{font-size:clamp(13.9px,1.13vw,18.9px);line-height:1.55;color:
 .vg-roomprice{margin:8px 0 2px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:#07183f}
 .vg-roomprice span{font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#023e6e}
 .vg-roomprice b{font-size:clamp(24px,2.1vw,32px);font-weight:900}
+.vg-roomprice b.vg-nofare{font-size:clamp(17px,1.35vw,21px);line-height:1.25;color:#8a3b00}
 .vg-roomprice em{font-style:normal;font-size:14px;font-weight:600;flex-basis:100%}
 .vg-review{margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
 .vg-review summary{cursor:pointer;font-weight:800;color:#023e6e;font-size:15.5px;padding:4px 0}
@@ -823,6 +824,11 @@ function longDate(iso){
   const d=new Date(iso+"T12:00:00Z");
   return d.toLocaleDateString("en-US",{weekday:"short",month:"long",day:"numeric",year:"numeric",timeZone:"UTC"});
 }
+/* A fare with no figure, on every card (ship card, sailing list, price card, room card): the server's own
+   words for it (lib/genie-pricing.ts fareSaid: "Sold Out." or "This price is currently unavailable."),
+   then what happens next. Nothing else on this page words a missing fare. */
+const NO_FARE_NEXT="I'll check what I can get.";
+function noFare(fa){ return (fa&&fa.said)||"This price is currently unavailable."; }
 function money(n){ return "$"+Number(n).toLocaleString("en-US"); }
 function todayIso(){ return new Date().toISOString().slice(0,10); }
 /* A plain calendar mark, drawn in the page's navy: no box of its own, it sits inside the date pill (Mark, 2026-12-02). */
@@ -1307,7 +1313,7 @@ class VacationGenieFlow {
     const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
       <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
       ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}</span>
-      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">No ${ROOM_WORD[x.wantedMissing].toLowerCase()} fare listed for this date</span>`:""}</span>`:""}</button>`).join("");
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">${ROOM_WORD[x.wantedMissing]}: ${x.wantedSaid||noFare(null)}</span>`:""}</span>`:""}</button>`).join("");
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
@@ -1350,8 +1356,8 @@ class VacationGenieFlow {
   }
   roomPrice(s){
     const ty=this.roomPointed(), f=s.roomFrom, w=ROOM_WORD[ty];
-    return f&&f.type===ty?`<p class="vg-roomprice"><span>${w} from</span><b>${money(f.price)}</b><em>${f.basis==="room"?"for two":"per person"}, taxes and fees included</em></p>`
-      :`<p class="vg-roomprice"><em>I'll price her ${w.toLowerCase()} rooms with your quote.</em></p>`;
+    if(f&&f.type===ty&&f.price!=null) return `<p class="vg-roomprice"><span>${w} from</span><b>${money(f.price)}</b><em>${f.basis==="room"?"for two":"per person"}, taxes and fees included</em></p>`;
+    return `<p class="vg-roomprice"><span>${w}</span><b class="vg-nofare">${noFare(f&&f.type===ty?f:null)}</b><em>${NO_FARE_NEXT}</em></p>`;
   }
   roomTop(){ const ty=this.roomPointed(), w=ROOM_WORD[ty];
     return `<p class="vg-roomtop"><b>The room I'd put you in: ${/^[aeiou]/i.test(w)?"an":"a"} ${w.toLowerCase()}.</b> ${esc(this.roomWhy)}</p>`; }
@@ -1370,8 +1376,8 @@ class VacationGenieFlow {
     if(f&&f.fares&&f.fares.length){
       const rows=this.roomOrder(f.fares.map(fa=>fa.type)).map(ty=>f.fares.find(fa=>fa.type===ty)).map(fa=>`<div class="g-fare gf${fa.type===this.roomPointed()?" mine":""}">
         <div class="gf-txt"><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span>
-        <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):(fa.status==="sold_out"?"Sold out at the public price. I'll check what I can get.":"No fare listed today")}</span></div>
-        ${fa.status==="sold_out"?`<button class="re-btn no see" onclick="VG.roomType='${fa.type}';VG.addOnsAsk()">Have me check on ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:"<span></span>"}
+        <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):`${noFare(fa)} ${NO_FARE_NEXT}`}</span></div>
+        ${fa.price==null?`<button class="re-btn no see" onclick="VG.roomType='${fa.type}';VG.addOnsAsk()">Have me check on ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:"<span></span>"}
         <b>${fa.price!=null?money(fa.price):"—"}</b></div>`).join("");
       const partyNote=(Math.ceil(people/t.rooms)>2)
         ?`<p class="re-intro" style="font-size:15.5px">These are the fares for two in a room. You have more than two in a room, so I'll price the extra guests for you. Third and fourth guests usually cost a good deal less.</p>`:"";
@@ -1380,7 +1386,7 @@ class VacationGenieFlow {
         against the group rates and extras I can get that the public price doesn't show.</p>
         <div class="re-choices" style="margin-top:12px;justify-content:flex-start">__NEXT__</div></div></div>`;
     } else {
-      body=`<p class="re-intro">I can't pull a live fare for this sailing from here, so I'll price it by hand and send it with your quote.
+      body=`<p class="re-intro">${noFare(null)} I'll price this sailing by hand and send it with your quote.
         You lose nothing by going on. Pick your room and send it over.</p>
         ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.roomOrder(["inside","oceanview","balcony","suite"]).map(ty=>`<div class="g-fare gf${ty===this.roomPointed()?" mine":""}">
           <div class="gf-txt"><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span></div>
@@ -1400,7 +1406,7 @@ class VacationGenieFlow {
   /* ── 7. the rooms: the Room Concierge's own picks ── */
   /* `type` = the room type to show: the one their answers point to, or one they chose on the price card. */
   async rooms(type){
-    { const fa=this.fareFor(ROOM_WORD[type]?type:this.roomPointed()); if(fa&&fa.status==="sold_out") return; }  /* a sold-out room type has no rooms to show */
+    { const fa=this.fareFor(ROOM_WORD[type]?type:this.roomPointed()); if(fa&&fa.price==null) return; }  /* a room type with no fare has no room picks: it goes to Mark to check */
     this.push('drawPrice');
     const s=this.shipPick, t=this.trip;
     this.roomType=ROOM_WORD[type]?type:this.roomPointed();
@@ -1425,14 +1431,13 @@ class VacationGenieFlow {
     const types=d.picks.map(p=>roomTypeOf((p.facts||{}).category,this.roomType||this.roomPointed())), same=types.every(t=>t===types[0]);
     let sum="";
     if(same){ const fa=this.fareFor(types[0]), w=fa&&fa.price!=null?this.priceWords(fa):null;
-      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(fa.price)}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:(fa&&fa.status==="sold_out"?"<span>Sold out on this sailing at the public price. I'll check what I can get.</span>":"<span>I'll price this room with your quote.</span>")} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
+      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(fa.price)}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:`<span>${noFare(fa)} ${NO_FARE_NEXT}</span>`} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
     const picks=d.picks.map(p=>{
       const f=p.facts||{}, on=this.picked.has(p.cabin);
       const type=roomTypeOf(f.category,this.roomType||this.roomPointed()), fa=this.fareFor(type);
       const w=fa&&fa.price!=null?this.priceWords(fa):null;
       const price=w?`<b>${money(fa.price)}${w.lead?` <span>${w.lead}</span>`:""}</b><small>${w.rest}</small>`
-        :fa&&fa.status==="sold_out"?`<small>Sold out on this sailing at the public price. I'll check what I can get.</small>`
-        :`<small>I'll price this room with your quote.</small>`;
+        :`<small>${noFare(fa)} ${NO_FARE_NEXT}</small>`;
       /* The line's own name for the room only when it says more than the tag does ("Infinite Veranda"). */
       const own=f.category&&f.category.trim().toLowerCase()!==ROOM_WORD[type].toLowerCase()?f.category:null;
       const where=[`Cabin ${p.cabin}`,f.deck?`Deck ${f.deck}`:null,own].filter(Boolean).join(" · ");

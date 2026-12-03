@@ -99,9 +99,40 @@ test("a sailing with no interior fare is still a sailing (three of Mark's 22 had
 });
 
 test("the price shown is the suggested room's; when the line lists none, the nearest type and it says so", () => {
-  assert.deepEqual(shownPrice({ inside: 533, oceanview: 928, balcony: 1153 }, "balcony"), { fromPrice: 1153, priceType: "balcony", wantedMissing: null });
-  assert.deepEqual(shownPrice({ inside: 950, oceanview: 1180, suite: 2200 }, "balcony"), { fromPrice: 1180, priceType: "oceanview", wantedMissing: "balcony" });
-  assert.deepEqual(shownPrice({ suite: 2200 }, "balcony"), { fromPrice: 2200, priceType: "suite", wantedMissing: "balcony" });
-  assert.deepEqual(shownPrice({ inside: 533 }, "inside"), { fromPrice: 533, priceType: "inside", wantedMissing: null });
-  assert.deepEqual(shownPrice({}, "balcony"), { fromPrice: null, priceType: null, wantedMissing: "balcony" });
+  assert.deepEqual(shownPrice({ inside: 533, oceanview: 928, balcony: 1153 }, "balcony"), { fromPrice: 1153, priceType: "balcony", wantedMissing: null, wantedSaid: null });
+  assert.deepEqual(shownPrice({ inside: 950, oceanview: 1180, suite: 2200 }, "balcony"), { fromPrice: 1180, priceType: "oceanview", wantedMissing: "balcony", wantedSaid: "This price is currently unavailable." });
+  assert.deepEqual(shownPrice({ suite: 2200 }, "balcony"), { fromPrice: 2200, priceType: "suite", wantedMissing: "balcony", wantedSaid: "This price is currently unavailable." });
+  assert.deepEqual(shownPrice({ inside: 533 }, "inside"), { fromPrice: 533, priceType: "inside", wantedMissing: null, wantedSaid: null });
+  assert.deepEqual(shownPrice({}, "balcony"), { fromPrice: null, priceType: null, wantedMissing: "balcony", wantedSaid: "This price is currently unavailable." });
+});
+
+test("one fare reader for every card: the ship card, the sailing list and the price card say the same thing about a missing fare", async () => {
+  const { liveSailingsFromRows, shownPrice } = await import("./genie-live");
+  const { faresFromRows, fareAcross, fareSaid, fareLine } = await import("./genie-pricing");
+  const row = (code: string, status: string, price: number | null, date = "2027-01-24") => ({
+    shipHydrated: { fullName: "Celebrity Beyond", cruiseLineCode: "CE" }, cruiseLineCode: "CE", departureDate: date, duration: 7,
+    roomTypeCategoryCode: code, availabilityStatus: status, roomPriceWithTaxesFees: price ?? undefined,
+  });
+  // As the fare service answered on 2026-12-03 for Celebrity Beyond, 24 Jan 2027.
+  const rows = [row("B", "unavailable", null), row("I", "available", 1160.82), row("O", "unavailable", null), row("S", "available", 2499.32)] as never;
+  const [live] = liveSailingsFromRows(rows);
+  const card = faresFromRows(rows, { shipName: "Celebrity Beyond", lineCode: "CE", start: "2027-01-24", nights: 7, guests: 2 }, new Date("2026-12-03T00:00:00Z"));
+  // The sailing the ship card reads and the price card's fares are the same fares.
+  assert.deepEqual(live!.fares, card.fares);
+  assert.deepEqual(live!.prices, { inside: 1161, suite: 2499 });
+  const shipCard = fareAcross([live!.fares.find((f) => f.type === "balcony")], "balcony");
+  const priceCard = card.fares.find((f) => f.type === "balcony")!;
+  assert.equal(shipCard.said, "This price is currently unavailable.");
+  assert.equal(priceCard.said, shipCard.said);
+  assert.equal(shownPrice(live!.prices, "balcony", live!.fares).wantedSaid, shipCard.said);
+  assert.ok(fareLine(priceCard, 2).includes("This price is currently unavailable."));
+  // Sold out is said as sold out, and only when every sailing that lists the room says so.
+  const so = liveSailingsFromRows([row("B", "sold_out", null), row("B", "sold_out", null, "2027-01-31")] as never);
+  assert.equal(fareAcross(so.map((x) => x.fares[0]), "balcony").said, "Sold Out.");
+  const mixed = liveSailingsFromRows([row("B", "sold_out", null), row("B", "unavailable", null, "2027-01-31")] as never);
+  assert.equal(fareAcross(mixed.map((x) => x.fares[0]), "balcony").said, "This price is currently unavailable.");
+  // A ship the service does not list at all, and a priced fare.
+  assert.equal(fareAcross([], "balcony").said, "This price is currently unavailable.");
+  assert.equal(fareSaid({ price: 900, status: "available" }), null);
+  assert.equal(fareAcross([live!.fares.find((f) => f.type === "suite")], "suite").price, 2499);
 });

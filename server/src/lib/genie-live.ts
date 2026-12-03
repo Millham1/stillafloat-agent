@@ -15,7 +15,7 @@
 
 import { searchCruiseRows, type SearchBody } from "./cruise-api";
 import { shipNameKeys, type CruiseApiItem } from "./cruise-api-core";
-import { PRICE_BASIS, type SailingChoice, type RoomType } from "./genie-pricing";
+import { PRICE_BASIS, fareOfRow, betterFare, fareSaid, ROOM_TYPE_ORDER, type Fare, type SailingChoice, type RoomType } from "./genie-pricing";
 
 /** The Genie's destination words in the fare service's own codes (GET /destinations, read 2026-11-27). */
 export const DESTINATION_CODES: Record<string, string> = {
@@ -32,7 +32,6 @@ export const DESTINATION_CODES: Record<string, string> = {
 export const LIVE_MAX_PAGES = 8;
 const TTL_MS = 6 * 60 * 60 * 1000;
 
-const TYPE_OF_CODE: Record<string, RoomType> = { I: "inside", O: "oceanview", B: "balcony", S: "suite" };
 /** Cheapest first: the type shown when the suggested one is not listed is the nearest one below it, else above. */
 const TYPE_ORDER: readonly RoomType[] = ["inside", "oceanview", "balcony", "suite"];
 
@@ -60,6 +59,9 @@ export interface LiveSailing extends SailingChoice {
   /** Each room type's lowest fare, taxes and fees in, as the line advertises it. A type that is sold out
    *  or not offered on this sailing is absent. */
   prices: Partial<Record<RoomType, number>>;
+  /** One fare per room type the service returned a row for, read by the same reader as the price card
+   *  (genie-pricing fareOfRow): figure or not, and the service's own word. `prices` is drawn from these. */
+  fares: Fare[];
   /** What that figure covers for this line. */
   basis: "per-person" | "room" | "unconfirmed";
 }
@@ -85,6 +87,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00
 /** Search rows -> sailings, one per departure of a ship, soonest first, each with every fare the rows gave. Days at sea are not ports. */
 export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailing[] {
   const seen = new Map<string, LiveSailing>();
+  const byType = new Map<string, Map<RoomType, Fare>>();
   for (const r of rows) {
     const ship = r.shipHydrated?.fullName, start = r.departureDate;
     if (!ship || !start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) continue;
@@ -98,18 +101,21 @@ export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailin
       if (name && ports[ports.length - 1] !== name) ports.push(name);
     }
     const lineCode = r.cruiseLineCode ?? r.shipHydrated?.cruiseLineCode ?? "";
-    const price = r.availabilityStatus === "available" && typeof r.roomPriceWithTaxesFees === "number" && r.roomPriceWithTaxesFees > 0
-      ? Math.round(r.roomPriceWithTaxesFees) : null;
     const key = `${ship}|${start}|${nights ?? "?"}`;
-    const type = TYPE_OF_CODE[r.roomTypeCategoryCode ?? "I"] ?? "inside";
+    const fare = fareOfRow(r, lineCode);
     const had = seen.get(key);
-    if (had) { if (price !== null && (had.prices[type] === undefined || price < had.prices[type]!)) had.prices[type] = price; continue; }
+    if (had) { if (fare) byType.get(key)!.set(fare.type, betterFare(byType.get(key)!.get(fare.type), fare)); continue; }
+    byType.set(key, new Map(fare ? [[fare.type, fare]] : []));
     seen.set(key, {
       start, end: nights !== null ? addDays(start, nights) : null, nights, ports: [...new Set(ports)], from: ports[0] ?? null,
       ship, lineCode, name: r.cruiseName ?? null,
       destinations: (r.itineraryDestinationsHydrated ?? []).map((d) => d.name ?? "").filter(Boolean),
-      prices: price !== null ? { [type]: price } : {}, basis: PRICE_BASIS[lineCode] ?? "unconfirmed",
+      prices: {}, fares: [], basis: PRICE_BASIS[lineCode] ?? "unconfirmed",
     });
+  }
+  for (const [key, s] of seen) {
+    s.fares = ROOM_TYPE_ORDER.filter((t) => byType.get(key)!.has(t)).map((t) => byType.get(key)!.get(t)!);
+    for (const f of s.fares) if (f.price !== null) s.prices[f.type] = f.price;
   }
   return [...seen.values()].sort((a, b) => a.start.localeCompare(b.start) || a.ship.localeCompare(b.ship));
 }
@@ -175,16 +181,16 @@ export function liveSailingsOf(answer: LiveAnswer, shipName: string): LiveSailin
 }
 
 /** What the page shows as a sailing's price: which room type, its figure, and the suggested type when it is not listed. */
-export interface ShownPrice { fromPrice: number | null; priceType: RoomType | null; wantedMissing: RoomType | null }
+export interface ShownPrice { fromPrice: number | null; priceType: RoomType | null; wantedMissing: RoomType | null; /** fareSaid for the suggested room when it has no figure. */ wantedSaid?: string | null }
 
 /**
  * The fare to show for a sailing when `room` is the room we suggested: that room's fare when the line
  * lists one; otherwise the nearest type below it, then above, and `wantedMissing` says the suggested room
  * is not listed for this date, so the figure is never passed off as the suggested room's.
  */
-export function shownPrice(prices: Partial<Record<RoomType, number>>, room: RoomType): ShownPrice {
-  if (prices[room] !== undefined) return { fromPrice: prices[room]!, priceType: room, wantedMissing: null };
+export function shownPrice(prices: Partial<Record<RoomType, number>>, room: RoomType, fares: readonly Fare[] = []): ShownPrice {
+  if (prices[room] !== undefined) return { fromPrice: prices[room]!, priceType: room, wantedMissing: null, wantedSaid: null };
   const at = TYPE_ORDER.indexOf(room);
   const next = [...TYPE_ORDER.slice(0, at).reverse(), ...TYPE_ORDER.slice(at + 1)].find((t) => prices[t] !== undefined) ?? null;
-  return { fromPrice: next ? prices[next]! : null, priceType: next, wantedMissing: room };
+  return { fromPrice: next ? prices[next]! : null, priceType: next, wantedMissing: room, wantedSaid: fareSaid(fares.find((f) => f.type === room) ?? null) };
 }
