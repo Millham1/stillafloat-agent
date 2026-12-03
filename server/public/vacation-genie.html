@@ -305,10 +305,13 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
 .g-in:focus{border-color:#023e6e}
 /* ── the date window: typed boxes side by side, a two-month calendar under them ── */
-.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,1.6fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
-.vg-dates .g-in{padding-left:clamp(44px,3.5vw,58px);padding-right:10px;text-align:left}
-.vg-date{position:relative}
-.vg-date-cal{position:absolute;top:0;bottom:0;left:0;width:clamp(42px,3.4vw,56px);display:flex;align-items:center;justify-content:center;padding:0;
+.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
+/* One pill for the window: the calendar mark, the first day, a dash, the last day (Mark, 2026-12-02). */
+.vg-range{display:flex;align-items:center;box-sizing:border-box;border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);transition:border-color .2s}
+.vg-range:focus-within{border-color:#023e6e}
+.vg-range .g-in{flex:1 1 0;min-width:0;max-width:none;margin:0;background:none;border:0;border-radius:0;padding-left:2px;padding-right:2px;text-align:center}
+.vg-range-dash{flex:0 0 auto;font-weight:800;color:#07183f;padding:0 2px}
+.vg-date-cal{flex:0 0 auto;width:clamp(42px,3.4vw,56px);align-self:stretch;display:flex;align-items:center;justify-content:center;padding:0;
   background:none;border:0;color:#023e6e;cursor:pointer;border-radius:14px 0 0 14px}
 .vg-date-cal svg{width:clamp(20px,1.7vw,27px);height:clamp(20px,1.7vw,27px);display:block}
 .vg-date-cal:hover,.vg-date-cal:focus-visible{color:#0077b6}
@@ -336,9 +339,9 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
 .vg-day.from,.vg-day.to,.vg-day.one{background:#ffca4f;font-weight:900;box-shadow:inset 0 0 0 2px #023e6e}
 .vg-day.from{border-radius:9px 0 0 9px}.vg-day.to{border-radius:0 9px 9px 0}
 @media (max-width:620px){ .vg-months{grid-template-columns:1fr} .vg-months .vg-month+.vg-month{display:none} .vg-dates{grid-template-columns:1fr} }
-@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 8px} .vg-dates .g-in,.vg-dates select{font-size:14.5px;padding-top:9px;padding-bottom:9px}
-  .vg-dates{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr)} .vg-dates .g-in{padding-left:34px;padding-right:5px;letter-spacing:0;font-size:14px} .vg-dates select{font-size:13.5px;padding-left:7px} .vg-date-cal{width:34px} .vg-date-cal svg{width:18px;height:18px} .vg-cal-say{margin-top:5px;font-size:14px} .g-err{margin-top:0;font-size:14px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} }
-@media (min-width:621px) and (max-width:900px){ .vg-dates{grid-template-columns:1fr 1fr} .vg-dates>div:last-child{grid-column:1/-1} }
+@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 8px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)} .vg-dates .g-in,.vg-dates select{font-size:14px;padding-top:9px;padding-bottom:9px}
+  .vg-dates select{font-size:13.5px;padding-left:7px} .vg-date-cal{width:32px} .vg-date-cal svg{width:18px;height:18px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} .vg-cal-say{margin-top:5px;font-size:14px} .g-err{margin-top:0;font-size:14px} }
+@media (max-width:900px){ .vg-dates{grid-template-columns:1fr} }
 textarea.g-in{min-height:90px;resize:vertical}
 .g-ages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px;margin:0 auto}
 .g-ages select{width:auto;min-width:92px;margin:0}
@@ -756,14 +759,15 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <p class="re-progress">Your trip · when</p>
       <h2 class="q">When could you sail?</h2>
-      <p class="re-intro vg-when-intro" style="margin-top:-4px">The first and last day you could leave. Tap a calendar to pick them, or type them in.</p>
+      <p class="re-intro vg-when-intro" style="margin-top:-4px">The first and last day you could leave. Tap the calendar, or type them in.</p>
       <div class="vg-dates">
-        <div><label class="re-lbl" for="tFrom">First day</label>
-          <div class="vg-date"><input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)">
-            <button type="button" class="vg-date-cal" onclick="VG.calOpen('from')" aria-label="Pick the first day on a calendar" title="Pick on a calendar">${CAL_ICON}</button></div></div>
-        <div><label class="re-lbl" for="tTo">Last day</label>
-          <div class="vg-date"><input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)">
-            <button type="button" class="vg-date-cal" onclick="VG.calOpen('to')" aria-label="Pick the last day on a calendar" title="Pick on a calendar">${CAL_ICON}</button></div></div>
+        <div><label class="re-lbl" for="tFrom">Departure dates</label>
+          <div class="vg-range">
+            <button type="button" class="vg-date-cal" onclick="VG.calOpen()" aria-label="Pick the dates on a calendar" title="Pick the dates on a calendar">${CAL_ICON}</button>
+            <input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="mm/dd/yyyy" aria-label="The first day you could leave" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)">
+            <span class="vg-range-dash" aria-hidden="true">&ndash;</span>
+            <input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="mm/dd/yyyy" aria-label="The last day you could leave" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)">
+          </div></div>
         <div><label class="re-lbl" for="tLen">How long a trip?</label>
           <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select></div>
       </div>
