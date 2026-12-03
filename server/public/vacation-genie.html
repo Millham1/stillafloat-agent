@@ -299,6 +299,35 @@ details.cat-info p{font-size:clamp(13.9px,1.13vw,18.9px);line-height:1.55;color:
 .vg-roomprice{margin:8px 0 2px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:#07183f}
 .vg-roomprice span{font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#023e6e}
 .vg-roomprice b{font-size:clamp(24px,2.1vw,32px);font-weight:900}
+/* The printed copy of their choices: hidden on screen, the only thing on paper. Dark ink on white, no pictures behind it. */
+#vgPrint{display:none}
+@media print{
+  @page{margin:14mm}
+  html,body{background:#fff!important;height:auto!important;overflow:visible!important}
+  body>*:not(#vgPrint){display:none!important}
+  #vgPrint{display:block;color:#111;font:12.5pt/1.45 Georgia,'Times New Roman',serif}
+  #vgPrint .ps-head{display:flex;align-items:center;gap:16px;border-bottom:2px solid #07183f;padding-bottom:8px;margin-bottom:8px}
+  #vgPrint .ps-head img{height:64px;width:auto}
+  #vgPrint h1{font-size:22pt;margin:0;color:#07183f}
+  #vgPrint .ps-head p{margin:2px 0 0;font-size:11.5pt}
+  #vgPrint h2{font-size:13.5pt;margin:14px 0 4px;color:#07183f;border-bottom:1px solid #9aa7bd;padding-bottom:2px;break-after:avoid}
+  #vgPrint table{width:100%;border-collapse:collapse;break-inside:avoid}
+  #vgPrint th{text-align:left;vertical-align:top;width:31%;padding:3px 10px 3px 0;font-weight:700}
+  #vgPrint td{vertical-align:top;padding:3px 0}
+  #vgPrint tr.mine th,#vgPrint tr.mine td{background:#fff3cf}
+  #vgPrint ul{margin:0;padding-left:18px}
+  #vgPrint p{margin:4px 0}
+  #vgPrint td span{font-size:11pt}
+  #vgPrint .ps-note{font-weight:700}
+  #vgPrint .ps-small{font-size:10.5pt}
+  #vgPrint .ps-lines i{display:block;height:26px;border-bottom:1px solid #777}
+  #vgPrint .ps-foot{margin-top:14px;font-size:10.5pt;text-align:center}
+}
+.vg-itin{margin:0 0 10px;padding:9px 13px;border-radius:13px;background:rgba(2,62,110,.08);border:1px solid rgba(2,62,110,.22);color:#07183f;font-size:clamp(15px,1.15vw,17.5px);line-height:1.45}
+.vg-itin .vl{display:block;font-size:12.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;margin-bottom:2px}
+.vg-itin b{display:block;font-weight:800}
+.vg-itin span:not(.vl){display:block;font-weight:600}
+.vg-itin em{display:block;font-style:normal;font-size:.9em;font-weight:600;margin-top:2px}
 .vg-roomprice b.vg-nofare{font-size:clamp(17px,1.35vw,21px);line-height:1.25;color:#8a3b00}
 .vg-roomprice em{font-style:normal;font-size:14px;font-weight:600;flex-basis:100%}
 .vg-review{margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
@@ -1263,6 +1292,7 @@ class VacationGenieFlow {
       </div>
       <div class="vg-row-b">
         ${worthWhy?`<p class="vg-worthwhy">${worthWhy}</p>`:""}
+        ${this.itinLine(s)}
       ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
         <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
         ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}
@@ -1353,6 +1383,14 @@ class VacationGenieFlow {
     const ty=this.roomPointed(), f=s.roomFrom;
     const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
     return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
+  }
+  /* Her itinerary on the ship card: the sailing the card's price belongs to, port by port. */
+  itinLine(s){
+    const i=s.itinerary; if(!i||!i.start) return "";
+    const ports=(i.ports||[]).map(esc).join(" · ");
+    return `<p class="vg-itin"><span class="vl">Her itinerary</span>
+      <b>${longDate(i.start)}${i.nights?`, ${i.nights} nights`:""}</b>${ports?`<span>${ports}</span>`:""}
+      ${i.more>0?`<em>${i.more===1?"One more sailing":`${i.more} more sailings`} in your dates. They are all on the next screen.</em>`:""}</p>`;
   }
   roomPrice(s){
     const ty=this.roomPointed(), f=s.roomFrom, w=ROOM_WORD[ty];
@@ -1517,6 +1555,63 @@ class VacationGenieFlow {
   /* "Show me more choices": back to the card of room types and their prices, each with its own rooms button. */
   moreChoices(){ this.push('drawRooms'); this.drawPrice(); this.stageEl.scrollTop=0; }
 
+  /* ── A copy for the client: their choices on paper (or "Save as PDF" in the print window), with room for
+     notes during the call. Built from what the page already holds; nothing is fetched. ── */
+  printSheet(){
+    const t=this.trip, s=this.shipPick, x=this.sailing, me=this.me||{};
+    const people=t.adults+t.childAges.length, room=this.roomType||this.roomPointed();
+    const row=(k,v)=>v?`<tr><th>${k}</th><td>${v}</td></tr>`:"";
+    const fares=(this.priced&&this.priced.fares&&this.priced.fares.fares)||[];
+    const fareRows=this.roomOrder(fares.map(f=>f.type)).map(ty=>fares.find(f=>f.type===ty)).map(f=>{
+      const w=f.price!=null?this.priceWords(f):null;
+      return `<tr${f.type===room?' class="mine"':""}><th>${ROOM_WORD[f.type]}${f.type===room?" (the room for this trip)":""}</th>
+        <td>${w?`<b>${money(f.price)}</b> ${w.lead||""}${w.rest?`. ${w.rest}`:""}`:`${noFare(f)} ${NO_FARE_NEXT}`}</td></tr>`; }).join("");
+    const picks=((this.roomsData&&this.roomsData.picks)||[]).filter(p=>this.picked&&this.picked.has(p.cabin));
+    const addOnWord={wifi:"Wi-Fi",drinks:"A drinks package",dining:"Specialty dinners",unsure:"Not sure yet. Mark will say what is worth it on this ship."};
+    const addOns=this.addOns?[...this.addOns].map(k=>addOnWord[k]||k):null;
+    const when=(this.callTimes||[]).map(w=>this.whenLabel(w)+" Eastern");
+    const fits=(s&&s.fit&&s.fit.fits)||[];
+    return `<div class="ps-head"><img src="/assets/images/still_afloat_logo.png" alt="Still Afloat">
+        <div><h1>Your cruise, so far</h1><p>${esc([me.firstName,me.lastName].filter(Boolean).join(" "))} · ${longDate(todayIso())}</p></div></div>
+      <p class="ps-note">Nothing is booked and nothing is owed. This is what we sketched together, to look at while we talk.</p>
+      <h2>The trip</h2><table>
+        ${row("Who is going",`${t.adults} adult${t.adults===1?"":"s"}${t.childAges.length?`, ${t.childAges.length} child${t.childAges.length===1?"":"ren"} (age${t.childAges.length===1?"":"s"} ${t.childAges.join(", ")})`:""}, ${t.rooms} room${t.rooms===1?"":"s"}`)}
+        ${row("Can sail",`${longDate(t.earliest)} to ${longDate(t.latest)}`)}
+        ${row("Trip length",t.nightsMin===t.nightsMax?`${t.nightsMin} nights`:`${t.nightsMin} to ${t.nightsMax} nights`)}
+        ${row("Where",t.destination==="surprise"?"Open: wherever the ship fits":(REGION_NAMES[t.destination]||t.destination))}
+      </table>
+      ${s?`<h2>The ship</h2><table>
+        ${row("Ship",`<b>${esc(s.ship)}</b>, ${esc(lineName(s.line))}`)}
+        ${fits.length?row("Why she fits",`<ul>${fits.map(f=>`<li>${f}</li>`).join("")}</ul>${s.fit.miss?`<p>Where she is not an exact match: ${s.fit.miss}.</p>`:""}`):""}
+      </table>`:""}
+      ${x?`<h2>The sailing</h2><table>
+        ${row("Sails",`<b>${longDate(x.start)}</b>${x.nights?`, ${x.nights} nights`:""}`)}
+        ${row("Itinerary",(x.ports||[]).map(esc).join(" · "))}
+      </table>`:""}
+      <h2>The price today</h2>
+      ${fareRows?`<table class="ps-fares">${fareRows}</table>`:`<p>${noFare(null)} I'll price this sailing by hand and send it with your quote.</p>`}
+      <p class="ps-small">${PRICE_CAVEAT} These are the cruise line's advertised prices today. Your quote from me may come back different once I check the rates and extras I can get you.</p>
+      <h2>The room</h2><table>
+        ${row("Room type",ROOM_WORD[room]||room)}
+        ${picks.length?row(picks.length===1?"Room picked":"Rooms picked",picks.map(p=>`<b>Cabin ${esc(p.cabin)}</b>${p.facts&&p.facts.deck?`, Deck ${esc(p.facts.deck)}`:""}${p.reason?`<br><span>${esc(p.reason)}</span>`:""}`).join("<br>")):row("Room picked","Left to Mark to choose.")}
+      </table>
+      <p class="ps-small">I check what's open before I quote. If your pick is gone, I'll find its twin.</p>
+      ${addOns?`<h2>To price into the quote</h2><p>${addOns.length?addOns.map(esc).join(" · "):"Nothing extra. Just the cruise."}</p>`:""}
+      <h2>Our call</h2><table>
+        ${row("Good times for you",when.length?when.join("<br>"):"Not picked yet")}
+        ${row("Reach Mark","Mark@stillafloatcruising.com · 919-346-6127")}
+      </table>
+      <h2>Notes</h2><div class="ps-lines">${"<i></i>".repeat(9)}</div>
+      <p class="ps-foot">Still Afloat Cruising · stillafloatcruising.com</p>`;
+  }
+  printChoices(){
+    let el=document.getElementById("vgPrint");
+    if(!el){ el=document.createElement("div"); el.id="vgPrint"; document.body.appendChild(el); }
+    el.innerHTML=this.printSheet();
+    const img=el.querySelector("img"), go=()=>window.print();
+    if(img&&!img.complete){ img.onload=go; img.onerror=go; } else go();
+  }
+
   /* ── 8. hand it to Mark ── */
   sendCard(from){
     return `<div class="re-cta"><h3>Send me what you've told me.</h3>
@@ -1549,7 +1644,8 @@ class VacationGenieFlow {
       <p class="vg-whennote">7 AM to 9 PM Eastern, any day of the week. Pick up to three.</p>
       <p class="g-err" id="gErr"></p>
       <div class="re-choices" style="margin-top:12px"><button class="re-btn yes" id="fGo" onclick="VG.finish()">Send it to Mark</button></div>
-      <p class="quiet">No phone? Leave it blank and I'll email you instead.</p>`;
+      <p class="quiet">No phone? Leave it blank and I'll email you instead.</p>
+      <p class="quiet"><a class="vg-talk" href="#" onclick="VG.printChoices();return false">Print or save a copy of your choices (PDF)</a></p>`;
     this.whenShow();
   }
   /* Call times: a day (the next four weeks) and a time, 7 AM to 9 PM Eastern, seven days a week; up to three. */
@@ -1600,7 +1696,9 @@ class VacationGenieFlow {
       <p class="re-intro">I'll read through your answers, check the price against the rates and extras I can get you, and then ${this.me.phone?"call":"email"} you.
       A copy of what happens next is on its way to <b>${esc(this.me.email)}</b>.</p>
       <p class="re-intro">Nothing is booked and nothing is owed. The only studying left is the pool-bar menu.</p>
-      <div class="re-choices" style="margin-top:12px"><a class="re-btn yes" style="text-decoration:none" href="/">Back to Still Afloat</a></div>`;
+      <p class="re-intro">Want something to look at and write on while we talk? Print your choices, or save them as a PDF.</p>
+      <div class="re-choices" style="margin-top:12px"><button class="re-btn yes" onclick="VG.printChoices()">Print my choices (PDF)</button>
+        <a class="re-btn no" style="text-decoration:none" href="/">Back to Still Afloat</a></div>`;
   }
 }
 const LANG="en";
