@@ -161,6 +161,20 @@ input#shipSearch:focus{border-color:#023e6e}
 
 /* ── answer options ── */
 .re-opts{display:flex;flex-direction:column;gap:clamp(7.6px,0.88vw,13.9px);max-width:680px}
+/* A long list of short answers sits in two columns so it never scrolls (Mark, 2026-12-02). */
+.re-opts.two{display:grid;grid-template-columns:1fr 1fr;max-width:none}
+@media (max-width:620px){ .re-opts.two{grid-template-columns:1fr} }
+/* Once the interview is under way the banner goes and the card takes its space (Mark, 2026-12-02: "we are
+   engaged in the genie so a lot of the extras are not needed, like the big honking vacation genie banner").
+   The art's painted card is (322,160)-(1222,806) of 1536x1024; this one runs from y=44 to the same foot,
+   and is solid enough that the painted top edge does not show through it. */
+@media (min-width:901px){
+  body.vg-engaged .hero-title{display:none}
+  body.vg-engaged .panel{margin-top:2.86%;margin-left:20.7%;margin-right:20.15%;margin-bottom:13.9%;height:min(49.6vw,762px);border-radius:clamp(22px,3vw,46px);
+    background:#fbf3e8;border:2px solid rgba(255,255,255,.95);box-shadow:0 18px 44px rgba(4,17,46,.28);
+    padding-top:clamp(18px,2vw,34px);padding-bottom:clamp(18px,2vw,34px)}
+  body.vg-engaged .panel::before{display:none}
+}
 .re-opt{text-align:left;font-family:inherit;font-size:clamp(15.8px,1.32vw,21.4px);font-weight:600;line-height:1.45;
   color:#07183f;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.7);border-radius:14px;
   padding:clamp(11.3px,1.2vw,18.9px) clamp(15.1px,1.51vw,23.9px);cursor:pointer;transition:all .15s;
@@ -627,7 +641,15 @@ class VacationGenieFlow {
     if(!r.ok) throw new Error(d.error||"Something broke on my end. Try that again.");
     return d;
   }
-  push(renderName){ this.history.push(renderName); document.getElementById("backBtn").classList.add("show"); }
+  push(renderName){ this.history.push(renderName); document.getElementById("backBtn").classList.add("show");
+    // Engaged: the banner goes, the card grows, and the page lines the card up with the top of the window
+    // so the site menu is not spending the visitor's screen (Mark, 2026-12-02).
+    if(!document.body.classList.contains("vg-engaged")){
+      document.body.classList.add("vg-engaged");
+      const p=document.querySelector(".panel");
+      if(p&&window.matchMedia("(min-width:901px)").matches) requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,p.getBoundingClientRect().top+window.scrollY-10),behavior:"smooth"}));
+    }
+  }
   back(){
     const prev=this.history.pop();
     if(!this.history.length) document.getElementById("backBtn").classList.remove("show");
@@ -668,6 +690,7 @@ class VacationGenieFlow {
 
   /* ── 1. landing + the gate ── */
   landing(){
+    document.body.classList.remove("vg-engaged");
     this.stageEl.innerHTML=`
       <div class="land-grid"><div>
         <h1>Tell me how you vacation.<br>I'll name the ship, the room and the price.</h1>
@@ -883,7 +906,7 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <p class="re-progress">Your trip · ${i+1} of ${TRIP_QS.length}</p>
       <h2 class="q">${q.q}</h2>
-      <div class="re-opts">${q.opts.map(([label,val])=>
+      <div class="re-opts${q.opts.length>5?" two":""}">${q.opts.map(([label,val])=>
         `<button class="re-opt" onclick="VG.answerT('${q.key}','${val}')">${fmtOpt(label)}</button>`).join("")}</div>
       ${this.quiet()}`;
   }

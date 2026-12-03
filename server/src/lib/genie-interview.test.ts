@@ -372,3 +372,10 @@ test("the dates screen offers a calendar and typed entry (Mark, 2026-12-02)", ()
   assert.equal(readDate("2027-05-30"), "2027-05-30"); assert.equal(readDate("May 1, 2027"), "2027-05-01");
   assert.equal(readDate("2/30/2027"), "", "not a real day"); assert.equal(readDate("13/1/2027"), ""); assert.equal(readDate("soon"), "");
 });
+
+test("once the interview starts the banner goes and long answer lists go two-column (Mark, 2026-12-02)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(/body\.vg-engaged \.hero-title\{display:none\}/.test(html), "the banner must go once engaged");
+  assert.ok(html.includes('classList.add("vg-engaged")') && html.includes('classList.remove("vg-engaged")'));
+  assert.ok(html.includes('q.opts.length>5?" two":""'), "a list of more than five answers must use two columns");
+});
