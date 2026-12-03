@@ -428,6 +428,9 @@ export interface RoomVerdict {
   interiorCandidate: boolean;
   /** One plain sentence for Mark's file: why this room. */
   why: string;
+  /** The same reason said to the visitor, on the ship cards (Mark, 2026-12-02: the reason "should also
+   *  tell them what room category you are suggesting and why"). */
+  toThem: string;
   /** The four tests as run (empty when they named the room themselves). */
   tests: { name: string; passed: boolean; detail: string }[];
 }
@@ -435,10 +438,13 @@ export interface RoomVerdict {
 /** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
 export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
   const scene = trip.roomScene;
-  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [] };
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: "It is the room you asked for." };
   const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
   if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
-    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [] };
+    const toThem = scene === "oceanview" ? "You told me you want to wake up to daylight and water."
+      : scene === "balcony" ? "You told me you want coffee outside in your pajamas."
+      : "You told me the room is part of the vacation.";
+    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [], toThem };
   }
   const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);
   const perRoom = guestsPerRoom(trip);
@@ -461,11 +467,22 @@ export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdic
       detail: ruledOut.length ? `Ruled out: ${ruledOut.join("; ")}` : "No rule-out applies" },
   ];
   const failed = tests.filter((t) => !t.passed);
+  const opener = scene === "crash" ? "You said the room is for crashing and recharging" : "You left the room to me";
   if (failed.length === 0) {
     return { room: "inside", interiorCandidate: true, tests,
+      toThem: `${opener}. You watch the fare and you are out of the room all day, so the money does more for you on the trip than on a window.`,
       why: `Interior candidate: they said "${said}", and the budget, the deal-hunting, the time out of the room and the rule-outs all point to an interior.` };
   }
+  // The first reason that holds, said to them: what they told us outright before what we inferred.
+  const because = trip.priority === "ocean" ? "you told me waking up to the ocean matters most to you"
+    : trip.priority === "space" ? "you told me room to spread out matters most to you"
+    : trip.seasick ? "someone with you gets seasick, and fresh air and a view of the horizon help"
+    : trip.occasion === "anniversary" ? "this is an anniversary trip, and that is not the week to go without a view"
+    : perRoom > 2 ? `${perRoom} of you share the room, and the balcony is the extra space`
+    : trip.budget !== "lean" ? "your budget has room for it, and it is the room most people are glad they paid for"
+    : "you did not sound like someone who wants the lowest fare at any cost, and it is the room most people are glad they paid for";
   return { room: "balcony", interiorCandidate: false, tests,
+    toThem: `${opener}. I would still put you in a balcony: ${because}.`,
     why: `Balcony: they said "${said}", and an interior needs all four tests. Not met: ${failed.map((t) => t.name.toLowerCase()).join("; ")}.` };
 }
 
@@ -576,4 +593,102 @@ export function profileInWords(p: GenieProfile): [string, string][] {
 /** The answers as Mark reads them: the scene, and the visitor's own words back. */
 export function answersInWords(choices: readonly number[]): { key: string; title: string; answer: string }[] {
   return GENIE_PERSONALITY_QS.map((q, i) => ({ key: q.key, title: q.title, answer: q.options[choices[i] ?? -1]?.label ?? "" }));
+}
+
+/* ── Why this ship fits this person ─────────────────────────────────────────────────────────────────
+ * Mark, 2026-12-02: "It seems strange to me that we are recommending ships, but not telling the client
+ * why the ship fits the client." One line for the whole list is not a reason for a ship. This reads the
+ * same two things the matcher scored: where the person sits on each virtue (the profile) and where the
+ * ship sits (the virtue matrix), and says in words where they agree, heaviest virtue first, plus the one
+ * place she is furthest from what they asked for. Nothing here is written by a model. */
+
+type Band = "low" | "mid" | "high";
+const bandOf = (n: number): Band => (n <= LOW ? "low" : n >= HIGH ? "high" : "mid");
+
+/** virtue -> the band person and ship share -> the sentence. null = agreeing there is not worth a line. */
+const FIT_WORDS: Record<Exclude<Virtue, "price" | "family">, Record<Band, string | null>> = {
+  energy: {
+    high: "You want the energy turned up. She keeps it going late.",
+    mid: "You like it lively without the chaos. That is her speed.",
+    low: "You want room to breathe. She is a quiet ship.",
+  },
+  dining: {
+    high: "Food matters to you. Eating is one of the things she does best.",
+    mid: "You want good food without making it the whole trip. That is what she serves.",
+    low: "Food is fuel for you. She keeps it simple, so you are not paying for restaurants you would skip.",
+  },
+  activity: {
+    high: "You came to do things. She has more to do than one week can cover.",
+    mid: "You want some things to do and some time to do nothing. She has both.",
+    low: "You came to sit still. She leaves you alone to do it.",
+  },
+  structure: {
+    low: "You like a plan. She runs on set times, so you always know what is next.",
+    mid: "You want a loose plan. She has set times if you want them and room to skip them.",
+    high: "You would rather wing it. She lets you eat and show up when you feel like it.",
+  },
+  scale: {
+    high: "You like a big ship with a lot going on. She is one of the big ones.",
+    mid: "You want a ship big enough to have choices and small enough to learn. She is that size.",
+    low: "Crowds wear on you. She is a smaller ship, with fewer people in every line.",
+  },
+  warmth: {
+    high: "You like meeting people. Her crowd is friendly and talks to strangers.",
+    mid: null,
+    low: "You keep to yourselves. Nobody aboard her will push you to join in.",
+  },
+};
+
+/** virtue -> [she is above what they asked for, she is below it]. null = not a complaint anyone would make. */
+const MISS_WORDS: Record<Exclude<Virtue, "price" | "family">, [string | null, string | null]> = {
+  energy: ["she is louder than you asked for", "she is quieter than you asked for"],
+  dining: [null, "her food is plainer than you would pick"],
+  activity: ["she has more going on than you need", "she has less to do than you might want"],
+  structure: ["she is looser than you like, with fewer set times", "she runs on a schedule more than you would like"],
+  scale: ["she is a bigger ship than you asked for", "she is a smaller ship than you asked for"],
+  warmth: ["her crowd is chattier than you are", null],
+};
+
+export const SHIP_FIT = { maxLines: 3, missGap: 0.8 } as const;
+
+export interface ShipFit {
+  /** Up to three sentences, the virtue that counted most for this person first. */
+  fits: string[];
+  /** The one place she is furthest from what they asked for, or null when nothing is far off. */
+  miss: string | null;
+}
+
+/**
+ * Why a ship fits a person, in words. `virtues` is the ship's row of the matrix (0 to 2 each).
+ * A virtue earns a line when person and ship land in the same band (low, middle, high); the lines are
+ * ordered by how much that virtue counted for this person. Money and children are read from what they
+ * said outright (the budget answer, children in the party), as the matcher reads them.
+ */
+export function shipFit(profile: GenieProfile, trip: Pick<TripFacts, "budget" | "childAges">, virtues: Readonly<Record<string, number>>): ShipFit {
+  const at = (k: string): number => { const n = virtues[k]; return typeof n === "number" && Number.isFinite(n) ? n : 1; };
+  const lines: { weight: number; text: string }[] = [];
+  let miss: { cost: number; text: string } | null = null;
+  for (const k of Object.keys(FIT_WORDS) as (keyof typeof FIT_WORDS)[]) {
+    const want = profile.target[k], has = at(k), weight = profile.weight[k];
+    if (profile.answers[k] > 0 && bandOf(want) === bandOf(has)) {
+      const text = FIT_WORDS[k][bandOf(has)];
+      if (text) lines.push({ weight, text });
+    }
+    const gap = Math.abs(has - want);
+    if (profile.answers[k] > 0 && gap >= SHIP_FIT.missGap) {
+      const text = MISS_WORDS[k][has > want ? 0 : 1];
+      if (text && (!miss || gap * weight > miss.cost)) miss = { cost: gap * weight, text };
+    }
+  }
+  const price = at("price");
+  if (trip.budget === "lean" && price <= 0.75) lines.push({ weight: 2.2, text: "You respect a number. Her fares sit at the low end." });
+  if (trip.budget === "sky" && price >= 1.25) lines.push({ weight: 2.2, text: "You said the budget is whatever makes it right. She is a step up in polish." });
+  // To someone who gave a number, a fare above it is costed the way the matcher costs it.
+  const overBudget = trip.budget === "lean" && price >= 1.25 ? (price - 1) * 2.2 : 0;
+  if (overBudget && (!miss || overBudget > miss.cost)) miss = { cost: overBudget, text: "her fares run higher than the number you gave me" };
+  const family = at("family");
+  if (trip.childAges.length > 0 && family >= HIGH) lines.push({ weight: 3, text: "You are bringing kids. She is built for them." });
+  if (trip.childAges.length === 0 && profile.target.family <= 0.25 && family <= LOW) lines.push({ weight: profile.weight.family, text: "You want a pool with no cannonballs. She leans adult." });
+  lines.sort((a, b) => b.weight - a.weight);
+  return { fits: lines.slice(0, SHIP_FIT.maxLines).map((l) => l.text), miss: miss ? miss.text : null };
 }

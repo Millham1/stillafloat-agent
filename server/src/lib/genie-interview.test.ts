@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   GENIE_PERSONALITY_QS, VIRTUES, ROOM_CHOICES, PRIORITY_CHOICES, BUDGET_CHOICES, DESTINATION_CHOICES, OCCASION_CHOICES,
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, type Virtue,
-  roomFor, INTERIOR_TREE, type TripFacts,
+  roomFor, INTERIOR_TREE, type TripFacts, shipFit,
 } from "./genie-interview";
 
 const TODAY = "2026-11-24";
@@ -283,4 +283,99 @@ test("vacation-genie.html asks exactly the questions the server scores", () => {
   const occ = html.match(/const OCCASIONS\s*=\s*\[([\s\S]*?)\];/)?.[1] ?? "";
   const occPairs = [...occ.matchAll(/\["([^"]+)","([^"]+)"\]/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(occPairs, OCCASION_CHOICES.map((o) => [o.label, o.value]), "the page's occasions drifted");
+});
+
+/* ── Why a ship fits (Mark, 2026-12-02) ── */
+function profileOf(target: Partial<Record<string, number>>, weight: Partial<Record<string, number>> = {}) {
+  const base = Object.fromEntries(VIRTUES.map((v) => [v, 1]));
+  const ones = Object.fromEntries(VIRTUES.map((v) => [v, 1]));
+  return {
+    target: { ...base, ...target }, weight: { ...ones, ...weight },
+    answers: Object.fromEntries(VIRTUES.map((v) => [v, 3])), spread: Object.fromEntries(VIRTUES.map((v) => [v, 0])),
+  } as unknown as Parameters<typeof shipFit>[0];
+}
+const COUPLE = { budget: "middle" as const, childAges: [] as number[] };
+
+test("shipFit: a line for each virtue person and ship share, heaviest first, three at most", () => {
+  const f = shipFit(profileOf({ energy: 1.8, dining: 1.7, scale: 1.6, activity: 1.6 }, { dining: 3, energy: 2, scale: 1.5, activity: 0.2 }),
+    COUPLE, { energy: 1.9, dining: 1.6, scale: 1.8, activity: 1.5, structure: 1, warmth: 1, price: 1, family: 1 });
+  assert.equal(f.fits.length, 3);
+  assert.match(f.fits[0]!, /^Food matters to you/);
+  assert.match(f.fits[1]!, /^You want the energy turned up/);
+  assert.match(f.fits[2]!, /^You like a big ship/);
+  assert.equal(f.miss, null);
+});
+
+test("shipFit: no line where person and ship disagree, and the furthest miss is named", () => {
+  const f = shipFit(profileOf({ energy: 0.3, scale: 0.4 }, { energy: 2, scale: 1 }), COUPLE,
+    { energy: 1.8, scale: 1.5, dining: 1, activity: 1, structure: 1, warmth: 1, price: 1, family: 1 });
+  assert.ok(!f.fits.some((x) => /energy turned up|room to breathe|Crowds wear/.test(x)));
+  assert.equal(f.miss, "she is louder than you asked for");
+});
+
+test("shipFit: a virtue nobody was asked about earns no line", () => {
+  const p = profileOf({ energy: 1.8 });
+  (p.answers as Record<string, number>)["energy"] = 0;
+  const f = shipFit(p, COUPLE, { energy: 1.9, dining: 0.2, activity: 0.2, structure: 0.2, scale: 0.2, warmth: 0.2 });
+  assert.ok(!f.fits.some((x) => /energy/.test(x)));
+});
+
+test("shipFit: money and children come from what they said outright", () => {
+  const lean = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 0.5 });
+  assert.ok(lean.fits.includes("You respect a number. Her fares sit at the low end."));
+  const pricey = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 1.6 });
+  assert.equal(pricey.miss, "her fares run higher than the number you gave me");
+  const kids = shipFit(profileOf({ family: 2 }), { budget: "middle", childAges: [6, 9] }, { family: 1.8 });
+  assert.equal(kids.fits[0], "You are bringing kids. She is built for them.");
+  const adult = shipFit(profileOf({ family: 0 }, { family: 1.25 }), COUPLE, { family: 0.4 });
+  assert.ok(adult.fits.includes("You want a pool with no cannonballs. She leans adult."));
+});
+
+test("shipFit: the matrix row never reaches the visitor (the page shows words only)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(html.includes("Why she fits you"), "the ship card lost its reason");
+  assert.ok(!/s\.virtues/.test(html), "the page must not read the matrix row");
+});
+
+test("roomFor: the reason said to the visitor names what they told us (Mark, 2026-12-02)", () => {
+  assert.match(roomFor(tripWith({ room: "balcony" }), answersWith({})).toThem, /coffee outside/);
+  assert.match(roomFor(tripWith({ room: "oceanview" }), answersWith({})).toThem, /daylight and water/);
+  assert.match(roomFor(tripWith({ room: "suite" }), answersWith({})).toThem, /part of the vacation/);
+  const ocean = roomFor(tripWith({ room: "crash", priority: "ocean" }), answersWith({}));
+  assert.equal(ocean.room, "balcony");
+  assert.match(ocean.toThem, /^You said the room is for crashing.*still put you in a balcony.*waking up to the ocean/);
+  const left = roomFor(tripWith({ room: "unsure", seasick: true }), answersWith({}));
+  assert.match(left.toThem, /^You left the room to me.*seasick/);
+  for (const scene of ["crash", "unsure"]) {
+    const v = roomFor(tripWith({ room: scene }), answersWith({ ...DEAL2, ...BUSY2 }));
+    if (v.room === "inside") assert.match(v.toThem, /out of the room all day/);
+  }
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(html.includes("The room I'd put you in"), "the ship card lost the room line");
+  assert.ok(!html.includes(">Interior from<"), "the sailing price must name the room it is for");
+});
+
+test("the Genie page's own script parses (a stray comma once shipped a page that could not run)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+  assert.ok(scripts.length > 0);
+  for (const code of scripts) assert.doesNotThrow(() => new Function(code), "vacation-genie.html has a script that does not parse");
+});
+
+test("the dates screen offers a calendar and typed entry (Mark, 2026-12-02)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  for (const need of ['id="vgCal"', "calPick(", "calType(", "function readDate(", 'placeholder="mm/dd/yyyy"', 'class="vg-range"']) assert.ok(html.includes(need), `missing ${need}`);
+  const fn = html.match(/function readDate\(text\)\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const months = html.match(/const MONTHS=\[[^\]]+\];/)?.[0] ?? "";
+  const readDate = new Function(`${months}\n${fn}\nreturn readDate;`)() as (s: string) => string;
+  assert.equal(readDate("5/1/2027"), "2027-05-01"); assert.equal(readDate("05-01-27"), "2027-05-01");
+  assert.equal(readDate("2027-05-30"), "2027-05-30"); assert.equal(readDate("May 1, 2027"), "2027-05-01");
+  assert.equal(readDate("2/30/2027"), "", "not a real day"); assert.equal(readDate("13/1/2027"), ""); assert.equal(readDate("soon"), "");
+});
+
+test("once the interview starts the banner goes and long answer lists go two-column (Mark, 2026-12-02)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(/body\.vg-engaged \.hero-title\{display:none\}/.test(html), "the banner must go once engaged");
+  assert.ok(html.includes('classList.add("vg-engaged")') && html.includes('classList.remove("vg-engaged")'));
+  assert.ok(html.includes('q.opts.length>5?" two":""'), "a list of more than five answers must use two columns");
 });

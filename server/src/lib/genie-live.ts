@@ -15,7 +15,7 @@
 
 import { searchCruiseRows, type SearchBody } from "./cruise-api";
 import { shipNameKeys, type CruiseApiItem } from "./cruise-api-core";
-import { PRICE_BASIS, type SailingChoice } from "./genie-pricing";
+import { PRICE_BASIS, type SailingChoice, type RoomType } from "./genie-pricing";
 
 /** The Genie's destination words in the fare service's own codes (GET /destinations, read 2026-11-27). */
 export const DESTINATION_CODES: Record<string, string> = {
@@ -28,9 +28,24 @@ export const DESTINATION_CODES: Record<string, string> = {
   mexican_riviera: "MC",  // Mexico & Central America: the service has no narrower word for the Riviera
 };
 
-/** Pages read for one question (ten sailings a page, a second apart). */
+/** Pages read for one question, for each pair of room types (ten rows a page, a second apart). */
 export const LIVE_MAX_PAGES = 8;
 const TTL_MS = 6 * 60 * 60 * 1000;
+
+const TYPE_OF_CODE: Record<string, RoomType> = { I: "inside", O: "oceanview", B: "balcony", S: "suite" };
+/** Cheapest first: the type shown when the suggested one is not listed is the nearest one below it, else above. */
+const TYPE_ORDER: readonly RoomType[] = ["inside", "oceanview", "balcony", "suite"];
+
+/**
+ * Every room type, two to a search: the service refuses more than two codes in one search (HTTP 400,
+ * "Cannot specify more than 2 room type category codes", read 2026-12-02).
+ *
+ * All four are asked, not interior alone. Checked live 2026-12-02 on Mark's own trip (May 2027, Southern
+ * Caribbean, six to eight nights): interior alone found 20 sailings; all four found 22, because three
+ * sailings list no interior fare at all. And the price shown has to be the room we are suggesting (Mark,
+ * 2026-12-02: "you should present the pricing for the cabin suggested").
+ */
+export const ROOM_CODE_PAIRS: readonly (readonly [string, string])[] = [["I", "O"], ["B", "S"]];
 
 export interface LiveTrip { earliest: string; latest: string; nightsMin: number; nightsMax: number; destination: string }
 
@@ -42,8 +57,9 @@ export interface LiveSailing extends SailingChoice {
   name: string | null;
   /** The service's destination names for it ("Caribbean (Western)", …). */
   destinations: string[];
-  /** Interior fare for two, taxes and fees in, as the line advertises it. null when sold out or not given. */
-  fromPrice: number | null;
+  /** Each room type's lowest fare, taxes and fees in, as the line advertises it. A type that is sold out
+   *  or not offered on this sailing is absent. */
+  prices: Partial<Record<RoomType, number>>;
   /** What that figure covers for this line. */
   basis: "per-person" | "room" | "unconfirmed";
 }
@@ -53,20 +69,20 @@ export interface LiveSailing extends SailingChoice {
  * "surprise me" names no destination, and a window that is already over has nothing to search.
  * The service refuses a start date before today (HTTP 422), so the window is pulled up to today.
  */
-export function liveSearchBody(trip: LiveTrip, today: string, page: number): SearchBody | null {
+export function liveSearchBody(trip: LiveTrip, today: string, page: number, codes: readonly string[] = ROOM_CODE_PAIRS[0]!): SearchBody | null {
   const code = DESTINATION_CODES[trip.destination];
   if (!code) return null;
   const from = trip.earliest < today ? today : trip.earliest;
   if (trip.latest < from) return null;
   return {
     earliestStartDate: from, latestStartDate: trip.latest, durationMin: trip.nightsMin, durationMax: trip.nightsMax,
-    destinations: [code], roomTypeCategoryCodes: ["I"], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
+    destinations: [code], roomTypeCategoryCodes: [...codes], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
   };
 }
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 
-/** Search rows -> sailings, one per departure of a ship, soonest first. Days at sea are not ports. */
+/** Search rows -> sailings, one per departure of a ship, soonest first, each with every fare the rows gave. Days at sea are not ports. */
 export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailing[] {
   const seen = new Map<string, LiveSailing>();
   for (const r of rows) {
@@ -85,13 +101,14 @@ export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailin
     const price = r.availabilityStatus === "available" && typeof r.roomPriceWithTaxesFees === "number" && r.roomPriceWithTaxesFees > 0
       ? Math.round(r.roomPriceWithTaxesFees) : null;
     const key = `${ship}|${start}|${nights ?? "?"}`;
+    const type = TYPE_OF_CODE[r.roomTypeCategoryCode ?? "I"] ?? "inside";
     const had = seen.get(key);
-    if (had && (had.fromPrice !== null || price === null)) continue;
+    if (had) { if (price !== null && (had.prices[type] === undefined || price < had.prices[type]!)) had.prices[type] = price; continue; }
     seen.set(key, {
       start, end: nights !== null ? addDays(start, nights) : null, nights, ports: [...new Set(ports)], from: ports[0] ?? null,
       ship, lineCode, name: r.cruiseName ?? null,
       destinations: (r.itineraryDestinationsHydrated ?? []).map((d) => d.name ?? "").filter(Boolean),
-      fromPrice: price, basis: PRICE_BASIS[lineCode] ?? "unconfirmed",
+      prices: price !== null ? { [type]: price } : {}, basis: PRICE_BASIS[lineCode] ?? "unconfirmed",
     });
   }
   return [...seen.values()].sort((a, b) => a.start.localeCompare(b.start) || a.ship.localeCompare(b.ship));
@@ -133,12 +150,16 @@ export async function liveSailings(
   if (hit && now.getTime() - hit.at < TTL_MS) return hit.out;
 
   const rows: CruiseApiItem[] = [];
-  let complete = false;
-  for (let page = 1; page <= LIVE_MAX_PAGES; page++) {
-    const r = await search(liveSearchBody(trip, today, page)!);
-    if (!r) { if (page === 1) return null; break; }
-    rows.push(...r.rows);
-    if (page >= r.totalPages || r.rows.length === 0) { complete = true; break; }
+  let complete = true;
+  for (const [n, codes] of ROOM_CODE_PAIRS.entries()) {
+    let done = false;
+    for (let page = 1; page <= LIVE_MAX_PAGES; page++) {
+      const r = await search(liveSearchBody(trip, today, page, codes)!);
+      if (!r) { if (n === 0 && page === 1) return null; break; }
+      rows.push(...r.rows);
+      if (page >= r.totalPages || r.rows.length === 0) { done = true; break; }
+    }
+    if (!done) complete = false;
   }
   const sailings = liveSailingsFromRows(rows);
   const out: LiveAnswer = { complete, byShip: indexByShip(sailings), sailings: sailings.length };
@@ -151,4 +172,19 @@ export async function liveSailings(
 export function liveSailingsOf(answer: LiveAnswer, shipName: string): LiveSailing[] | null {
   for (const k of shipNameKeys(shipName)) { const l = answer.byShip.get(k); if (l) return l; }
   return null;
+}
+
+/** What the page shows as a sailing's price: which room type, its figure, and the suggested type when it is not listed. */
+export interface ShownPrice { fromPrice: number | null; priceType: RoomType | null; wantedMissing: RoomType | null }
+
+/**
+ * The fare to show for a sailing when `room` is the room we suggested: that room's fare when the line
+ * lists one; otherwise the nearest type below it, then above, and `wantedMissing` says the suggested room
+ * is not listed for this date, so the figure is never passed off as the suggested room's.
+ */
+export function shownPrice(prices: Partial<Record<RoomType, number>>, room: RoomType): ShownPrice {
+  if (prices[room] !== undefined) return { fromPrice: prices[room]!, priceType: room, wantedMissing: null };
+  const at = TYPE_ORDER.indexOf(room);
+  const next = [...TYPE_ORDER.slice(0, at).reverse(), ...TYPE_ORDER.slice(at + 1)].find((t) => prices[t] !== undefined) ?? null;
+  return { fromPrice: next ? prices[next]! : null, priceType: next, wantedMissing: room };
 }

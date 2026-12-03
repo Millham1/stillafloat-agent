@@ -161,6 +161,20 @@ input#shipSearch:focus{border-color:#023e6e}
 
 /* ── answer options ── */
 .re-opts{display:flex;flex-direction:column;gap:clamp(7.6px,0.88vw,13.9px);max-width:680px}
+/* A long list of short answers sits in two columns so it never scrolls (Mark, 2026-12-02). */
+.re-opts.two{display:grid;grid-template-columns:1fr 1fr;max-width:none}
+@media (max-width:620px){ .re-opts.two{grid-template-columns:1fr} }
+/* Once the interview is under way the banner goes and the card takes its space (Mark, 2026-12-02: "we are
+   engaged in the genie so a lot of the extras are not needed, like the big honking vacation genie banner").
+   The art's painted card is (322,160)-(1222,806) of 1536x1024; this one runs from y=44 to the same foot,
+   and is solid enough that the painted top edge does not show through it. */
+@media (min-width:901px){
+  body.vg-engaged .hero-title{display:none}
+  body.vg-engaged .panel{margin-top:2.86%;margin-left:20.7%;margin-right:20.15%;margin-bottom:13.9%;height:min(49.6vw,762px);border-radius:clamp(22px,3vw,46px);
+    background:rgba(255,250,243,.46);-webkit-backdrop-filter:blur(26px) saturate(1.15);backdrop-filter:blur(26px) saturate(1.15);border:2px solid rgba(255,255,255,.9);box-shadow:0 18px 44px rgba(4,17,46,.28);
+    padding-top:clamp(18px,2vw,34px);padding-bottom:clamp(18px,2vw,34px)}
+  body.vg-engaged .panel::before{display:none}
+}
 .re-opt{text-align:left;font-family:inherit;font-size:clamp(15.8px,1.32vw,21.4px);font-weight:600;line-height:1.45;
   color:#07183f;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.7);border-radius:14px;
   padding:clamp(11.3px,1.2vw,18.9px) clamp(15.1px,1.51vw,23.9px);cursor:pointer;transition:all .15s;
@@ -198,6 +212,11 @@ input#shipSearch:focus{border-color:#023e6e}
 .vg-part .vl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;display:block;margin-bottom:2px}
 .vg-part p{margin:0;font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600}
 .vg-part.watch p{font-weight:500}
+.vg-part.fit{background:rgba(255,202,79,.16);border:1px solid rgba(255,202,79,.55)}
+.vg-fits{margin:2px 0 0;padding-left:20px}
+.vg-fits li{font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600;margin:3px 0}
+.vg-part.fit .vg-miss{margin-top:6px;font-weight:500}
+.vg-part.fit .vg-roomline{margin-top:8px;padding-top:8px;border-top:1px solid rgba(2,62,110,.2);font-weight:500}
 .salty{display:flex;gap:11px;align-items:center;background:rgba(76,29,149,.07);border:1px solid rgba(76,29,149,.2);border-radius:14px;padding:9px 13px}
 .salty img{width:clamp(42.8px,4.16vw,65.5px);height:clamp(42.8px,4.16vw,65.5px);border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff;box-shadow:0 2px 8px rgba(4,17,46,.18)}
 .salty .sl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#46216f;display:block;margin-bottom:2px}
@@ -299,6 +318,44 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);color:#07183f;
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
 .g-in:focus{border-color:#023e6e}
+/* ── the date window: typed boxes side by side, a two-month calendar under them ── */
+.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
+/* One pill for the window: the calendar mark, the first day, a dash, the last day (Mark, 2026-12-02). */
+.vg-range{display:flex;align-items:center;box-sizing:border-box;border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);transition:border-color .2s}
+.vg-range:focus-within{border-color:#023e6e}
+.vg-range .g-in{flex:1 1 0;min-width:0;max-width:none;margin:0;background:none;border:0;border-radius:0;padding-left:2px;padding-right:2px;text-align:center}
+.vg-range-dash{flex:0 0 auto;font-weight:800;color:#07183f;padding:0 2px}
+.vg-date-cal{flex:0 0 auto;width:clamp(48px,4vw,66px);align-self:stretch;display:flex;align-items:center;justify-content:center;padding:0;
+  background:none;border:0;color:#023e6e;cursor:pointer;border-radius:14px 0 0 14px}
+.vg-date-cal svg{width:clamp(25px,2.2vw,35px);height:clamp(25px,2.2vw,35px);display:block}
+.vg-date-cal:hover,.vg-date-cal:focus-visible{color:#0077b6}
+.vg-dates .re-lbl{margin-top:clamp(6px,.7vw,12px)}
+.vg-dates select{width:100%;max-width:none;box-sizing:border-box;margin:0;padding-left:10px;padding-right:4px;font-size:clamp(15px,1.2vw,19.5px)}
+.vg-dates .g-in{max-width:none;text-align:center;font-weight:800;letter-spacing:.03em}
+.vg-cal-over{position:fixed;inset:0;z-index:9000;background:rgba(4,17,46,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.vg-cal-box{width:100%;max-width:700px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;background:#fdf6ea;border-radius:20px;padding:clamp(14px,1.6vw,24px);box-shadow:0 18px 50px rgba(4,17,46,.45);text-align:center}
+.vg-cal-say{margin:8px auto 2px;font-size:clamp(15px,1.2vw,19px);font-weight:700;color:#023e6e}
+.vg-cal-say:empty{display:none}
+.vg-cal{width:100%;box-sizing:border-box;max-width:640px;margin:0 auto;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.22);border-radius:16px;padding:clamp(10px,1.2vw,18px)}
+.vg-cal-nav{display:flex;justify-content:space-between;margin-bottom:6px}
+.vg-cal-arrow{font-family:inherit;font-size:clamp(14px,1.1vw,17px);font-weight:800;color:#023e6e;background:none;border:1px solid rgba(2,62,110,.35);border-radius:999px;padding:6px 14px;cursor:pointer}
+.vg-cal-arrow:disabled{opacity:.35;cursor:default}
+.vg-months{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,30px)}
+.vg-month-name{margin:0 0 6px;font-size:clamp(15.5px,1.25vw,20px);font-weight:900;color:#07183f;text-align:center}
+.vg-dow,.vg-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.vg-dow span{font-size:clamp(11.5px,.9vw,14px);font-weight:800;color:rgba(7,24,63,.6);text-align:center;padding-bottom:3px}
+.vg-day{font-family:inherit;font-size:clamp(14.5px,1.12vw,17.5px);font-weight:700;color:#07183f;background:none;border:0;border-radius:9px;
+  height:clamp(30px,2.5vw,40px);cursor:pointer;padding:0}
+.vg-day.pad{cursor:default}
+.vg-day:hover:not(:disabled):not(.pad){background:rgba(2,62,110,.12)}
+.vg-day:disabled{color:rgba(7,24,63,.28);cursor:default}
+.vg-day.in{background:rgba(255,202,79,.38);border-radius:0}
+.vg-day.from,.vg-day.to,.vg-day.one{background:#ffca4f;font-weight:900;box-shadow:inset 0 0 0 2px #023e6e}
+.vg-day.from{border-radius:9px 0 0 9px}.vg-day.to{border-radius:0 9px 9px 0}
+@media (max-width:620px){ .vg-months{grid-template-columns:1fr} .vg-months .vg-month+.vg-month{display:none} .vg-dates{grid-template-columns:1fr} }
+@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 8px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)} .vg-dates .g-in,.vg-dates select{font-size:14px;padding-top:9px;padding-bottom:9px}
+  .vg-dates select{font-size:13.5px;padding-left:7px} .vg-date-cal{width:36px} .vg-date-cal svg{width:22px;height:22px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} .vg-cal-say{margin-top:5px;font-size:14px} .g-err{margin-top:0;font-size:14px} }
+@media (max-width:900px){ .vg-dates{grid-template-columns:1fr} }
 textarea.g-in{min-height:90px;resize:vertical}
 .g-ages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px;margin:0 auto}
 .g-ages select{width:auto;min-width:92px;margin:0}
@@ -325,7 +382,20 @@ textarea.g-in{min-height:90px;resize:vertical}
 .vg-price small{color:#07183f}
 .vg-fit{display:inline-block;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(14px,1.2vw,19px);color:#07183f;background:#ffca4f;border-radius:999px;padding:5px 14px;margin:0 0 8px}
 .vg-order{font-weight:700;color:#07183f;font-size:clamp(14px,1.15vw,18px);line-height:1.5;margin:0 0 12px}
-.g-sail .f{display:block;font-weight:800;color:#07183f;font-size:clamp(14px,1.1vw,17.5px);margin-top:2px}
+/* Mark, 2026-12-02: "make the price larger and put it on the right of the pill, then make everything look
+   balanced". Date and ports on the left, the price as its own block on the right, centred on the row. */
+.g-sail{display:flex;align-items:center;justify-content:space-between;gap:clamp(14px,2vw,30px)}
+.g-sail-what{flex:1 1 auto;min-width:0;display:block}
+.g-sail-price{flex:0 0 auto;min-width:clamp(128px,11.5vw,180px);display:flex;flex-direction:column;align-items:flex-end;text-align:right;line-height:1.15;
+  padding-left:clamp(14px,2vw,30px);border-left:1px solid rgba(2,62,110,.22)}
+.g-sail-price .fl{font-size:clamp(12px,.92vw,14.5px);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#023e6e!important}
+.g-sail-price .fa{font-size:clamp(26px,2.5vw,40px);font-weight:900;color:#07183f!important;margin:2px 0 1px}
+.g-sail-price .fb{font-size:clamp(14.5px,1.15vw,18.5px);font-weight:800;color:#07183f!important}
+.g-sail-price .ft{font-size:clamp(12px,.9vw,14px);font-weight:500;margin-top:3px}
+.g-sail-price .fm{font-size:clamp(12px,.9vw,14px);font-weight:800;color:#8a3b00!important;margin-top:4px;max-width:15em}
+@media (max-width:560px){ .g-sail{flex-direction:column;align-items:stretch;gap:8px}
+  .g-sail-price{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:0 7px;
+    min-width:0;padding:8px 0 0;border-left:0;border-top:1px solid rgba(2,62,110,.22)} .g-sail-price .ft{flex-basis:100%} }
 .vg-caveat{font-weight:800;color:#07183f;font-size:clamp(13.5px,1.1vw,17.5px);margin:6px 0 0}
 .g-fare .see{margin-top:6px;font-size:14px;padding:7px 14px}
 .g-fare.mine{background:rgba(93,255,154,.2);border-radius:12px;padding:11px 12px;border-bottom:none}
@@ -530,6 +600,26 @@ function longDate(iso){
 }
 function money(n){ return "$"+Number(n).toLocaleString("en-US"); }
 function todayIso(){ return new Date().toISOString().slice(0,10); }
+/* A plain calendar mark, drawn in the page's navy: no box of its own, it sits inside the date pill (Mark, 2026-12-02). */
+const CAL_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1Zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9ZM8 13h3v3H8v-3Z"/></svg>';
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+/* "2027-05" + n months -> "2027-06". */
+function addMonths(ym,n){ const [y,m]=ym.split("-").map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); return d.toISOString().slice(0,7); }
+/* "2027-05-01" -> "05/01/2027", the way the typed box shows it. */
+function usDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?`${m[2]}/${m[3]}/${m[1]}`:""; }
+/* A typed date -> "2027-05-01", or "" when it is not a real day. Month first: 5/1/2027, 05-01-27, 5.1.2027;
+   also 2027-05-01 and "May 1, 2027". */
+function readDate(text){
+  const s=String(text||"").trim(); let y,m,d,x;
+  if((x=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))){ y=+x[1]; m=+x[2]; d=+x[3]; }
+  else if((x=/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(s))){ m=+x[1]; d=+x[2]; y=+x[3]; if(y<100) y+=2000; }
+  else if((x=/^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/.exec(s))){ m=MONTHS.findIndex(n=>n.toLowerCase().startsWith(x[1].toLowerCase().slice(0,3)))+1; d=+x[2]; y=+x[3]; }
+  else return "";
+  if(!(m>=1&&m<=12&&d>=1)) return "";
+  const dt=new Date(Date.UTC(y,m-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d) return "";
+  return dt.toISOString().slice(0,10);
+}
 
 class VacationGenieFlow {
   constructor(){
@@ -551,7 +641,15 @@ class VacationGenieFlow {
     if(!r.ok) throw new Error(d.error||"Something broke on my end. Try that again.");
     return d;
   }
-  push(renderName){ this.history.push(renderName); document.getElementById("backBtn").classList.add("show"); }
+  push(renderName){ this.history.push(renderName); document.getElementById("backBtn").classList.add("show");
+    // Engaged: the banner goes, the card grows, and the page lines the card up with the top of the window
+    // so the site menu is not spending the visitor's screen (Mark, 2026-12-02).
+    if(!document.body.classList.contains("vg-engaged")){
+      document.body.classList.add("vg-engaged");
+      const p=document.querySelector(".panel");
+      if(p&&window.matchMedia("(min-width:901px)").matches) requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,p.getBoundingClientRect().top+window.scrollY-10),behavior:"smooth"}));
+    }
+  }
   back(){
     const prev=this.history.pop();
     if(!this.history.length) document.getElementById("backBtn").classList.remove("show");
@@ -592,6 +690,7 @@ class VacationGenieFlow {
 
   /* ── 1. landing + the gate ── */
   landing(){
+    document.body.classList.remove("vg-engaged");
     this.stageEl.innerHTML=`
       <div class="land-grid"><div>
         <h1>Tell me how you vacation.<br>I'll name the ship, the room and the price.</h1>
@@ -683,17 +782,116 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <p class="re-progress">Your trip · when</p>
       <h2 class="q">When could you sail?</h2>
-      <p class="re-intro" style="margin-top:-4px">Give me the window, wide or narrow. I'll show you the sailings that leave inside it.</p>
-      <label class="re-lbl" for="tFrom">The first day you could leave</label><input class="g-in" id="tFrom" type="date" min="${todayIso()}" value="${esc(t.earliest)}">
-      <label class="re-lbl" for="tTo">The last day you could leave</label><input class="g-in" id="tTo" type="date" min="${todayIso()}" value="${esc(t.latest)}">
-      <label class="re-lbl" for="tLen">How long a trip?</label>
-      <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select>
+      <p class="re-intro vg-when-intro" style="margin-top:-4px">The first and last day you could leave. Tap the calendar, or type them in.</p>
+      <div class="vg-dates">
+        <div><label class="re-lbl" for="tFrom">Departure dates</label>
+          <div class="vg-range">
+            <button type="button" class="vg-date-cal" onclick="VG.calOpen()" aria-label="Pick the dates on a calendar" title="Pick the dates on a calendar">${CAL_ICON}</button>
+            <input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="mm/dd/yyyy" aria-label="The first day you could leave" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)">
+            <span class="vg-range-dash" aria-hidden="true">&ndash;</span>
+            <input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="mm/dd/yyyy" aria-label="The last day you could leave" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)">
+          </div></div>
+        <div><label class="re-lbl" for="tLen">How long a trip?</label>
+          <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select></div>
+      </div>
+      <p class="vg-cal-say" id="calSay"></p>
       <p class="g-err" id="gErr"></p>
       <div class="re-choices" style="margin-top:10px"><button class="re-btn yes" onclick="VG.whenGo()">Next &rarr;</button></div>
       ${this.quiet()}`;
+    this.calStart();
+  }
+  /* The window as a calendar AND as typed dates (Mark, 2026-12-02: "Give them a calendar to pick the date
+     range as well as manual input"). One range, two ways in: tap the first day then the last, or type either
+     one; each keeps the other in step. */
+  calStart(){
+    const t=this.trip, first=t.earliest||todayIso();
+    this.cal={from:t.earliest||"",to:t.latest||"",view:first.slice(0,7)};
+    this.calDraw();
+  }
+  /* The calendar opens over the page and closes again, so the screen itself never grows a scroll bar
+     (Mark, 2026-12-02: "the calendar now requires a scroll bar… it creates a layer of confusion"). */
+  /* `which` = the pill whose calendar was tapped. "to" with a first day already set means the next tap is
+     the last day; "from" with a range already set moves the first day and keeps the last when it still fits. */
+  calOpen(which){
+    this.calClose(); this.calFor=which||null;
+    const o=document.createElement("div"); o.className="vg-cal-over"; o.id="vgCalOver";
+    o.innerHTML=`<div class="vg-cal-box" role="dialog" aria-modal="true" aria-label="Pick the dates you could leave">
+      <p class="vg-cal-say" id="calSayIn"></p><div class="vg-cal" id="vgCal"></div>
+      <div class="re-choices" style="margin-top:12px"><button type="button" class="re-btn yes" id="vgCalDone" onclick="VG.calClose()">Use these dates</button></div></div>`;
+    o.addEventListener("click",(e)=>{ if(e.target===o) this.calClose(); });
+    this.calKey=(e)=>{ if(e.key==="Escape") this.calClose(); };
+    document.addEventListener("keydown",this.calKey);
+    document.body.appendChild(o);
+    const c=this.cal; if(which==="to"&&c.to) c.view=addMonths(c.to.slice(0,7),c.from&&c.from.slice(0,7)===c.to.slice(0,7)?0:-1); else if(c.from) c.view=c.from.slice(0,7);
+    if(c.view<todayIso().slice(0,7)) c.view=todayIso().slice(0,7);
+    this.calDraw();
+  }
+  calClose(){
+    const o=document.getElementById("vgCalOver"); if(o) o.remove();
+    if(this.calKey){ document.removeEventListener("keydown",this.calKey); this.calKey=null; }
+    this.calDraw();
+  }
+  calDraw(){
+    const c=this.cal, today=todayIso(), box=document.getElementById("vgCal");
+    const aim=this.calFor;
+    const words=aim==="to"&&c.from?`First day: ${longDate(c.from)}. Tap the last day you could leave.`:
+      aim==="from"&&c.from&&c.to?`Tap a new first day. Your last day stays ${longDate(c.to)}.`:
+      !c.from?"Tap the first day you could leave, then the last.":
+      !c.to?`First day: ${longDate(c.from)}. Now tap the last day you could leave.`:
+      `${longDate(c.from)} to ${longDate(c.to)}. Tap any day to start over.`;
+    const inSay=document.getElementById("calSayIn"); if(inSay) inSay.textContent=words;
+    const done=document.getElementById("vgCalDone"); if(done) done.textContent=c.from&&c.to?"Use these dates":"Close";
+    const say=document.getElementById("calSay");
+    if(say) say.textContent=c.from&&c.to?`${longDate(c.from)} to ${longDate(c.to)}`:"";
+    const f=document.getElementById("tFrom"), o=document.getElementById("tTo");
+    if(f&&document.activeElement!==f) f.value=usDate(c.from);
+    if(o&&document.activeElement!==o) o.value=usDate(c.to);
+    if(!box) return;
+    const month=(ym)=>{
+      const [y,m]=ym.split("-").map(Number), days=new Date(Date.UTC(y,m,0)).getUTCDate(), lead=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+      let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="vg-day pad"></span>`;
+      for(let d=1;d<=days;d++){
+        const iso=`${ym}-${String(d).padStart(2,"0")}`, past=iso<today;
+        const cls=iso===c.from&&iso===c.to?"one":iso===c.from?"from":iso===c.to?"to":(c.from&&c.to&&iso>c.from&&iso<c.to)?"in":"";
+        cells+=`<button type="button" class="vg-day ${cls}"${past?" disabled":""} aria-label="${longDate(iso)}"${cls&&cls!=="in"?' aria-pressed="true"':""} onclick="VG.calPick('${iso}')">${d}</button>`;
+      }
+      return `<div class="vg-month"><p class="vg-month-name">${MONTHS[m-1]} ${y}</p>
+        <div class="vg-dow">${["Su","Mo","Tu","We","Th","Fr","Sa"].map(x=>`<span>${x}</span>`).join("")}</div>
+        <div class="vg-grid">${cells}</div></div>`;
+    };
+    const canBack=c.view>today.slice(0,7);
+    box.innerHTML=`<div class="vg-cal-nav">
+        <button type="button" class="vg-cal-arrow" ${canBack?"":"disabled"} onclick="VG.calMove(-1)" aria-label="Earlier months">&larr; Earlier</button>
+        <button type="button" class="vg-cal-arrow" onclick="VG.calMove(1)" aria-label="Later months">Later &rarr;</button></div>
+      <div class="vg-months">${month(c.view)}${month(addMonths(c.view,1))}</div>`;
+  }
+  calMove(n){ this.cal.view=addMonths(this.cal.view,n); this.calDraw(); }
+  calPick(iso){
+    const c=this.cal, aim=this.calFor; this.calFor=null;
+    if(aim==="to"&&c.from&&iso>=c.from) c.to=iso;        // opened from the last-day pill: this tap is the last day
+    else if(aim==="from"&&c.from&&c.to){ c.from=iso; if(iso>c.to) c.to=""; }   // opened from the first-day pill: move the first day
+    else if(!c.from||c.to) { c.from=iso; c.to=""; }     // a first tap, or a tap after a finished range: start over
+    else if(iso<c.from) c.from=iso;                      // an earlier day than the first: that is the new first day
+    else c.to=iso;
+    this.err(""); this.calDraw();
+  }
+  calType(which,text){
+    const c=this.cal, iso=readDate(text);
+    if(text.trim()===""){ c[which]=""; this.err(""); return this.calDraw(); }
+    if(!iso) return this.err("I could not read that date. Type it like 05/01/2027, or tap a day on the calendar.");
+    if(iso<todayIso()) return this.err("That day has already passed. Pick a later one.");
+    c[which]=iso; c.view=iso.slice(0,7);
+    if(which==="to"&&c.from&&addMonths(c.from.slice(0,7),1)>=c.view) c.view=c.from.slice(0,7);   // keep both ends in sight when they fit
+    this.err(""); this.calDraw();
   }
   whenGo(){
-    const t=this.trip, from=document.getElementById("tFrom").value, to=document.getElementById("tTo").value;
+    const t=this.trip;
+    for(const [id,which] of [["tFrom","from"],["tTo","to"]]){            // a date typed and not yet tabbed out of
+      const el=document.getElementById(id), iso=readDate(el.value);
+      if(el.value.trim()&&!iso) return this.err("I could not read that date. Type it like 05/01/2027, or tap a day on the calendar.");
+      if(iso) this.cal[which]=iso;
+    }
+    const from=this.cal.from, to=this.cal.to;
     if(!from||!to) return this.err("Pick the first and last day you could leave.");
     if(from<todayIso()) return this.err("The first day you could leave has already passed. Pick a later one.");
     if(to<from) return this.err("The last day you could leave is before the first. Swap them.");
@@ -708,7 +906,7 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <p class="re-progress">Your trip · ${i+1} of ${TRIP_QS.length}</p>
       <h2 class="q">${q.q}</h2>
-      <div class="re-opts">${q.opts.map(([label,val])=>
+      <div class="re-opts${q.opts.length>5?" two":""}">${q.opts.map(([label,val])=>
         `<button class="re-opt" onclick="VG.answerT('${q.key}','${val}')">${fmtOpt(label)}</button>`).join("")}</div>
       ${this.quiet()}`;
   }
@@ -771,7 +969,7 @@ class VacationGenieFlow {
         <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.reveal()">Try again</button></div>`;
       return;
     }
-    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||"";
+    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||""; this.roomWhy=d.roomWhy||"";
     await this.drawReveal();
   }
   async drawReveal(){
@@ -821,6 +1019,10 @@ class VacationGenieFlow {
         ${rating!=null?`<div class="gist-score">${Number(rating).toFixed(1)}<small>/5</small></div>`:""}
       </div>
       ${(dest&&dest!=="surprise")?`<p style="margin:2px 0 6px;font-size:15px;font-weight:800;color:#023e6e">⚓ Sails ${REGION_NAMES[dest]||dest} in your dates</p>`:""}
+      ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
+        <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
+        ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}
+        ${this.roomLine(s)}</div>`:""}
       ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Our Conga Line rating — how many join the dance</p>
       <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';
         return [1,2,3,4,5].map(n=>n<=full?`<span class="dancer"><img src="${DANCERS[n]}" alt=""></span>`
@@ -862,9 +1064,9 @@ class VacationGenieFlow {
       return;
     }
     const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
-      <b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
-      ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}
-      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="f">Interior from ${money(x.fromPrice)} ${x.basis==="room"?"for two":"per person"}, taxes and fees included</span>`:""}</button>`).join("");
+      <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
+      ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}</span>
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">No ${ROOM_WORD[x.wantedMissing].toLowerCase()} fare listed for this date</span>`:""}</span>`:""}</button>`).join("");
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
@@ -897,6 +1099,13 @@ class VacationGenieFlow {
   }
   /* The room their answers point to. The server decides it with the ships (a balcony unless every test for an
      interior room passes); until then, what the scene itself says. */
+  /* The room we are suggesting and why, said on every ship card, with that room's lowest fare on this ship
+     in their dates when the fare service lists one (Mark, 2026-12-02). */
+  roomLine(s){
+    const ty=this.roomPointed(), f=s.roomFrom;
+    const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
+    return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
+  }
   roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
   fareFor(type){
     const f=this.priced&&this.priced.fares;

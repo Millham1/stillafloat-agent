@@ -1060,7 +1060,9 @@ export type SuggestInput = {
    */
   available?: (ships: { slug: string; ship: string; line: string }[]) => Promise<Set<string>>;
 };
-export type SuggestedShip = FleetShip & { nextLevel: { name: string; why: string } | null };
+/** `virtues` (the ship's row of the matrix) rides along only when a profile was given: the Vacation Genie
+ * words each ship's "why she fits you" from it and does not send it on. The Room Concierge never gets it. */
+export type SuggestedShip = FleetShip & { nextLevel: { name: string; why: string } | null; virtues?: Record<string, number> };
 export type SuggestOutput = { picks: SuggestedShip[]; reason: string; worthALook: (SuggestedShip & { why: string }) | null };
 
 /**
@@ -1178,18 +1180,18 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
           : enclave ? { name: enclave.name, why: lang === "es"
               ? "vale la pena saber que tiene un lado más tranquilo y bien atendido, por si algún día lo quieres"
               : "worth knowing she has a quieter, looked-after side if you ever want it" } : null;
-        return { s: sh, score, nextLevel };
+        return { s: sh, score, nextLevel, v };
       })
       .sort((a, b) => b.score - a.score);
 
     type Scored = (typeof scored)[number];
     const select = (list: Scored[]) => {
-    const picks: (FleetShip & { nextLevel: { name: string; why: string } | null })[] = [];
+    const picks: SuggestedShip[] = [];
     const usedLines = new Set<string>();
-    for (const { s: sh, nextLevel } of list) {
+    for (const { s: sh, nextLevel, v } of list) {
       if (usedLines.has(sh.line)) continue;
       usedLines.add(sh.line);
-      picks.push({ ...sh, nextLevel });
+      picks.push({ ...sh, nextLevel, ...(input.profile ? { virtues: v } : {}) });
       if (picks.length === 2) break;
     }
 
@@ -1199,9 +1201,9 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
     // not be thinking about and then explain why." Surfaced ONLY when our own
     // internal verdict backs it (>= 4), never from vibes; the response carries the
     // published rating alone, per the rule at the top of this section.
-    let worthALook: (FleetShip & { nextLevel: { name: string; why: string } | null; why: string }) | null = null;
+    let worthALook: (SuggestedShip & { why: string }) | null = null;
     const floor = picks.length ? (list.find((x) => x.s.slug === picks[picks.length - 1]!.slug)?.score ?? 0) - 4 : -Infinity;
-    for (const { s: sh, score, nextLevel } of list) {
+    for (const { s: sh, score, nextLevel, v } of list) {
       if (usedLines.has(sh.line)) continue;
       /**
        * The old test here was "not in matrix.mainstream". Every one of the seven lines
@@ -1233,7 +1235,7 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
       const why = esW
         ? `Quizá no la tenías en el radar: ${ratingBit}, ${fareBit}. Y encaja con lo que me contaste.`
         : `Probably not on your radar: ${ratingBit}, ${fareBit}. And she fits what you told me.`;
-      worthALook = { ...sh, nextLevel, why };
+      worthALook = { ...sh, nextLevel, why, ...(input.profile ? { virtues: v } : {}) };
       break;
     }
     return { picks, worthALook, floor };

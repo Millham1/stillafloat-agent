@@ -28,10 +28,10 @@ import { keepOnTrail, pullMailboxFor } from "./contact-trail";
 import { suggestShips } from "./cabins";
 import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
 import {
-  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor,
+  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor, shipFit,
   type TripFacts, type GenieProfile,
 } from "../lib/genie-interview";
-import { liveSailings, liveSailingsOf, type LiveAnswer } from "../lib/genie-live";
+import { liveSailings, liveSailingsOf, shownPrice, type LiveAnswer } from "../lib/genie-live";
 import {
   fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine,
   type SailingFares, type SailingRow, type SailingChoice,
@@ -191,11 +191,26 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     }, row.lang);
     if (!out) throw new Error("virtue matrix unavailable");
 
+    // Why each ship fits THIS person, from the same profile and matrix row that chose her. The matrix
+    // row itself stays on the server.
+    const withFit = <T extends { ship: string; virtues?: Record<string, number> }>(sh: T) => {
+      const { virtues, ...rest } = sh;
+      // The lowest fare for the suggested room on her sailings in their dates, when the fare service lists her.
+      const hers = live ? liveSailingsOf(live, sh.ship) ?? [] : [];
+      const priced = hers.filter((x) => x.prices[verdict.room] !== undefined && x.basis !== "unconfirmed")
+        .sort((a, b) => a.prices[verdict.room]! - b.prices[verdict.room]!)[0];
+      const roomFrom = priced ? { type: verdict.room, price: priced.prices[verdict.room]!, basis: priced.basis } : null;
+      return { ...rest, fit: shipFit(profile, trip, virtues ?? {}), roomFrom };
+    };
+    const picks = out.picks.map(withFit);
+    const worthALook = out.worthALook ? withFit(out.worthALook) : null;
+    const shipFits = Object.fromEntries([...picks, ...(worthALook ? [worthALook] : [])].map((p) => [p.ship, p.fit]));
+
     await patch(row.id, {
-      trip: { ...trip, roomWhy: verdict.why, roomTests: verdict.tests }, choices, answers_words: answersInWords(choices), traits: profile, axes,
+      trip: { ...trip, roomWhy: verdict.why, roomTests: verdict.tests, shipFits }, choices, answers_words: answersInWords(choices), traits: profile, axes,
       suggested_ships: [...out.picks.map((p) => p.slug), ...(out.worthALook ? [out.worthALook.slug] : [])],
     });
-    return res.json({ ...out, party: partyOf(trip), noSailings: out.picks.length === 0, room: verdict.room });
+    return res.json({ ...out, picks, worthALook, party: partyOf(trip), noSailings: out.picks.length === 0, room: verdict.room, roomWhy: verdict.toThem });
   } catch (err) {
     logger.error({ err }, "genie/ships failed");
     return res.status(500).json({ error: "I could not match a ship just now. Try again in a minute." });
@@ -217,7 +232,8 @@ router.post("/genie/sailings", async (req: Request, res: Response) => {
     // The same answer the ship was offered on: the fare service's sailings when it carries her, our table when not.
     const { live, carried } = await liveFor(row.trip);
     const listed = live ? liveSailingsOf(live, ship.ship) : null;
-    const sailings: SailingChoice[] = listed ? listed.slice(0, 12)
+    // Each sailing's price is the room their answers point to, not the interior (Mark, 2026-12-02).
+    const sailings: SailingChoice[] = listed ? listed.slice(0, 12).map((x) => ({ ...x, ...shownPrice(x.prices, row.trip!.room) }))
       : live?.complete && isCarried(ship.ship, carried) ? []
       : sailingChoices(await plannedRowsFor(ship.ship, row.trip), row.trip);
     await patch(row.id, { ship_slug: ship.slug, ship_name: ship.ship, ship_line: ship.line, sailing: null, fares: null, cabins: null });
@@ -319,6 +335,12 @@ export function fileRows(row: Row): [string, string][] {
   }
   if (row.ship_name) out.push(["Ship they chose", `${row.ship_name} (${row.ship_line ?? ""})`]);
   if (row.suggested_ships?.length) out.push(["Ships shown", row.suggested_ships.join(", ")]);
+  // What each ship's card told them about why she fits, so Mark can speak to the same reasons on the call.
+  const fits = (t as (TripFacts & { shipFits?: unknown }) | null)?.shipFits;
+  if (fits && typeof fits === "object") for (const [ship, f] of Object.entries(fits as Record<string, { fits?: unknown; miss?: unknown }>)) {
+    const lines = Array.isArray(f?.fits) ? (f.fits as unknown[]).filter((x): x is string => typeof x === "string") : [];
+    if (lines.length) out.push([`Why ${ship} (told to them)`, lines.join(" ") + (typeof f.miss === "string" ? ` Not an exact match: ${f.miss}.` : "")]);
+  }
   if (row.sailing) {
     out.push(["Sailing", `${row.sailing.start}${row.sailing.nights ? `, ${row.sailing.nights} nights` : ""}`]);
     if (row.sailing.ports.length) out.push(["Ports", row.sailing.ports.join(" · ")]);
