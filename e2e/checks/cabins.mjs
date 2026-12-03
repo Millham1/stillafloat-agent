@@ -832,7 +832,7 @@ export default [
       });
       t.equal(H.htmlLang(html).slice(0, 2), "en", "the page's language");
       t.equal(H.canonical(html), `https://${PROD_HOST}/vacation-genie.html`, "the page's canonical link");
-      t.matches(H.title(html), /Vacation Genie/, "the page's title");
+      t.matches(H.title(html), /Cruise Genie/, "the page's title");
       for (const step of ["start", "ships", "sailings", "price", "finish"]) {
         t.ok(new RegExp(`this\\.api\\("${step}"`).test(html), `the page never calls the "${step}" step`);
       }
