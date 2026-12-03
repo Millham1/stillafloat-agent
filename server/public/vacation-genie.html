@@ -305,10 +305,10 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
 .g-in:focus{border-color:#023e6e}
 /* ── the date window: typed boxes side by side, a two-month calendar under them ── */
-.vg-dates{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(12px,1.6vw,24px);max-width:640px;margin:0 auto}
+.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(12px,1.6vw,24px);max-width:640px;margin:0 auto}
 .vg-dates .g-in{max-width:none;text-align:center;font-weight:800;letter-spacing:.03em}
 .vg-cal-say{margin:12px auto 8px;font-size:clamp(15px,1.2vw,19px);font-weight:700;color:#023e6e;min-height:1.5em}
-.vg-cal{max-width:640px;margin:0 auto;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.22);border-radius:16px;padding:clamp(10px,1.2vw,18px)}
+.vg-cal{width:100%;box-sizing:border-box;max-width:640px;margin:0 auto;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.22);border-radius:16px;padding:clamp(10px,1.2vw,18px)}
 .vg-cal-nav{display:flex;justify-content:space-between;margin-bottom:6px}
 .vg-cal-arrow{font-family:inherit;font-size:clamp(14px,1.1vw,17px);font-weight:800;color:#023e6e;background:none;border:1px solid rgba(2,62,110,.35);border-radius:999px;padding:6px 14px;cursor:pointer}
 .vg-cal-arrow:disabled{opacity:.35;cursor:default}
