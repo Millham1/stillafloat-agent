@@ -438,12 +438,12 @@ export interface RoomVerdict {
 /** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
 export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
   const scene = trip.roomScene;
-  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: "It is the room you asked for." };
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: "It is the room this trip calls for." };
   const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
   if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
-    const toThem = scene === "oceanview" ? "You told me you want to wake up to daylight and water."
-      : scene === "balcony" ? "You told me you want coffee outside in your pajamas."
-      : "You told me the room is part of the vacation.";
+    const toThem = scene === "oceanview" ? "Waking up to daylight and water is important to you."
+      : scene === "balcony" ? "Coffee outside in your pajamas is important to you."
+      : "The room is part of the vacation for you.";
     return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [], toThem };
   }
   const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);
@@ -467,15 +467,15 @@ export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdic
       detail: ruledOut.length ? `Ruled out: ${ruledOut.join("; ")}` : "No rule-out applies" },
   ];
   const failed = tests.filter((t) => !t.passed);
-  const opener = scene === "crash" ? "You said the room is for crashing and recharging" : "You left the room to me";
+  const opener = scene === "crash" ? "The room is mostly for crashing and recharging" : "The room was left to me";
   if (failed.length === 0) {
     return { room: "inside", interiorCandidate: true, tests,
-      toThem: `${opener}. You watch the fare and you are out of the room all day, so the money does more for you on the trip than on a window.`,
+      toThem: `${opener}. The fare matters and the days are spent out of the room, so the money does more on the trip than on a window nobody is in the room to look through.`,
       why: `Interior candidate: they said "${said}", and the budget, the deal-hunting, the time out of the room and the rule-outs all point to an interior.` };
   }
   // The first reason that holds, said to them: what they told us outright before what we inferred.
-  const because = trip.priority === "ocean" ? "you told me waking up to the ocean matters most to you"
-    : trip.priority === "space" ? "you told me room to spread out matters most to you"
+  const because = trip.priority === "ocean" ? "what's important to you is waking up to the ocean"
+    : trip.priority === "space" ? "what's important to you is room to spread out"
     : trip.seasick ? "someone with you gets seasick, and fresh air and a view of the horizon help"
     : trip.occasion === "anniversary" ? "this is an anniversary trip, and that is not the week to go without a view"
     : perRoom > 2 ? `${perRoom} of you share the room, and the balcony is the extra space`
@@ -608,46 +608,91 @@ const bandOf = (n: number): Band => (n <= LOW ? "low" : n >= HIGH ? "high" : "mi
 /** virtue -> the band person and ship share -> the sentence. null = agreeing there is not worth a line. */
 const FIT_WORDS: Record<Exclude<Virtue, "price" | "family">, Record<Band, string | null>> = {
   energy: {
-    high: "You want the energy turned up. She keeps it going late.",
-    mid: "You like it lively without the chaos. That is her speed.",
-    low: "You want room to breathe. She is a quiet ship.",
+    high: "She does not own an indoor voice, and the party is still going when the bakers clock in.",
+    mid: "Lively, minus the chaos. A conga line may form; nobody gets drafted into it.",
+    low: "Quiet enough to hear your own book. The loudest thing aboard is the ice machine.",
   },
   dining: {
-    high: "Food matters to you. Eating is one of the things she does best.",
-    mid: "You want good food without making it the whole trip. That is what she serves.",
-    low: "Food is fuel for you. She keeps it simple, so you are not paying for restaurants you would skip.",
+    high: "Eating is what she does best. Pack the stretchy pants and call it research.",
+    mid: "The food is good and it knows its place: dinner, not a second job.",
+    low: "She keeps the food simple, so nobody pays for a restaurant they would walk past on the way to the pizza.",
   },
   activity: {
-    high: "You came to do things. She has more to do than one week can cover.",
-    mid: "You want some things to do and some time to do nothing. She has both.",
-    low: "You came to sit still. She leaves you alone to do it.",
+    high: "More to do than one week can hold. A nap has to be booked like a dentist appointment.",
+    mid: "Plenty to do, and plenty of deck chairs for pretending it isn't there.",
+    low: "Her main activity is the horizon. It runs all day and nobody takes attendance.",
   },
   structure: {
-    low: "You like a plan. She runs on set times, so you always know what is next.",
-    mid: "You want a loose plan. She has set times if you want them and room to skip them.",
-    high: "You would rather wing it. She lets you eat and show up when you feel like it.",
+    low: "She runs on set times, so the day comes pre-assembled. No decisions before coffee.",
+    mid: "Set times for anyone who loves a schedule, and nobody checks who skipped.",
+    high: "Eat when hungry, show up whenever. Her schedule is more of a rumor.",
   },
   scale: {
-    high: "You like a big ship with a lot going on. She is one of the big ones.",
-    mid: "You want a ship big enough to have choices and small enough to learn. She is that size.",
-    low: "Crowds wear on you. She is a smaller ship, with fewer people in every line.",
+    high: "She is one of the big ones. Getting lost on the way to dinner counts as an excursion.",
+    mid: "Big enough for choices, small enough to learn by day two.",
+    low: "A smaller ship: shorter lines, and by midweek the bartender knows the order.",
   },
   warmth: {
-    high: "You like meeting people. Her crowd is friendly and talks to strangers.",
+    high: "Her crowd talks to strangers. By day three the elevator is a reunion.",
     mid: null,
-    low: "You keep to yourselves. Nobody aboard her will push you to join in.",
+    low: "Nobody aboard gets pushed into joining anything. The trivia host takes no for an answer.",
   },
 };
 
 /** virtue -> [she is above what they asked for, she is below it]. null = not a complaint anyone would make. */
 const MISS_WORDS: Record<Exclude<Virtue, "price" | "family">, [string | null, string | null]> = {
-  energy: ["she is louder than you asked for", "she is quieter than you asked for"],
-  dining: [null, "her food is plainer than you would pick"],
-  activity: ["she has more going on than you need", "she has less to do than you might want"],
-  structure: ["she is looser than you like, with fewer set times", "she runs on a schedule more than you would like"],
-  scale: ["she is a bigger ship than you asked for", "she is a smaller ship than you asked for"],
-  warmth: ["her crowd is chattier than you are", null],
+  energy: ["she runs louder than the brief; earplugs cover the late show", "she runs quieter than the brief; the midnight crowd is mostly the moon"],
+  dining: [null, "her food is plainer than a food lover would pick"],
+  activity: ["she has more going on than this trip needs, and ignoring it is free", "she has less to do than a go-getter would pick"],
+  structure: ["she is looser than a planner would pick, with fewer set times", "she runs on a schedule more than a free spirit would pick"],
+  scale: ["she is a bigger ship than the brief; bring walking shoes", "she is a smaller ship than the brief"],
+  warmth: ["her crowd is chattier than a quiet table would pick", null],
 };
+
+/**
+ * A second wording for each line, so two ships on one screen never show the same sentence
+ * (Mark, 2026-12-03: "there is no flow and every sentence is the same"). Keyed by the first wording.
+ */
+const SECOND_WORDS: Readonly<Record<string, string>> = {
+  "She does not own an indoor voice, and the party is still going when the bakers clock in.": "Bedtime is a suggestion aboard her, and a widely ignored one.",
+  "Lively, minus the chaos. A conga line may form; nobody gets drafted into it.": "Enough going on to feel like a party, with an exit always in sight.",
+  "Quiet enough to hear your own book. The loudest thing aboard is the ice machine.": "A calm ship. Her idea of a wild night is a second dessert.",
+  "Eating is what she does best. Pack the stretchy pants and call it research.": "Her kitchens are the main event. The gym exists mostly as a rumor.",
+  "The food is good and it knows its place: dinner, not a second job.": "Good meals, no homework. Nobody needs a spreadsheet to eat well aboard her.",
+  "She keeps the food simple, so nobody pays for a restaurant they would walk past on the way to the pizza.": "Simple food, done right, and the fare is not padded with restaurants that go unvisited.",
+  "More to do than one week can hold. A nap has to be booked like a dentist appointment.": "Her daily schedule reads like a dare. Nobody finishes it; a few brave souls try.",
+  "Plenty to do, and plenty of deck chairs for pretending it isn't there.": "Busy when the mood strikes, and a deck chair with no agenda when it doesn't.",
+  "Her main activity is the horizon. It runs all day and nobody takes attendance.": "Doing nothing is a full-day event aboard her, and it never sells out.",
+  "She runs on set times, so the day comes pre-assembled. No decisions before coffee.": "Dinner at a set time, shows at a set time. The only thing left to plan is the nap.",
+  "Set times for anyone who loves a schedule, and nobody checks who skipped.": "A schedule for the planners, with plenty of room to ignore it.",
+  "Eat when hungry, show up whenever. Her schedule is more of a rumor.": "No bells, no set tables. Dinner happens when the stomach files a complaint.",
+  "She is one of the big ones. Getting lost on the way to dinner counts as an excursion.": "A small floating city. Dinner is a short commute.",
+  "Big enough for choices, small enough to learn by day two.": "The right-sized ship: options every night, and no map needed by midweek.",
+  "A smaller ship: shorter lines, and by midweek the bartender knows the order.": "Fewer people, shorter waits, and the elevator shows up empty now and then.",
+  "Her crowd talks to strangers. By day three the elevator is a reunion.": "Strangers turn into dinner plans aboard her. Bring a few extra stories.",
+  "Nobody aboard gets pushed into joining anything. The trivia host takes no for an answer.": "A crowd that minds its own business, and does it politely.",
+  "Her fares sit at the low end, which leaves money for the drinks that come with umbrellas in them.": "Easy on the wallet. The savings can go toward the shore day, or toward a second shore day.",
+  "A step up in polish, for a trip where \"good enough\" was never on the menu.": "Polished from the lobby up. She is where a no-compromise trip belongs.",
+  "Built for kids, top to bottom. The grown-ups get to finish a sentence.": "A kid factory in the best sense. They disappear after breakfast and come back tired.",
+  "She leans adult. The pool is a cannonball-free zone.": "Grown-up by design. The loudest splash is an ice cube.",
+  "she runs louder than the brief; earplugs cover the late show": "she is louder than the brief, mostly after dark",
+  "her fares run higher than the number on the table": "her fares sit above the number on the table",
+};
+
+/**
+ * Ships shown together, in display order: a line an earlier ship already used is swapped for its second
+ * wording. With three ships sharing one trait the third falls back to the first wording.
+ */
+export function varyFits<T extends { fit: ShipFit }>(ships: readonly T[]): T[] {
+  const used = new Set<string>();
+  const pick = (line: string): string => {
+    const second = SECOND_WORDS[line];
+    const out = used.has(line) && second && !used.has(second) ? second : line;
+    used.add(out);
+    return out;
+  };
+  return ships.map((s) => ({ ...s, fit: { fits: s.fit.fits.map(pick), miss: s.fit.miss === null ? null : pick(s.fit.miss) } }));
+}
 
 export const SHIP_FIT = { maxLines: 3, missGap: 0.8 } as const;
 
@@ -681,14 +726,24 @@ export function shipFit(profile: GenieProfile, trip: Pick<TripFacts, "budget" | 
     }
   }
   const price = at("price");
-  if (trip.budget === "lean" && price <= 0.75) lines.push({ weight: 2.2, text: "You respect a number. Her fares sit at the low end." });
-  if (trip.budget === "sky" && price >= 1.25) lines.push({ weight: 2.2, text: "You said the budget is whatever makes it right. She is a step up in polish." });
+  if (trip.budget === "lean" && price <= 0.75) lines.push({ weight: 2.2, text: "Her fares sit at the low end, which leaves money for the drinks that come with umbrellas in them." });
+  if (trip.budget === "sky" && price >= 1.25) lines.push({ weight: 2.2, text: "A step up in polish, for a trip where \"good enough\" was never on the menu." });
   // To someone who gave a number, a fare above it is costed the way the matcher costs it.
   const overBudget = trip.budget === "lean" && price >= 1.25 ? (price - 1) * 2.2 : 0;
-  if (overBudget && (!miss || overBudget > miss.cost)) miss = { cost: overBudget, text: "her fares run higher than the number you gave me" };
+  if (overBudget && (!miss || overBudget > miss.cost)) miss = { cost: overBudget, text: "her fares run higher than the number on the table" };
   const family = at("family");
-  if (trip.childAges.length > 0 && family >= HIGH) lines.push({ weight: 3, text: "You are bringing kids. She is built for them." });
-  if (trip.childAges.length === 0 && profile.target.family <= 0.25 && family <= LOW) lines.push({ weight: profile.weight.family, text: "You want a pool with no cannonballs. She leans adult." });
+  if (trip.childAges.length > 0 && family >= HIGH) lines.push({ weight: 3, text: "Built for kids, top to bottom. The grown-ups get to finish a sentence." });
+  if (trip.childAges.length === 0 && profile.target.family <= 0.25 && family <= LOW) lines.push({ weight: profile.weight.family, text: "She leans adult. The pool is a cannonball-free zone." });
   lines.sort((a, b) => b.weight - a.weight);
   return { fits: lines.slice(0, SHIP_FIT.maxLines).map((l) => l.text), miss: miss ? miss.text : null };
+}
+
+/** What they can ask Mark to price into the quote, in the words his file and email use. */
+export const ADD_ON_WORD: Readonly<Record<string, string>> = {
+  wifi: "Wi-Fi", drinks: "A drinks package", dining: "Specialty dinners", unsure: "Not sure: asked what is worth it on this ship",
+};
+/** The add-ons a finish call may carry: known keys only, each once; "not sure" stands alone. */
+export function cleanAddOns(raw: unknown): string[] {
+  const got = [...new Set((Array.isArray(raw) ? raw : []).map((x) => String(x)).filter((x) => x in ADD_ON_WORD))];
+  return got.includes("unsure") ? ["unsure"] : got;
 }

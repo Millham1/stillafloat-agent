@@ -28,9 +28,8 @@ import { keepOnTrail, pullMailboxFor } from "./contact-trail";
 import { suggestShips } from "./cabins";
 import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
 import {
-  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor, shipFit,
-  type TripFacts, type GenieProfile,
-} from "../lib/genie-interview";
+  parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor, shipFit, varyFits,
+  type TripFacts, type GenieProfile, ADD_ON_WORD, cleanAddOns } from "../lib/genie-interview";
 import { liveSailings, liveSailingsOf, shownPrice, type LiveAnswer } from "../lib/genie-live";
 import {
   fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine,
@@ -58,7 +57,7 @@ interface Row {
   trip: TripFacts | null; choices: number[] | null; answers_words: { key: string; title?: string; answer: string }[] | null;
   suggested_ships: string[] | null; ship_slug: string | null; ship_name: string | null; ship_line: string | null;
   sailing: SailingChoice | null; fares: SailingFares | null; price_lookups: number; cabins: string[] | null;
-  call_when: string | null; status: string; created_at: string; finished_at: string | null; mark_note: string | null;
+  call_when: string | null; add_ons?: string[] | null; room_asked?: string | null; status: string; created_at: string; finished_at: string | null; mark_note: string | null;
   axes: Record<string, string> | null; traits: GenieProfile | null;
 }
 
@@ -202,8 +201,10 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
       const roomFrom = priced ? { type: verdict.room, price: priced.prices[verdict.room]!, basis: priced.basis } : null;
       return { ...rest, fit: shipFit(profile, trip, virtues ?? {}), roomFrom };
     };
-    const picks = out.picks.map(withFit);
-    const worthALook = out.worthALook ? withFit(out.worthALook) : null;
+    // Ships shown together never repeat a sentence: a line an earlier ship used gets its second wording.
+    const shown = varyFits([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]);
+    const picks = shown.slice(0, out.picks.length);
+    const worthALook = out.worthALook ? shown[shown.length - 1]! : null;
     const shipFits = Object.fromEntries([...picks, ...(worthALook ? [worthALook] : [])].map((p) => [p.ship, p.fit]));
 
     await patch(row.id, {
@@ -347,7 +348,12 @@ export function fileRows(row: Row): [string, string][] {
   }
   if (row.fares?.fares.length) for (const f of row.fares.fares) out.push(["Fare shown", fareLine(f, row.fares.guests)]);
   else if (row.sailing) out.push(["Fare shown", "None: no fare came back for this sailing"]);
+  if (row.room_asked && ROOM_WORD[row.room_asked]) {
+    const f = row.fares?.fares.find((x) => x.type === row.room_asked);
+    out.push(["Room type they asked for", `${ROOM_WORD[row.room_asked]}${f?.status === "sold_out" ? " (showed as sold out at the public price: check what you can get)" : ""}`]);
+  }
   if (row.cabins?.length) out.push(["Cabins they picked", row.cabins.join(", ")]);
+  if (row.add_ons) out.push(["Price into the quote", row.add_ons.length ? row.add_ons.map((k) => ADD_ON_WORD[k] ?? k).join(", ") : "Nothing extra: just the cruise"]);
   if (row.traits?.target) for (const [k, v] of profileInWords(row.traits)) out.push([`What the answers say: ${k}`, v]);
   for (const a of row.answers_words ?? []) out.push([`Asked: ${a.title ?? a.key}`, a.answer]);
   return out;
@@ -362,10 +368,12 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const cabins = [...new Set((Array.isArray(b["cabins"]) ? b["cabins"] : []).map((c) => String(c).trim()).filter((c) => CABIN_RE.test(c)))].slice(0, 24);
     const callWhen = String(b["callWhen"] ?? "").trim().slice(0, 200) || null;
+    const addOns = cleanAddOns(b["addOns"]);
+    const roomAsked = typeof b["roomAsked"] === "string" && ROOM_WORD[b["roomAsked"]] ? b["roomAsked"] : null;
     const phone = String(b["phone"] ?? "").trim().slice(0, 30) || row.phone;
     const finishedAt = new Date().toISOString();
-    await patch(row.id, { cabins, call_when: callWhen, phone, status: "finished", finished_at: finishedAt });
-    const full: Row = { ...row, cabins, call_when: callWhen, phone, status: "finished", finished_at: finishedAt };
+    await patch(row.id, { cabins, call_when: callWhen, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt });
+    const full: Row = { ...row, cabins, call_when: callWhen, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt };
 
     const name = `${row.first_name} ${row.last_name}`;
     void keepOnTrail([trailEvent({
