@@ -329,7 +329,19 @@ textarea.g-in{min-height:90px;resize:vertical}
 .vg-price small{color:#07183f}
 .vg-fit{display:inline-block;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(14px,1.2vw,19px);color:#07183f;background:#ffca4f;border-radius:999px;padding:5px 14px;margin:0 0 8px}
 .vg-order{font-weight:700;color:#07183f;font-size:clamp(14px,1.15vw,18px);line-height:1.5;margin:0 0 12px}
-.g-sail .f{display:block;font-weight:800;color:#07183f;font-size:clamp(14px,1.1vw,17.5px);margin-top:2px}
+/* Mark, 2026-12-02: "make the price larger and put it on the right of the pill, then make everything look
+   balanced". Date and ports on the left, the price as its own block on the right, centred on the row. */
+.g-sail{display:flex;align-items:center;justify-content:space-between;gap:clamp(14px,2vw,30px)}
+.g-sail-what{flex:1 1 auto;min-width:0;display:block}
+.g-sail-price{flex:0 0 auto;min-width:clamp(128px,11.5vw,180px);display:flex;flex-direction:column;align-items:flex-end;text-align:right;line-height:1.15;
+  padding-left:clamp(14px,2vw,30px);border-left:1px solid rgba(2,62,110,.22)}
+.g-sail-price .fl{font-size:clamp(12px,.92vw,14.5px);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#023e6e!important}
+.g-sail-price .fa{font-size:clamp(26px,2.5vw,40px);font-weight:900;color:#07183f!important;margin:2px 0 1px}
+.g-sail-price .fb{font-size:clamp(14.5px,1.15vw,18.5px);font-weight:800;color:#07183f!important}
+.g-sail-price .ft{font-size:clamp(12px,.9vw,14px);font-weight:500;margin-top:3px}
+@media (max-width:560px){ .g-sail{flex-direction:column;align-items:stretch;gap:8px}
+  .g-sail-price{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:0 7px;
+    min-width:0;padding:8px 0 0;border-left:0;border-top:1px solid rgba(2,62,110,.22)} .g-sail-price .ft{flex-basis:100%} }
 .vg-caveat{font-weight:800;color:#07183f;font-size:clamp(13.5px,1.1vw,17.5px);margin:6px 0 0}
 .g-fare .see{margin-top:6px;font-size:14px;padding:7px 14px}
 .g-fare.mine{background:rgba(93,255,154,.2);border-radius:12px;padding:11px 12px;border-bottom:none}
@@ -869,9 +881,9 @@ class VacationGenieFlow {
       return;
     }
     const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
-      <b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
-      ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}
-      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="f">Interior from ${money(x.fromPrice)} ${x.basis==="room"?"for two":"per person"}, taxes and fees included</span>`:""}</button>`).join("");
+      <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
+      ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}</span>
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">Interior from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span></span>`:""}</button>`).join("");
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
