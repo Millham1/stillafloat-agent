@@ -305,13 +305,15 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
 .g-in:focus{border-color:#023e6e}
 /* ── the date window: typed boxes side by side, a two-month calendar under them ── */
-.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,.82fr) auto minmax(0,2fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
-.vg-dates .g-in{padding-left:6px;padding-right:6px}
+.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,1.6fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
+.vg-dates .g-in{padding-left:10px;padding-right:clamp(44px,3.6vw,58px);text-align:left}
+.vg-date{position:relative}
+.vg-date-cal{position:absolute;top:4px;bottom:4px;right:4px;width:clamp(38px,3.1vw,50px);font-size:clamp(18px,1.5vw,24px);line-height:1;padding:0;
+  background:rgba(2,62,110,.08);border:1px solid rgba(2,62,110,.3);border-radius:11px;cursor:pointer}
+.vg-date-cal:hover{background:#ffca4f}
 .vg-dates .re-lbl{margin-top:clamp(6px,.7vw,12px)}
 .vg-dates select{width:100%;max-width:none;box-sizing:border-box;margin:0;padding-left:10px;padding-right:4px;font-size:clamp(15px,1.2vw,19.5px)}
 .vg-dates .g-in{max-width:none;text-align:center;font-weight:800;letter-spacing:.03em}
-.vg-cal-open{font-family:inherit;font-size:clamp(16.4px,1.32vw,21.4px);line-height:normal;color:#023e6e;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.4);border-radius:14px;padding:clamp(11.3px,1.13vw,17.6px) clamp(14px,1.4vw,22px);margin:0;display:block;width:100%;box-sizing:border-box;cursor:pointer}
-.vg-cal-open:hover{background:#ffca4f}
 .vg-cal-over{position:fixed;inset:0;z-index:9000;background:rgba(4,17,46,.55);display:flex;align-items:center;justify-content:center;padding:12px}
 .vg-cal-box{width:100%;max-width:700px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;background:#fdf6ea;border-radius:20px;padding:clamp(14px,1.6vw,24px);box-shadow:0 18px 50px rgba(4,17,46,.45);text-align:center}
 .vg-cal-say{margin:8px auto 2px;font-size:clamp(15px,1.2vw,19px);font-weight:700;color:#023e6e}
@@ -333,10 +335,9 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
 .vg-day.from,.vg-day.to,.vg-day.one{background:#ffca4f;font-weight:900;box-shadow:inset 0 0 0 2px #023e6e}
 .vg-day.from{border-radius:9px 0 0 9px}.vg-day.to{border-radius:0 9px 9px 0}
 @media (max-width:620px){ .vg-months{grid-template-columns:1fr} .vg-months .vg-month+.vg-month{display:none} .vg-dates{grid-template-columns:1fr} }
-@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 7px} .vg-dates .g-in,.vg-dates select,.vg-cal-open{font-size:14.5px;padding-top:9px;padding-bottom:9px}
-  .vg-dates .g-in{padding-left:3px;padding-right:3px;letter-spacing:0} .vg-cal-open{padding-left:9px;padding-right:9px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} }
-@media (min-width:621px) and (max-width:900px){ .vg-dates{grid-template-columns:1fr 1fr auto} .vg-dates>div:last-child{grid-column:1/-1} }
-@media (max-width:620px){ .vg-dates{grid-template-columns:1fr auto} .vg-dates>div:nth-child(2){grid-column:1} .vg-dates>div:nth-child(3){grid-column:2;grid-row:1/3;align-self:center} }
+@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 8px} .vg-dates .g-in,.vg-dates select{font-size:14.5px;padding-top:9px;padding-bottom:9px}
+  .vg-dates{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr)} .vg-dates .g-in{padding-left:6px;padding-right:36px;letter-spacing:0;font-size:14px} .vg-dates select{font-size:13.5px;padding-left:7px} .vg-date-cal{width:31px;font-size:16px} .vg-cal-say{margin-top:5px;font-size:14px} .g-err{margin-top:0;font-size:14px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} }
+@media (min-width:621px) and (max-width:900px){ .vg-dates{grid-template-columns:1fr 1fr} .vg-dates>div:last-child{grid-column:1/-1} }
 textarea.g-in{min-height:90px;resize:vertical}
 .g-ages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px;margin:0 auto}
 .g-ages select{width:auto;min-width:92px;margin:0}
@@ -752,13 +753,14 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <p class="re-progress">Your trip · when</p>
       <h2 class="q">When could you sail?</h2>
-      <p class="re-intro vg-when-intro" style="margin-top:-4px">The first and last day you could leave. Type them, or pick them on the calendar.</p>
+      <p class="re-intro vg-when-intro" style="margin-top:-4px">The first and last day you could leave. Tap a calendar to pick them, or type them in.</p>
       <div class="vg-dates">
         <div><label class="re-lbl" for="tFrom">First day</label>
-          <input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)"></div>
+          <div class="vg-date"><input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)">
+            <button type="button" class="vg-date-cal" onclick="VG.calOpen('from')" aria-label="Pick the first day on a calendar" title="Pick on a calendar">&#128197;</button></div></div>
         <div><label class="re-lbl" for="tTo">Last day</label>
-          <input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)"></div>
-        <div><span class="re-lbl">Calendar</span><button type="button" class="vg-cal-open" onclick="VG.calOpen()" aria-label="Pick the dates on a calendar" title="Pick the dates on a calendar">&#128197;</button></div>
+          <div class="vg-date"><input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)">
+            <button type="button" class="vg-date-cal" onclick="VG.calOpen('to')" aria-label="Pick the last day on a calendar" title="Pick on a calendar">&#128197;</button></div></div>
         <div><label class="re-lbl" for="tLen">How long a trip?</label>
           <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select></div>
       </div>
@@ -778,8 +780,10 @@ class VacationGenieFlow {
   }
   /* The calendar opens over the page and closes again, so the screen itself never grows a scroll bar
      (Mark, 2026-12-02: "the calendar now requires a scroll bar… it creates a layer of confusion"). */
-  calOpen(){
-    this.calClose();
+  /* `which` = the pill whose calendar was tapped. "to" with a first day already set means the next tap is
+     the last day; "from" with a range already set moves the first day and keeps the last when it still fits. */
+  calOpen(which){
+    this.calClose(); this.calFor=which||null;
     const o=document.createElement("div"); o.className="vg-cal-over"; o.id="vgCalOver";
     o.innerHTML=`<div class="vg-cal-box" role="dialog" aria-modal="true" aria-label="Pick the dates you could leave">
       <p class="vg-cal-say" id="calSayIn"></p><div class="vg-cal" id="vgCal"></div>
@@ -788,7 +792,8 @@ class VacationGenieFlow {
     this.calKey=(e)=>{ if(e.key==="Escape") this.calClose(); };
     document.addEventListener("keydown",this.calKey);
     document.body.appendChild(o);
-    if(this.cal.from) this.cal.view=this.cal.from.slice(0,7);
+    const c=this.cal; if(which==="to"&&c.to) c.view=addMonths(c.to.slice(0,7),c.from&&c.from.slice(0,7)===c.to.slice(0,7)?0:-1); else if(c.from) c.view=c.from.slice(0,7);
+    if(c.view<todayIso().slice(0,7)) c.view=todayIso().slice(0,7);
     this.calDraw();
   }
   calClose(){
@@ -798,7 +803,10 @@ class VacationGenieFlow {
   }
   calDraw(){
     const c=this.cal, today=todayIso(), box=document.getElementById("vgCal");
-    const words=!c.from?"Tap the first day you could leave, then the last.":
+    const aim=this.calFor;
+    const words=aim==="to"&&c.from?`First day: ${longDate(c.from)}. Tap the last day you could leave.`:
+      aim==="from"&&c.from&&c.to?`Tap a new first day. Your last day stays ${longDate(c.to)}.`:
+      !c.from?"Tap the first day you could leave, then the last.":
       !c.to?`First day: ${longDate(c.from)}. Now tap the last day you could leave.`:
       `${longDate(c.from)} to ${longDate(c.to)}. Tap any day to start over.`;
     const inSay=document.getElementById("calSayIn"); if(inSay) inSay.textContent=words;
@@ -829,8 +837,10 @@ class VacationGenieFlow {
   }
   calMove(n){ this.cal.view=addMonths(this.cal.view,n); this.calDraw(); }
   calPick(iso){
-    const c=this.cal;
-    if(!c.from||c.to) { c.from=iso; c.to=""; }          // a first tap, or a tap after a finished range: start over
+    const c=this.cal, aim=this.calFor; this.calFor=null;
+    if(aim==="to"&&c.from&&iso>=c.from) c.to=iso;        // opened from the last-day pill: this tap is the last day
+    else if(aim==="from"&&c.from&&c.to){ c.from=iso; if(iso>c.to) c.to=""; }   // opened from the first-day pill: move the first day
+    else if(!c.from||c.to) { c.from=iso; c.to=""; }     // a first tap, or a tap after a finished range: start over
     else if(iso<c.from) c.from=iso;                      // an earlier day than the first: that is the new first day
     else c.to=iso;
     this.err(""); this.calDraw();
