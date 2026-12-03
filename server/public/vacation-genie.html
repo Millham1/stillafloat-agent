@@ -198,6 +198,10 @@ input#shipSearch:focus{border-color:#023e6e}
 .vg-part .vl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;display:block;margin-bottom:2px}
 .vg-part p{margin:0;font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600}
 .vg-part.watch p{font-weight:500}
+.vg-part.fit{background:rgba(255,202,79,.16);border:1px solid rgba(255,202,79,.55)}
+.vg-fits{margin:2px 0 0;padding-left:20px}
+.vg-fits li{font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600;margin:3px 0}
+.vg-part.fit .vg-miss{margin-top:6px;font-weight:500}
 .salty{display:flex;gap:11px;align-items:center;background:rgba(76,29,149,.07);border:1px solid rgba(76,29,149,.2);border-radius:14px;padding:9px 13px}
 .salty img{width:clamp(42.8px,4.16vw,65.5px);height:clamp(42.8px,4.16vw,65.5px);border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff;box-shadow:0 2px 8px rgba(4,17,46,.18)}
 .salty .sl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#46216f;display:block;margin-bottom:2px}
@@ -821,6 +825,9 @@ class VacationGenieFlow {
         ${rating!=null?`<div class="gist-score">${Number(rating).toFixed(1)}<small>/5</small></div>`:""}
       </div>
       ${(dest&&dest!=="surprise")?`<p style="margin:2px 0 6px;font-size:15px;font-weight:800;color:#023e6e">⚓ Sails ${REGION_NAMES[dest]||dest} in your dates</p>`:""}
+      ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
+        <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
+        ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}</div>`:""}
       ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Our Conga Line rating — how many join the dance</p>
       <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';
         return [1,2,3,4,5].map(n=>n<=full?`<span class="dancer"><img src="${DANCERS[n]}" alt=""></span>`

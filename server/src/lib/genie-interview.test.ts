@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   GENIE_PERSONALITY_QS, VIRTUES, ROOM_CHOICES, PRIORITY_CHOICES, BUDGET_CHOICES, DESTINATION_CHOICES, OCCASION_CHOICES,
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, type Virtue,
-  roomFor, INTERIOR_TREE, type TripFacts,
+  roomFor, INTERIOR_TREE, type TripFacts, shipFit,
 } from "./genie-interview";
 
 const TODAY = "2026-11-24";
@@ -283,4 +283,56 @@ test("vacation-genie.html asks exactly the questions the server scores", () => {
   const occ = html.match(/const OCCASIONS\s*=\s*\[([\s\S]*?)\];/)?.[1] ?? "";
   const occPairs = [...occ.matchAll(/\["([^"]+)","([^"]+)"\]/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(occPairs, OCCASION_CHOICES.map((o) => [o.label, o.value]), "the page's occasions drifted");
+});
+
+/* ── Why a ship fits (Mark, 2026-12-02) ── */
+function profileOf(target: Partial<Record<string, number>>, weight: Partial<Record<string, number>> = {}) {
+  const base = Object.fromEntries(VIRTUES.map((v) => [v, 1]));
+  const ones = Object.fromEntries(VIRTUES.map((v) => [v, 1]));
+  return {
+    target: { ...base, ...target }, weight: { ...ones, ...weight },
+    answers: Object.fromEntries(VIRTUES.map((v) => [v, 3])), spread: Object.fromEntries(VIRTUES.map((v) => [v, 0])),
+  } as unknown as Parameters<typeof shipFit>[0];
+}
+const COUPLE = { budget: "middle" as const, childAges: [] as number[] };
+
+test("shipFit: a line for each virtue person and ship share, heaviest first, three at most", () => {
+  const f = shipFit(profileOf({ energy: 1.8, dining: 1.7, scale: 1.6, activity: 1.6 }, { dining: 3, energy: 2, scale: 1.5, activity: 0.2 }),
+    COUPLE, { energy: 1.9, dining: 1.6, scale: 1.8, activity: 1.5, structure: 1, warmth: 1, price: 1, family: 1 });
+  assert.equal(f.fits.length, 3);
+  assert.match(f.fits[0]!, /^Food matters to you/);
+  assert.match(f.fits[1]!, /^You want the energy turned up/);
+  assert.match(f.fits[2]!, /^You like a big ship/);
+  assert.equal(f.miss, null);
+});
+
+test("shipFit: no line where person and ship disagree, and the furthest miss is named", () => {
+  const f = shipFit(profileOf({ energy: 0.3, scale: 0.4 }, { energy: 2, scale: 1 }), COUPLE,
+    { energy: 1.8, scale: 1.5, dining: 1, activity: 1, structure: 1, warmth: 1, price: 1, family: 1 });
+  assert.ok(!f.fits.some((x) => /energy turned up|room to breathe|Crowds wear/.test(x)));
+  assert.equal(f.miss, "she is louder than you asked for");
+});
+
+test("shipFit: a virtue nobody was asked about earns no line", () => {
+  const p = profileOf({ energy: 1.8 });
+  (p.answers as Record<string, number>)["energy"] = 0;
+  const f = shipFit(p, COUPLE, { energy: 1.9, dining: 0.2, activity: 0.2, structure: 0.2, scale: 0.2, warmth: 0.2 });
+  assert.ok(!f.fits.some((x) => /energy/.test(x)));
+});
+
+test("shipFit: money and children come from what they said outright", () => {
+  const lean = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 0.5 });
+  assert.ok(lean.fits.includes("You respect a number. Her fares sit at the low end."));
+  const pricey = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 1.6 });
+  assert.equal(pricey.miss, "her fares run higher than the number you gave me");
+  const kids = shipFit(profileOf({ family: 2 }), { budget: "middle", childAges: [6, 9] }, { family: 1.8 });
+  assert.equal(kids.fits[0], "You are bringing kids. She is built for them.");
+  const adult = shipFit(profileOf({ family: 0 }, { family: 1.25 }), COUPLE, { family: 0.4 });
+  assert.ok(adult.fits.includes("You want a pool with no cannonballs. She leans adult."));
+});
+
+test("shipFit: the matrix row never reaches the visitor (the page shows words only)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  assert.ok(html.includes("Why she fits you"), "the ship card lost its reason");
+  assert.ok(!/s\.virtues/.test(html), "the page must not read the matrix row");
 });
