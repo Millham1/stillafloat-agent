@@ -364,7 +364,7 @@ test("the Genie page's own script parses (a stray comma once shipped a page that
 
 test("the dates screen offers a calendar and typed entry (Mark, 2026-12-02)", () => {
   const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
-  for (const need of ['id="vgCal"', "calPick(", "calType(", "function readDate(", 'placeholder="MM/DD/YYYY"']) assert.ok(html.includes(need), `missing ${need}`);
+  for (const need of ['id="vgCal"', "calPick(", "calType(", "function readDate(", 'placeholder="mm/dd/yyyy"', 'class="vg-range"']) assert.ok(html.includes(need), `missing ${need}`);
   const fn = html.match(/function readDate\(text\)\{[\s\S]*?\n\}/)?.[0] ?? "";
   const months = html.match(/const MONTHS=\[[^\]]+\];/)?.[0] ?? "";
   const readDate = new Function(`${months}\n${fn}\nreturn readDate;`)() as (s: string) => string;
