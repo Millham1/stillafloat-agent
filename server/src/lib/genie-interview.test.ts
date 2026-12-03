@@ -354,3 +354,21 @@ test("roomFor: the reason said to the visitor names what they told us (Mark, 202
   assert.ok(html.includes("The room I'd put you in"), "the ship card lost the room line");
   assert.ok(!html.includes(">Interior from<"), "the sailing price must name the room it is for");
 });
+
+test("the Genie page's own script parses (a stray comma once shipped a page that could not run)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+  assert.ok(scripts.length > 0);
+  for (const code of scripts) assert.doesNotThrow(() => new Function(code), "vacation-genie.html has a script that does not parse");
+});
+
+test("the dates screen offers a calendar and typed entry (Mark, 2026-12-02)", () => {
+  const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
+  for (const need of ['id="vgCal"', "calPick(", "calType(", "function readDate(", 'placeholder="MM/DD/YYYY"']) assert.ok(html.includes(need), `missing ${need}`);
+  const fn = html.match(/function readDate\(text\)\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const months = html.match(/const MONTHS=\[[^\]]+\];/)?.[0] ?? "";
+  const readDate = new Function(`${months}\n${fn}\nreturn readDate;`)() as (s: string) => string;
+  assert.equal(readDate("5/1/2027"), "2027-05-01"); assert.equal(readDate("05-01-27"), "2027-05-01");
+  assert.equal(readDate("2027-05-30"), "2027-05-30"); assert.equal(readDate("May 1, 2027"), "2027-05-01");
+  assert.equal(readDate("2/30/2027"), "", "not a real day"); assert.equal(readDate("13/1/2027"), ""); assert.equal(readDate("soon"), "");
+});

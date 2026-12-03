@@ -304,6 +304,27 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);color:#07183f;
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
 .g-in:focus{border-color:#023e6e}
+/* ── the date window: typed boxes side by side, a two-month calendar under them ── */
+.vg-dates{display:grid;grid-template-columns:1fr 1fr;gap:0 clamp(12px,1.6vw,24px);max-width:640px;margin:0 auto}
+.vg-dates .g-in{max-width:none;text-align:center;font-weight:800;letter-spacing:.03em}
+.vg-cal-say{margin:12px auto 8px;font-size:clamp(15px,1.2vw,19px);font-weight:700;color:#023e6e;min-height:1.5em}
+.vg-cal{max-width:640px;margin:0 auto;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.22);border-radius:16px;padding:clamp(10px,1.2vw,18px)}
+.vg-cal-nav{display:flex;justify-content:space-between;margin-bottom:6px}
+.vg-cal-arrow{font-family:inherit;font-size:clamp(14px,1.1vw,17px);font-weight:800;color:#023e6e;background:none;border:1px solid rgba(2,62,110,.35);border-radius:999px;padding:6px 14px;cursor:pointer}
+.vg-cal-arrow:disabled{opacity:.35;cursor:default}
+.vg-months{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,30px)}
+.vg-month-name{margin:0 0 6px;font-size:clamp(15.5px,1.25vw,20px);font-weight:900;color:#07183f;text-align:center}
+.vg-dow,.vg-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.vg-dow span{font-size:clamp(11.5px,.9vw,14px);font-weight:800;color:rgba(7,24,63,.6);text-align:center;padding-bottom:3px}
+.vg-day{font-family:inherit;font-size:clamp(14.5px,1.12vw,17.5px);font-weight:700;color:#07183f;background:none;border:0;border-radius:9px;
+  height:clamp(30px,2.5vw,40px);cursor:pointer;padding:0}
+.vg-day.pad{cursor:default}
+.vg-day:hover:not(:disabled):not(.pad){background:rgba(2,62,110,.12)}
+.vg-day:disabled{color:rgba(7,24,63,.28);cursor:default}
+.vg-day.in{background:rgba(255,202,79,.38);border-radius:0}
+.vg-day.from,.vg-day.to,.vg-day.one{background:#ffca4f;font-weight:900;box-shadow:inset 0 0 0 2px #023e6e}
+.vg-day.from{border-radius:9px 0 0 9px}.vg-day.to{border-radius:0 9px 9px 0}
+@media (max-width:620px){ .vg-months{grid-template-columns:1fr} .vg-months .vg-month+.vg-month{display:none} .vg-dates{grid-template-columns:1fr} }
 textarea.g-in{min-height:90px;resize:vertical}
 .g-ages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px;margin:0 auto}
 .g-ages select{width:auto;min-width:92px;margin:0}
@@ -548,6 +569,24 @@ function longDate(iso){
 }
 function money(n){ return "$"+Number(n).toLocaleString("en-US"); }
 function todayIso(){ return new Date().toISOString().slice(0,10); }
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+/* "2027-05" + n months -> "2027-06". */
+function addMonths(ym,n){ const [y,m]=ym.split("-").map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); return d.toISOString().slice(0,7); }
+/* "2027-05-01" -> "05/01/2027", the way the typed box shows it. */
+function usDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?`${m[2]}/${m[3]}/${m[1]}`:""; }
+/* A typed date -> "2027-05-01", or "" when it is not a real day. Month first: 5/1/2027, 05-01-27, 5.1.2027;
+   also 2027-05-01 and "May 1, 2027". */
+function readDate(text){
+  const s=String(text||"").trim(); let y,m,d,x;
+  if((x=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))){ y=+x[1]; m=+x[2]; d=+x[3]; }
+  else if((x=/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(s))){ m=+x[1]; d=+x[2]; y=+x[3]; if(y<100) y+=2000; }
+  else if((x=/^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/.exec(s))){ m=MONTHS.findIndex(n=>n.toLowerCase().startsWith(x[1].toLowerCase().slice(0,3)))+1; d=+x[2]; y=+x[3]; }
+  else return "";
+  if(!(m>=1&&m<=12&&d>=1)) return "";
+  const dt=new Date(Date.UTC(y,m-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d) return "";
+  return dt.toISOString().slice(0,10);
+}
 
 class VacationGenieFlow {
   constructor(){
@@ -702,16 +741,81 @@ class VacationGenieFlow {
       <p class="re-progress">Your trip · when</p>
       <h2 class="q">When could you sail?</h2>
       <p class="re-intro" style="margin-top:-4px">Give me the window, wide or narrow. I'll show you the sailings that leave inside it.</p>
-      <label class="re-lbl" for="tFrom">The first day you could leave</label><input class="g-in" id="tFrom" type="date" min="${todayIso()}" value="${esc(t.earliest)}">
-      <label class="re-lbl" for="tTo">The last day you could leave</label><input class="g-in" id="tTo" type="date" min="${todayIso()}" value="${esc(t.latest)}">
+      <div class="vg-dates">
+        <div><label class="re-lbl" for="tFrom">The first day you could leave</label>
+          <input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)"></div>
+        <div><label class="re-lbl" for="tTo">The last day you could leave</label>
+          <input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="MM/DD/YYYY" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)"></div>
+      </div>
+      <p class="vg-cal-say" id="calSay"></p>
+      <div class="vg-cal" id="vgCal"></div>
       <label class="re-lbl" for="tLen">How long a trip?</label>
       <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select>
       <p class="g-err" id="gErr"></p>
       <div class="re-choices" style="margin-top:10px"><button class="re-btn yes" onclick="VG.whenGo()">Next &rarr;</button></div>
       ${this.quiet()}`;
+    this.calStart();
+  }
+  /* The window as a calendar AND as typed dates (Mark, 2026-12-02: "Give them a calendar to pick the date
+     range as well as manual input"). One range, two ways in: tap the first day then the last, or type either
+     one; each keeps the other in step. */
+  calStart(){
+    const t=this.trip, first=t.earliest||todayIso();
+    this.cal={from:t.earliest||"",to:t.latest||"",view:first.slice(0,7)};
+    this.calDraw();
+  }
+  calDraw(){
+    const c=this.cal, today=todayIso(), box=document.getElementById("vgCal"); if(!box) return;
+    const month=(ym)=>{
+      const [y,m]=ym.split("-").map(Number), days=new Date(Date.UTC(y,m,0)).getUTCDate(), lead=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+      let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="vg-day pad"></span>`;
+      for(let d=1;d<=days;d++){
+        const iso=`${ym}-${String(d).padStart(2,"0")}`, past=iso<today;
+        const cls=iso===c.from&&iso===c.to?"one":iso===c.from?"from":iso===c.to?"to":(c.from&&c.to&&iso>c.from&&iso<c.to)?"in":"";
+        cells+=`<button type="button" class="vg-day ${cls}"${past?" disabled":""} aria-label="${longDate(iso)}"${cls&&cls!=="in"?' aria-pressed="true"':""} onclick="VG.calPick('${iso}')">${d}</button>`;
+      }
+      return `<div class="vg-month"><p class="vg-month-name">${MONTHS[m-1]} ${y}</p>
+        <div class="vg-dow">${["Su","Mo","Tu","We","Th","Fr","Sa"].map(x=>`<span>${x}</span>`).join("")}</div>
+        <div class="vg-grid">${cells}</div></div>`;
+    };
+    const canBack=c.view>today.slice(0,7);
+    box.innerHTML=`<div class="vg-cal-nav">
+        <button type="button" class="vg-cal-arrow" ${canBack?"":"disabled"} onclick="VG.calMove(-1)" aria-label="Earlier months">&larr; Earlier</button>
+        <button type="button" class="vg-cal-arrow" onclick="VG.calMove(1)" aria-label="Later months">Later &rarr;</button></div>
+      <div class="vg-months">${month(c.view)}${month(addMonths(c.view,1))}</div>`;
+    const say=document.getElementById("calSay");
+    if(say) say.textContent=!c.from?"Tap the first day you could leave, then the last. Or type the dates.":
+      !c.to?`First day: ${longDate(c.from)}. Now tap the last day you could leave.`:
+      `${longDate(c.from)} to ${longDate(c.to)}. Tap any day to start over.`;
+    const f=document.getElementById("tFrom"), o=document.getElementById("tTo");
+    if(f&&document.activeElement!==f) f.value=usDate(c.from);
+    if(o&&document.activeElement!==o) o.value=usDate(c.to);
+  }
+  calMove(n){ this.cal.view=addMonths(this.cal.view,n); this.calDraw(); }
+  calPick(iso){
+    const c=this.cal;
+    if(!c.from||c.to) { c.from=iso; c.to=""; }          // a first tap, or a tap after a finished range: start over
+    else if(iso<c.from) c.from=iso;                      // an earlier day than the first: that is the new first day
+    else c.to=iso;
+    this.err(""); this.calDraw();
+  }
+  calType(which,text){
+    const c=this.cal, iso=readDate(text);
+    if(text.trim()===""){ c[which]=""; this.err(""); return this.calDraw(); }
+    if(!iso) return this.err("I could not read that date. Type it like 05/01/2027, or tap a day on the calendar.");
+    if(iso<todayIso()) return this.err("That day has already passed. Pick a later one.");
+    c[which]=iso; c.view=iso.slice(0,7);
+    if(which==="to"&&c.from&&addMonths(c.from.slice(0,7),1)>=c.view) c.view=c.from.slice(0,7);   // keep both ends in sight when they fit
+    this.err(""); this.calDraw();
   }
   whenGo(){
-    const t=this.trip, from=document.getElementById("tFrom").value, to=document.getElementById("tTo").value;
+    const t=this.trip;
+    for(const [id,which] of [["tFrom","from"],["tTo","to"]]){            // a date typed and not yet tabbed out of
+      const el=document.getElementById(id), iso=readDate(el.value);
+      if(el.value.trim()&&!iso) return this.err("I could not read that date. Type it like 05/01/2027, or tap a day on the calendar.");
+      if(iso) this.cal[which]=iso;
+    }
+    const from=this.cal.from, to=this.cal.to;
     if(!from||!to) return this.err("Pick the first and last day you could leave.");
     if(from<todayIso()) return this.err("The first day you could leave has already passed. Pick a later one.");
     if(to<from) return this.err("The last day you could leave is before the first. Swap them.");
@@ -925,7 +1029,7 @@ class VacationGenieFlow {
     const ty=this.roomPointed(), f=s.roomFrom;
     const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
     return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
-  },
+  }
   roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
   fareFor(type){
     const f=this.priced&&this.priced.fares;
