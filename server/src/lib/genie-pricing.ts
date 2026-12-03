@@ -34,6 +34,7 @@ export const PRICE_BASIS: Record<string, "per-person" | "room"> = {
 
 /** Lines whose fares the API only holds for two in a room. */
 const DOUBLE_ONLY = new Set(["CO", "HA"]);
+const STATUSES = new Set(["available", "sold_out", "unavailable", "unknown"]);
 
 export interface Fare {
   type: RoomType;
@@ -43,6 +44,59 @@ export interface Fare {
   basis: "per-person" | "room" | "unconfirmed";
   /** When the line's figure was last refreshed, ISO, or null. */
   asOf: string | null;
+  /** What every card says when there is no figure (fareSaid); null when there is one. Set where the fare is read. */
+  said?: string | null;
+}
+
+/**
+ * THE words for a fare with no figure, for every card that shows one (ship card, sailing list, price card,
+ * room card, Mark's file). Mark 2026-12-03: sold out reads "Sold Out."; anything else with no figure reads
+ * "This price is currently unavailable." A fare with a figure says nothing.
+ */
+export function fareSaid(f: Pick<Fare, "price" | "status"> | null | undefined, lang: "en" | "es" = "en"): string | null {
+  if (f && f.price !== null) return null;
+  if (f?.status === "sold_out") return lang === "es" ? "Agotado." : "Sold Out.";
+  return lang === "es" ? "Este precio no está disponible por ahora." : "This price is currently unavailable.";
+}
+
+/**
+ * THE reader of one fare-service row: its room type, figure and the service's own word for it. Every card's
+ * fare comes through here (the ship cards and sailing list via lib/genie-live.ts, the price card via
+ * faresFromRows below). null = the row names no room type we show.
+ */
+export function fareOfRow(r: CruiseApiItem, lineCode: string, lang: "en" | "es" = "en"): Fare | null {
+  const type = TYPE_BY_CODE[r.roomTypeCategoryCode ?? ""];
+  if (!type) return null;
+  const status = (STATUSES.has(r.availabilityStatus ?? "") ? r.availabilityStatus : r.soldOut ? "sold_out" : "unknown") as Fare["status"];
+  const price = status === "available" && typeof r.roomPriceWithTaxesFees === "number" && r.roomPriceWithTaxesFees > 0
+    ? Math.round(r.roomPriceWithTaxesFees) : null;
+  const fare: Fare = { type, price, status, basis: PRICE_BASIS[lineCode] ?? "unconfirmed", asOf: r.lastUpdateTimestamp ?? null };
+  fare.said = fareSaid(fare, lang);
+  return fare;
+}
+
+const SAID_RANK: Record<Fare["status"], number> = { available: 3, sold_out: 2, unavailable: 1, unknown: 0 };
+/** Two rows for one room type on one sailing: the one with a figure wins, then the lower figure, then the firmer word. */
+export function betterFare(had: Fare | undefined, next: Fare): Fare {
+  if (!had) return next;
+  if (had.price !== null || next.price !== null) return had.price === null ? next : next.price === null ? had : next.price < had.price ? next : had;
+  return SAID_RANK[next.status] > SAID_RANK[had.status] ? next : had;
+}
+
+/**
+ * One room type across several sailings (a ship card: "balcony from"): the lowest figure when any sailing
+ * has one; otherwise no figure, "sold_out" only when every sailing that lists the type says sold out,
+ * "unavailable" when any says so, "unknown" when none lists it.
+ */
+export function fareAcross(fares: readonly (Fare | undefined)[], type: RoomType, lang: "en" | "es" = "en"): Fare {
+  const got = fares.filter((f): f is Fare => !!f && f.type === type);
+  const priced = got.filter((f) => f.price !== null && f.basis !== "unconfirmed").sort((a, b) => a.price! - b.price!)[0];
+  if (priced) return priced;
+  const said = got.map((f) => f.status).filter((s) => s === "sold_out" || s === "unavailable");
+  const status: Fare["status"] = !said.length ? "unknown" : said.every((s) => s === "sold_out") ? "sold_out" : "unavailable";
+  const out: Fare = { type, price: null, status, basis: got[0]?.basis ?? "unconfirmed", asOf: got[0]?.asOf ?? null };
+  out.said = fareSaid(out, lang);
+  return out;
 }
 
 export interface SailingFares {
@@ -65,29 +119,21 @@ export function fareSearchBody(o: { lineCode: string; shipCode: string; start: s
   };
 }
 
-const STATUSES = new Set(["available", "sold_out", "unavailable", "unknown"]);
-
 /** Search rows -> one fare per room type for the sailing asked for. Empty fares = the API does not list it. */
 export function faresFromRows(
   rows: readonly CruiseApiItem[],
   want: { shipName: string; lineCode: string; start: string; nights: number | null; guests: number },
   now = new Date(),
 ): SailingFares {
-  const basis = PRICE_BASIS[want.lineCode] ?? "unconfirmed";
   const byType = new Map<RoomType, Fare>();
   for (const r of rows) {
     if (r.departureDate !== want.start) continue;
     if ((r.cruiseType ?? "OCEAN") !== "OCEAN") continue;
     if (want.nights !== null && typeof r.duration === "number" && r.duration !== want.nights) continue;
-    const type = TYPE_BY_CODE[r.roomTypeCategoryCode ?? ""];
-    if (!type) continue;
-    const status = (STATUSES.has(r.availabilityStatus ?? "") ? r.availabilityStatus : r.soldOut ? "sold_out" : "unknown") as Fare["status"];
-    const price = status === "available" && typeof r.roomPriceWithTaxesFees === "number" && r.roomPriceWithTaxesFees > 0
-      ? Math.round(r.roomPriceWithTaxesFees) : null;
-    const fare: Fare = { type, price, status, basis, asOf: r.lastUpdateTimestamp ?? null };
-    const had = byType.get(type);
-    // Two rows for one type (it happens across occupancies): keep the one with a figure, then the lower.
-    if (!had || (had.price === null && price !== null) || (had.price !== null && price !== null && price < had.price)) byType.set(type, fare);
+    const fare = fareOfRow(r, want.lineCode);
+    if (!fare) continue;
+    // Two rows for one type (it happens across occupancies): betterFare keeps the one to show.
+    byType.set(fare.type, betterFare(byType.get(fare.type), fare));
   }
   return {
     shipName: want.shipName, lineCode: want.lineCode, start: want.start, nights: want.nights, guests: want.guests,
@@ -99,7 +145,7 @@ export function faresFromRows(
 /** A fare in words, for Mark's summary and the client's email. No dollar sign tricks: whole dollars, plain. */
 export function fareLine(f: Fare, guests: number): string {
   const name = { inside: "Interior", oceanview: "Ocean view", balcony: "Balcony", suite: "Suite" }[f.type];
-  if (f.price === null) return `${name}: ${f.status === "sold_out" ? "sold out" : "no fare listed"}`;
+  if (f.price === null) return `${name}: ${fareSaid(f)}${f.status === "sold_out" ? "" : ` (the fare service's word: ${f.status})`}`;
   const dollars = `$${f.price.toLocaleString("en-US")}`;
   const covers = f.basis === "per-person" ? `per person, ${guests === 1 ? "one in the room" : "two in a room"}`
     : f.basis === "room" ? `for the room, ${guests === 1 ? "one guest" : "two guests"}`

@@ -32,8 +32,8 @@ test("a cruisetour, another date and another length are left out", () => {
 
 test("a sold-out room type is listed with no price", () => {
   const out = faresFromRows([row({ roomTypeCategoryCode: "S", availabilityStatus: "sold_out", roomPriceWithTaxesFees: null })], want);
-  assert.deepEqual(out.fares[0], { type: "suite", price: null, status: "sold_out", basis: "per-person", asOf: null });
-  assert.equal(fareLine(out.fares[0]!, 2), "Suite: sold out");
+  assert.deepEqual(out.fares[0], { type: "suite", price: null, status: "sold_out", basis: "per-person", asOf: null, said: "Sold Out." });
+  assert.equal(fareLine(out.fares[0]!, 2), "Suite: Sold Out.");
 });
 
 test("a line we have not checked says so instead of claiming what the fare covers", () => {
