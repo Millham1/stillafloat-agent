@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vacation Genie | Still Afloat</title>
+<title>Cruise Genie | Still Afloat</title>
 <link rel="canonical" href="https://stillafloatcruising.com/vacation-genie.html">
 <link rel="alternate" hreflang="en" href="https://stillafloatcruising.com/vacation-genie.html">
-<meta name="description" content="Answer a few questions and Mark names the ship, the room and the price for your sailing, then calls you to finish the quote. The Still Afloat Vacation Genie.">
+<meta name="description" content="Answer a few questions and Mark names the ship, the room and the price for your sailing, then calls you to finish the quote. The Still Afloat Cruise Genie.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Bree+Serif&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Aladin&family=Pacifico&family=Bree+Serif&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/styles.css?v=20260821-concierge">
 <style>
-/* Vacation Genie — same look as the Room Concierge (its styles, copied whole). Room Concierge — Mark's balcony hero (supplied 8/21). The art carries a painted
+/* Cruise Genie — same look as the Room Concierge (its styles, copied whole). Room Concierge — Mark's balcony hero (supplied 8/21). The art carries a painted
    frosted panel; the whole app renders INSIDE it. Grid overlay so the panel can grow
    past the art on long screens without breaking the composition. Light panel =>
    navy text, exactly like the homepage frosted hero card. */
@@ -293,6 +293,228 @@ details.cat-info p{font-size:clamp(13.9px,1.13vw,18.9px);line-height:1.55;color:
 .land-grid .re-intro{font-size:clamp(15.5px,1.28vw,19px);margin-bottom:4px}
 .land-grid .re-btn{font-size:clamp(14px,1.15vw,17px);padding:clamp(9px,.95vw,14px) clamp(16px,1.8vw,30px)}
 .land-grid h2.q{font-size:clamp(19px,1.95vw,27px);margin:6px 0 10px}
+
+@media (min-width:901px){ body.vg-engaged .panel{height:min(49.6vw,762px,calc(100vh - 20px))!important} }
+.vg-roomtop{margin:0 auto 12px;max-width:74ch;font-size:clamp(15px,1.15vw,18px);line-height:1.45;color:#07183f;font-weight:500;background:rgba(255,202,79,.2);border:1px solid rgba(255,202,79,.6);border-radius:14px;padding:8px 14px}
+.vg-roomprice{margin:8px 0 2px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:#07183f}
+.vg-roomprice span{font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#023e6e}
+.vg-roomprice b{font-size:clamp(24px,2.1vw,32px);font-weight:900}
+.vg-roomprice em{font-style:normal;font-size:14px;font-weight:600;flex-basis:100%}
+.vg-review{margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
+.vg-review summary{cursor:pointer;font-weight:800;color:#023e6e;font-size:15.5px;padding:4px 0}
+@media (min-width:901px){
+  body.vg-engaged .panel .re-topbar{position:absolute;left:clamp(24px,2.6vw,44px);top:clamp(18px,2vw,34px);z-index:3;min-height:0}
+  .vg-shipgrid{display:block!important}
+  .vg-row{display:grid;grid-template-columns:minmax(0,27%) minmax(0,1fr) minmax(0,21%);gap:4px 20px;align-items:center;padding:12px 18px!important;margin:0 0 10px!important}
+  .vg-row .vg-part.fit{margin:0;padding:8px 12px}
+  .vg-row .vg-fits li,.vg-row .vg-part p{font-size:clamp(14.5px,1.12vw,17px);line-height:1.4;margin:1px 0}
+  .vg-row .gist h3{font-size:clamp(19px,1.7vw,27px)}
+  .vg-row .gist-score{font-size:clamp(24px,2.2vw,36px)}
+  .vg-row .vg-fit{font-size:13.5px;padding:4px 12px;margin-bottom:5px}
+  .vg-row-c{text-align:right}
+  .vg-row-c .vg-roomprice{justify-content:flex-end;text-align:right;margin:0 0 6px}
+  .vg-row-c .re-btn{font-size:clamp(14px,1.05vw,16.5px);padding:10px 14px;white-space:nowrap}
+  .vg-row .reveal-pick{margin:0}
+  .vg-foot{display:flex;align-items:center;gap:12px;text-align:left;border-top:1px solid rgba(2,62,110,.25);margin-top:8px}
+  .vg-foot p{flex:1 1 auto;margin:0;font-size:clamp(14px,1.08vw,16.5px);line-height:1.4;color:#07183f}
+  .vg-foot .re-btn{flex:0 0 auto;font-size:clamp(14px,1.05vw,16.5px);padding:10px 16px;white-space:nowrap}
+}
+.vg-worthwhy{margin:0 0 6px;font-size:clamp(14.5px,1.1vw,16.5px);line-height:1.4;color:#07183f;font-weight:500;text-align:left}
+.vg-reviewbody{display:none;grid-column:1/-1;margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
+.reveal-ship.open .vg-reviewbody{display:block}
+.vg-skip{margin:4px 0 6px;text-align:left}
+.vg-skip summary{cursor:pointer;font-weight:800;color:#023e6e;font-size:16px;padding:6px 0}
+#stage:has(>.stage-body){overflow:hidden}
+#stage>.re-progress{align-self:center}
+.vg-roomsum{margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:4px 12px;color:#07183f;font-size:clamp(15px,1.15vw,18px);font-weight:600}
+.vg-roomsum b{font-size:clamp(20px,1.8vw,28px);font-weight:900}
+.vg-roomsum .vg-type{align-self:center}
+@media (min-width:901px){
+  .vg-roomtop{max-width:none}
+  .vg-row{grid-template-columns:minmax(0,25%) minmax(0,1fr) minmax(0,20%);padding:9px 16px!important;margin-bottom:8px!important}
+  .vg-row .vg-fits li,.vg-row .vg-part p{font-size:clamp(14px,1.05vw,16px);line-height:1.35}
+  .vg-row .vg-part.fit{padding:6px 12px}
+  .vg-pricegrid{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+  .vg-pricegrid .g-fare{padding:8px 0;align-items:center}
+  .vg-pricegrid .g-fare.mine{padding:8px 12px}
+  .vg-pricegrid .g-fare>div{flex:1 1 auto;position:relative;padding-right:215px;min-height:40px}
+  .vg-pricegrid .g-fare .see{position:absolute;right:8px;top:50%;transform:translateY(-50%);margin:0;white-space:nowrap}
+  .vg-roomgrid .reveal-ship{padding:12px 16px!important}
+  .vg-roomgrid .room-hook{font-size:clamp(16px,1.3vw,20px)}
+}
+@media (min-width:901px){
+  .vg-pricegrid{grid-template-columns:1fr!important;gap:10px!important}
+  .vg-pricegrid>div:last-child{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 22px;align-items:center}
+  .vg-pricegrid>div:last-child>p{grid-column:1;margin:0!important}
+  .vg-pricegrid>div:last-child>.re-choices{grid-column:2;grid-row:1/span 3;margin:0!important}
+  .vg-pricegrid .g-fare>div{padding-right:250px}
+  .vg-pricegrid .g-fare b{min-width:92px;text-align:right}
+  .vg-row-c .vg-roomprice{flex-direction:column;align-items:flex-end;gap:0}
+  .vg-row-c .vg-roomprice em{flex-basis:auto}
+  body.vg-engaged h2.q{margin-bottom:8px}
+}
+@media (min-width:901px){ body.vg-engaged .re-opts{width:100%} }
+.stage-body{overflow-y:auto!important;scrollbar-gutter:auto!important}
+/* --- genie theme: the type and colours of his turban and vest --- */
+.hero-title{font-family:'Aladin',cursive!important;text-transform:none!important;letter-spacing:.05em!important;font-weight:400!important;
+  font-size:clamp(30px,3.5vw,60px)!important;color:#ffd45e!important;background:linear-gradient(135deg,#6a35a8,#2d1457)!important;
+  border:3px solid #e2b23a;box-shadow:0 10px 30px rgba(20,8,50,.5), inset 0 0 0 2px rgba(255,212,94,.25);padding:clamp(6px,.8vw,14px) clamp(30px,3.8vw,66px)!important;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+h2.q,.land-grid h1{font-family:'Aladin',cursive!important;letter-spacing:.01em!important;color:#2d1457!important}
+h2.q{font-size:clamp(28px,2.9vw,46px)!important}
+.land-grid h1{font-size:clamp(28px,3.1vw,42px)!important;line-height:1.08}
+.re-progress{background:linear-gradient(135deg,#6a35a8,#2d1457)!important;color:#ffd45e!important;border:1.5px solid #e2b23a}
+@media (min-width:901px){
+  /* only the recommendation screens (the ships, the rooms) take the wide card */
+  body.vg-engaged:not(.vg-wide) .panel{margin-left:20.7%}
+  body.vg-engaged:not(.vg-wide) .re-opts{max-width:680px}
+  body.vg-engaged:not(.vg-wide) .re-opts.two{max-width:none}
+  /* frosted glass: the deck shows through, softly; no cream wash */
+  body.vg-engaged .panel{background:rgba(255,255,255,.10)!important;-webkit-backdrop-filter:blur(9px)!important;backdrop-filter:blur(9px)!important;
+    border:1.5px solid rgba(255,255,255,.8)!important}
+  /* dates: the calendar mark sits against the dates, and the two boxes are clearly two things */
+  .vg-dates{grid-template-columns:auto auto!important;justify-content:center;gap:0 clamp(26px,3vw,44px)!important}
+  .vg-range{width:clamp(330px,27vw,400px);padding:0 10px 0 6px}
+  .vg-range .g-in{flex:1 1 0;padding-left:0!important;padding-right:0!important}
+  .vg-date-cal{width:auto!important;padding:0 6px 0 8px!important}
+  .vg-date-cal svg{width:clamp(34px,2.7vw,42px)!important;height:clamp(34px,2.7vw,42px)!important}
+  .vg-dates select{width:clamp(250px,21vw,300px)!important}
+  .vg-pricegrid .g-fare>div{padding-right:205px}
+  /* rooms: even cards */
+  .vg-roomgrid{align-items:stretch!important;gap:12px!important}
+  .vg-rc{display:flex;flex-direction:column;padding:12px 16px!important}
+  .vg-rc .vg-cabin{margin:0;font-size:clamp(17px,1.4vw,21px)}
+  .vg-rc .vg-own{margin:0 0 4px;min-height:1.3em;font-weight:800;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:#023e6e}
+  .vg-rc .room-why{margin:0;font-size:clamp(14.5px,1.1vw,16.5px);line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .vg-rc-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin:6px 0 8px}
+  .vg-rc .vg-pickbtn{margin-top:auto;width:100%;font-size:15px;padding:9px 12px}
+  .vg-foot{background:rgba(255,255,255,.82);border:1px solid rgba(2,62,110,.25);border-radius:16px;padding:10px 14px!important;margin-top:10px}
+  .vg-foot p{font-weight:600;font-size:clamp(15px,1.12vw,17px)}
+}
+.vg-link{background:none;border:0;padding:2px 0;margin:0;cursor:pointer;font-family:inherit;font-weight:800;color:#023e6e;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.vg-pop-over{position:fixed;inset:0;z-index:9000;background:rgba(7,24,63,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.vg-pop{position:relative;background:#fffaf2;color:#07183f;border-radius:22px;border:2px solid #e2b23a;box-shadow:0 30px 80px rgba(0,0,0,.5);max-width:min(880px,94vw);max-height:90vh;overflow:auto;padding:22px 26px 20px;text-align:left}
+.vg-pop h3{font-family:'Aladin',cursive;font-weight:400;font-size:clamp(26px,2.4vw,36px);margin:0 44px 8px 0;color:#2d1457}
+.vg-pop p,.vg-pop li{font-size:clamp(16px,1.25vw,19px);line-height:1.5;margin:0 0 10px}
+.vg-pop-x{position:absolute;right:14px;top:12px;width:40px;height:40px;border-radius:50%;border:0;background:#07183f;color:#ffd45e;font-size:22px;font-weight:800;cursor:pointer}
+.vg-deck{width:100%;height:auto;display:block;background:#eaf4fb;border-radius:14px;border:1px solid rgba(2,62,110,.3)}
+.vg-pop .skiplist{list-style:none;padding:0;margin:0}
+.vg-pop .skiplist li{border-top:1px solid rgba(2,62,110,.18);padding:10px 0}
+.vg-pop .skiplist b{display:block}
+@media (min-width:901px){
+  /* The picture has its own lighter card painted in. This wash covers only the glass OUTSIDE that painted card,
+     so the whole of our card reads as one even sheet. */
+  body.vg-engaged .panel::before{display:block!important;content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:rgba(255,255,255,.27);
+    -webkit-mask-image:none;mask-image:none;--w:min(100vw,1536px);
+    clip-path:polygon(0 0,100% 0,100% calc(var(--w)*.0756),0 calc(var(--w)*.0756))}
+  body.vg-engaged.vg-wide .panel::before{
+    clip-path:polygon(0 0,100% 0,100% calc(var(--w)*.0756),calc(var(--w)*.1856) calc(var(--w)*.0756),calc(var(--w)*.1856) 100%,0 100%)}
+  .vg-roomsum{margin:0 0 6px!important}
+  .vg-roomsum .vg-cav{font-size:13.5px;font-weight:800;flex-basis:100%;text-align:center}
+  .vg-foot p{font-size:clamp(14px,1.05vw,16px)!important;line-height:1.3!important}
+  .vg-foot{padding:8px 12px!important;margin-top:8px!important}
+  .vg-rc-links{gap:0 14px!important;margin:4px 0 8px!important}
+  .vg-pricegrid .g-fare{padding:6px 0!important}
+  .vg-pricegrid .g-fare.mine{padding:6px 12px!important}
+}
+@media (min-width:901px){
+  body.vg-engaged .hero-art{background:url('/assets/genie/hero-lido-genie-clear.jpg') top center/100% auto no-repeat}
+  body.vg-engaged .hero-img{opacity:0}
+  body.vg-engaged .panel::before{display:none!important}
+  body.vg-engaged .panel{background:rgba(255,255,255,.16)!important;-webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important}
+  body.vg-engaged:not(.vg-wide) .vg-pricegrid .g-fare>div{padding-right:228px}
+}
+@media (min-width:901px){
+  body.vg-engaged.vg-wide .panel{background:linear-gradient(90deg,rgba(255,255,255,.42) 0,rgba(255,255,255,.30) 16%,rgba(255,255,255,.16) 34%)!important}
+}
+.vg-plan{display:flex;gap:16px;align-items:stretch;height:min(56vh,520px)}
+.vg-plan-all{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;color:#07183f}
+.vg-plan-all .vg-plan-wrap{flex:1 1 auto;min-height:0;height:100%}
+.vg-plan-all img{height:100%;width:auto;display:block;border:1px solid #9db7c9;border-radius:6px;background:#fff}
+.vg-plan-all small{font-size:13px;max-width:110px;text-align:center;line-height:1.2}
+.vg-plan-zoom{flex:1 1 auto;overflow:auto;border:2px solid #023e6e;border-radius:12px;background:#fff}
+.vg-plan-zoom img{width:100%;height:auto;display:block}
+.vg-plan-zoom .vg-plan-wrap{width:min(100%,560px);margin:0 auto}
+.vg-plan-wrap{position:relative;display:inline-block}
+.vg-plan-zoom .vg-plan-wrap{display:block}
+.vg-ring{position:absolute;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:5px solid #f2b705;box-shadow:0 0 0 3px #07183f,inset 0 0 0 2px #07183f;pointer-events:none}
+.vg-plan-all .vg-ring{width:22px;height:22px;margin:-11px 0 0 -11px;border-width:4px;background:rgba(242,183,5,.45)}
+.vg-talk{color:#023e6e;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.vg-contact{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+.vg-cbtn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 14px;border-radius:18px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#fff8e6;text-decoration:none;text-align:center;box-shadow:0 8px 22px rgba(2,62,110,.35)}
+.vg-cbtn b{font-family:'Aladin',cursive;font-weight:400;font-size:clamp(24px,2.2vw,32px);color:#ffd45e}
+.vg-cbtn span{font-size:clamp(16px,1.3vw,20px);font-weight:700;overflow-wrap:anywhere}
+@media (max-width:560px){.vg-contact{grid-template-columns:1fr}}
+.vg-row-c .re-btn{white-space:normal!important;line-height:1.15;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.g-fare.gf{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center!important;gap:4px 16px}
+.g-fare.gf>.gf-txt{display:contents}
+.g-fare.gf .t{grid-column:1;grid-row:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.g-fare.gf b{grid-column:2;grid-row:1;text-align:right;min-width:0!important}
+.g-fare.gf .n{grid-column:1;grid-row:2}
+.g-fare.gf .see{grid-column:2;grid-row:2;position:static!important;transform:none!important;margin:0!important;white-space:nowrap;justify-self:end}
+.gf-pick{font-style:normal;font-weight:800;font-size:.72em;letter-spacing:.04em;text-transform:uppercase;background:#ffd45e;color:#07183f;border-radius:999px;padding:2px 10px;white-space:nowrap}
+@media (max-width:560px){.g-fare.gf .see{grid-column:1 / -1;grid-row:3;justify-self:start;white-space:normal}.g-fare.gf .n{grid-column:1 / -1}}
+.vg-addons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:760px;margin:14px auto 0}
+.vg-addon{display:flex;align-items:center;justify-content:center;gap:10px;min-height:64px;padding:12px 16px;border-radius:18px;border:2px solid rgba(2,62,110,.45);background:rgba(255,255,255,.72);color:#07183f;font:800 clamp(17px,1.4vw,21px)/1.2 'Baloo 2',sans-serif;cursor:pointer;text-align:center}
+.vg-addon:last-child{grid-column:1 / -1}
+.vg-addon .vg-tick{display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:26px;border-radius:8px;border:2px solid #023e6e;color:transparent;font-size:18px;background:#fff}
+.vg-addon.on{background:#ffd45e;border-color:#07183f;box-shadow:0 6px 16px rgba(7,24,63,.25)}
+.vg-addon.on .vg-tick{background:#07183f;color:#ffd45e;border-color:#07183f}
+.vg-addon:focus-visible{outline:3px solid #2d1457;outline-offset:2px}
+@media (max-width:640px){.vg-addons{grid-template-columns:1fr}}
+.gf-none{grid-column:2;grid-row:2;justify-self:end;font-weight:700;font-size:clamp(13.5px,1.05vw,16px);color:rgba(7,24,63,.72)}
+.vg-open{margin:2px auto 8px;max-width:70ch;font-size:clamp(15px,1.15vw,18px);font-weight:700;color:#07183f}
+.vg-when{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px auto 8px;max-width:520px}
+.vg-when:empty{display:none}
+.vg-whenchip{display:inline-flex;align-items:center;gap:8px;background:#ffd45e;color:#07183f;border:2px solid #07183f;border-radius:999px;padding:6px 8px 6px 14px;font-weight:800;font-size:clamp(15px,1.2vw,18px)}
+.vg-whenchip button{width:26px;height:26px;border-radius:50%;border:0;background:#07183f;color:#ffd45e;font-size:17px;font-weight:800;line-height:1;cursor:pointer}
+.vg-whenbtn{display:inline-flex;align-items:center;gap:10px;margin:0 auto;padding:12px 20px;border-radius:14px;border:2px solid #023e6e;background:rgba(255,255,255,.82);color:#07183f;font:800 clamp(17px,1.4vw,21px)/1.1 'Baloo 2',sans-serif;cursor:pointer}
+.vg-whenbtn svg{width:30px;height:30px}
+.vg-whennote{margin:8px 0 0;font-size:clamp(14px,1.1vw,16.5px);font-weight:600;color:#07183f}
+.vg-whenpop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.vg-whenhd{display:block;font-size:clamp(16px,1.3vw,20px);margin:0 0 8px;color:#07183f}.vg-whenhd em{font-style:normal;font-weight:600}
+.vg-wdays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.vg-wdays span{text-align:center;font-size:13px;font-weight:800;color:#023e6e}
+.vg-wday,.vg-wtime{font:700 clamp(15px,1.15vw,18px)/1 'Baloo 2',sans-serif;color:#07183f;background:#fff;border:1.5px solid rgba(2,62,110,.4);border-radius:10px;cursor:pointer}
+.vg-wday{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.vg-wday small{font-size:10.5px;font-weight:800;color:#023e6e;line-height:1}
+.vg-wday:disabled{opacity:.28;cursor:default}
+.vg-wtimes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vg-wtime{padding:9px 2px;white-space:nowrap}
+.vg-wday.on,.vg-wtime.on{background:#07183f;color:#ffd45e;border-color:#07183f}.vg-wday.on small{color:#ffd45e}
+.vg-whenfoot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;font-weight:800;font-size:clamp(16px,1.3vw,20px);color:#07183f}
+.vg-whenfoot .re-btn:disabled{opacity:.4;cursor:default}
+@media (max-width:700px){.vg-whenpop{grid-template-columns:1fr}.vg-whenfoot{flex-direction:column}}
+/* ===== 2026-12-02/03, approved by Mark from the mock-up: wide frosted card, obvious scroll bars, logo in the footer ===== */
+.hero-lines .names{padding:0}
+footer{position:relative}
+.foot-cs{position:absolute;left:clamp(16px,2.2vw,40px);bottom:clamp(18px,2vw,30px);width:clamp(84px,7vw,118px);height:auto;opacity:.92}
+@media(max-width:820px){ .foot-cs{position:static;display:block;margin:0 auto 14px} }
+/* every scroll area in the card: a wide bar that is always there, and the page does not move with it */
+#stage,.stage-body{overscroll-behavior:contain}
+#stage::-webkit-scrollbar,.stage-body::-webkit-scrollbar{width:24px}
+#stage::-webkit-scrollbar-track,.stage-body::-webkit-scrollbar-track{background:rgba(7,24,63,.20);border-radius:999px;margin:2px 0;border:1px solid rgba(7,24,63,.25)}
+#stage::-webkit-scrollbar-thumb,.stage-body::-webkit-scrollbar-thumb{background:#023e6e;border-radius:999px;border:4px solid transparent;background-clip:content-box;min-height:90px}
+#stage::-webkit-scrollbar-thumb:hover,.stage-body::-webkit-scrollbar-thumb:hover{background:#07183f;background-clip:content-box}
+.stage-body{padding-right:16px}
+.vg-more{display:none;flex:0 0 auto;margin:6px 0 0;text-align:center;font-weight:800;font-size:15px;letter-spacing:.04em;color:#023e6e}
+.vg-more.on{display:block}
+@media (min-width:901px){
+  body.vg-engaged .panel{margin-left:2.4%;margin-right:20.15%;
+    background:rgba(255,255,255,.17);-webkit-backdrop-filter:blur(20px) brightness(1.12);backdrop-filter:blur(20px) brightness(1.12);
+    border:1.5px solid rgba(255,255,255,.75);box-shadow:0 18px 44px rgba(4,17,46,.28), inset 0 1px 0 rgba(255,255,255,.6);
+    padding-left:clamp(24px,2.6vw,44px);padding-right:clamp(24px,2.6vw,44px)}
+  body.vg-engaged .re-opts{max-width:900px}
+  body.vg-engaged .re-opts.two{max-width:none}
+  .vg-shipgrid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:14px;align-items:start}
+  .vg-shipgrid .reveal-ship{margin:0}
+  .vg-shipgrid .vg-part p,.vg-shipgrid .vg-fits li{font-size:clamp(14.5px,1.08vw,17px)}
+  .vg-shipgrid .reveal-pick{margin:8px 0 6px}
+  .vg-shipgrid .reveal-pick .re-btn{width:100%;font-size:clamp(14px,1.05vw,16.5px);padding:10px 12px}
+  .vg-roomgrid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
+  .vg-roomgrid .reveal-ship{margin:0}
+  .vg-pricegrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start;text-align:left}
+}
+.vg-worth{font-size:13.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#8a3b00;margin:0 0 4px}
 footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgba(255,255,255,.72);font-size:16px}
 
 /* ── narrow screens: art on top, panel below it ── */
@@ -313,7 +535,7 @@ footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgb
   .re-btn{font-size:15px;padding:12px 20px}
   .re-intro{font-size:15px}
 }
-/* ── Vacation Genie additions: text, date and number fields, in the concierge's own field look ── */
+/* ── Cruise Genie additions: text, date and number fields, in the concierge's own field look ── */
 .g-in{width:100%;max-width:460px;box-sizing:border-box;display:block;margin:0 auto;padding:clamp(11.3px,1.13vw,17.6px) clamp(13.9px,1.39vw,20.2px);
   border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);color:#07183f;
   font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
@@ -403,23 +625,24 @@ textarea.g-in{min-height:90px;resize:vertical}
 .g-sail .p{display:block;font-weight:500;color:rgba(7,24,63,.72);font-size:clamp(13.5px,1.08vw,17.5px);margin-top:3px}
 #turnstileWrap{display:flex;justify-content:center;margin:14px 0 0;min-height:65px}
 </style>
+<link rel="preload" as="image" href="/assets/genie/hero-lido-genie-clear.jpg">
 </head>
 <body>
-<header class="rc-banner" role="img" aria-label="The Still Afloat Vacation Genie">
+<header class="rc-banner" role="img" aria-label="The Still Afloat Cruise Genie">
   <div id="navbar-container"></div>
 <div class="hero-wrap">
-  <div class="hero-art"><div class="hero-title">Vacation Genie</div><img class="hero-img" src="/assets/genie/hero-lido-genie.jpg"
-       alt="Mark as the Vacation Genie, in a turban with a plume, rising from a lamp on a cruise ship lido deck at sunset"></div>
-  <div class="hero-lines"><img class="hero-cs" src="/assets/images/cornerstone-white.png" alt="Cornerstone Collective"><p class="lead">Currently searching the following cruise lines</p><div class="names" id="linesList"></div></div>
+  <div class="hero-art"><div class="hero-title">Cruise Genie</div><img class="hero-img" src="/assets/genie/hero-lido-genie.jpg"
+       alt="Mark as the Cruise Genie, in a turban with a plume, rising from a lamp on a cruise ship lido deck at sunset"></div>
+  <div class="hero-lines"><p class="lead">Currently searching the following cruise lines</p><div class="names" id="linesList"></div></div>
   <main class="panel">
     <div class="re-topbar"><button class="re-back" id="backBtn" onclick="VG.back()">&larr; Back</button></div>
     <div id="stage"></div>
   </main>
 </div>
-<footer>&copy; 2026 Still Afloat LLC &mdash; Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;margin-left:4px;opacity:.75">
+<footer><img class="foot-cs" src="/assets/images/cornerstone-white.png" alt="Cornerstone Collective">&copy; 2026 Still Afloat LLC &mdash; Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;margin-left:4px;opacity:.75">
 <p class="disclaimer">Many sources were pulled to create this list. There is always a possibility we got it wrong. Prices shown are the cruise line's advertised fares and can change; Mark confirms your final quote before anything is booked.</p>
 </footer>
-<script src="/components/navbar.js?v=20261020-headerfit"></script>
+<script src="/components/navbar.js?v=20261203-logo"></script>
 
 <script>
 const DANCERS={1:'/assets/concierge/dancer-1_neutral_cruiser.jpg',2:'/assets/concierge/dancer-2_tourist.jpg',3:'/assets/concierge/dancer-3_cruiser.jpg',4:'/assets/concierge/dancer-4_party_animal.jpg',5:'/assets/concierge/dancer-5_conga_king_queen.jpg'};
@@ -563,19 +786,21 @@ const ROOM_WORD = {inside:"Interior",oceanview:"Ocean view",balcony:"Balcony",su
 /* Room-category explainers — new cruisers don't know an Infinite Veranda from a
    porthole. Text now; image slots come later (Mark, 8/14). Inside needs none. */
 const CATEGORY_INFO = [
-  { match:/infinite/i, name:"What's an Infinite Veranda?",
+  { match:/infinite/i, pic:"an Infinite Veranda room with the window lowered and the sea beyond", name:"What's an Infinite Veranda?",
     text:"Celebrity's twist on a balcony: the whole room IS the veranda. The window's top half slides down and your sitting area becomes open-air. You get more indoor space out of it — but there's no separate outdoor chair zone, and people either love that or miss a true balcony." },
-  { match:/balcony|veranda/i, name:"What's a balcony cabin?",
+  { match:/balcony|veranda/i, pic:"a balcony room, showing the balcony and the view", name:"What's a balcony cabin?",
     text:"Your own private outdoor space — a glass door, a couple of chairs, and the ocean. Morning coffee out there is the thing people can't give up once they've had it. And it's the one deck chair on the ship nobody can claim with a towel." },
-  { match:/ocean\s?view|oceanview|window/i, name:"What's an ocean view?",
+  { match:/ocean\s?view|oceanview|window/i, pic:"an ocean view room, showing the window and the sea", name:"What's an ocean view?",
     text:"A real window to the sea — daylight and a view of where you are, without an outdoor space. You see the ocean; you just don't sit outside in it." },
-  { match:/suite/i, name:"What's a suite?",
+  { match:/inside|interior/i, pic:"an interior room, showing the beds and the full room", name:"What's an interior cabin?",
+    text:"A room with no window. It is the lowest fare on the ship, it is dark enough to sleep until noon, and you are only in it to sleep and change. The money you save goes on the trip." },
+  { match:/suite/i, pic:"a suite, showing the living area and the large balcony", name:"What's a suite?",
     text:"More space, and usually more perks — priority lines, better service, sometimes access to areas of the ship regular cabins don't get." },
 ];
 function categoryInfo(cat){
   if(!cat) return "";
   const hit = CATEGORY_INFO.find(c=>c.match.test(cat));
-  return hit ? `<details class="cat-info"><summary>${hit.name}</summary><p>${hit.text}</p></details>` : "";
+  return hit ? `<button class="vg-link" onclick="VG.popCat(${CATEGORY_INFO.indexOf(hit)})">${hit.name}</button>` : "";
 }
 /* Which of the four room types a cabin's category is, so the card can lead with it and price it. */
 function roomTypeOf(cat,fallback){
@@ -658,7 +883,7 @@ class VacationGenieFlow {
     if(prev==="personQ") this.qIndex=Math.max(0,this.qIndex-1);
     this[prev](); this.stageEl.scrollTop=0;
   }
-  quiet(){ return `<p class="quiet">Questions? You can always talk to me.</p>`; }
+  quiet(){ return `<p class="quiet">Questions? <a class="vg-talk" href="#" onclick="VG.popContact();return false">Contact me</a>.</p>`; }
   busy(kick,line,sub){
     this.stageEl.innerHTML=`<p class="re-progress">${kick}</p><h2 class="q">${line}</h2>
       <div class="thinking"><div class="spinner"></div>${sub?`<p class="re-intro" style="margin:0">${sub}</p>`:""}</div>`;
@@ -976,30 +1201,39 @@ class VacationGenieFlow {
     if(!this.ships.length&&this.noSailings){
       const t=this.trip, where=(t.destination&&t.destination!=="surprise")?` to ${REGION_NAMES[t.destination]||"there"}`:"";
       this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">Nothing sails that window.</h2>
-        <p class="re-intro">I have no ship${where} between ${longDate(t.earliest)} and ${longDate(t.latest)} at the length you asked for. Go back and widen the dates, change the length, or pick another destination. Or send me what you told me and I'll look by hand.</p>${this.sendCard('drawReveal')}`;
+        <p class="re-intro">I have no ship${where} between ${longDate(t.earliest)} and ${longDate(t.latest)} at that length. Go back and widen the dates, change the length, or pick another destination. Or send me your answers and I'll look by hand.</p>${this.sendCard('drawReveal')}`;
       return;
     }
     if(!this.ships.length){
       this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">I'd rather get this right than guess.</h2>
-        <p class="re-intro">Nothing lined up cleanly on my end. Send me what you told me and I'll match your ship by hand.</p>${this.sendCard('drawReveal')}`;
+        <p class="re-intro">Nothing lined up cleanly on my end. Send me your answers and I'll match your ship by hand.</p>${this.sendCard('drawReveal')}`;
       return;
     }
     const FIT=["Best fit for you","Second-best fit for you"];
     const cards=[]; for(const [i,s] of this.ships.entries()) cards.push(await this.shipCard(s,FIT[i]||null));
-    let worth="";
-    if(this.worth){ worth=`<div style="margin-top:18px;padding-top:6px;border-top:1px dashed rgba(2,62,110,.3)">
-      <p style="font-size:18px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#023e6e;margin:10px 0 2px">Worth a look</p>
-      <p class="re-intro" style="font-size:15px;margin-bottom:8px">${this.worth.why||""}</p>${await this.shipCard(this.worth,null)}</div>`; }
+    if(this.worth) cards.push(await this.shipCard(this.worth,null,this.worth.why||""));
     this.stageEl.innerHTML=`
-      <p class="re-progress">The reveal</p>
-      <h2 class="q">${cards.length>1?"Two ships I'd put you on.":"The ship I'd put you on."}</h2>
-      ${this.reason?`<p class="re-intro" style="font-size:15.5px">${this.reason}</p>`:""}
-      <p class="vg-order">They are in order of how well they fit your answers, best fit first. The score on each card is our Conga Line rating of the ship as a whole, so the best fit for you is not always the highest score.</p>
-      ${cards.join("")}${worth}`;
+      <div class="stage-head"><p class="re-progress">The reveal</p>
+      <h2 class="q">${this.ships.length>1?"Two ships I'd put you on.":"The ship I'd put you on."}</h2></div>
+      <div class="stage-body">
+      ${this.reason?`<p class="re-intro" style="font-size:15.5px;margin:0 auto 6px;max-width:none">${this.reason}</p>`:""}
+      ${this.roomTop()}
+      <div class="vg-shipgrid" style="--n:${cards.length}">${cards.join("")}</div>
+      <p class="vg-order" style="margin-top:12px">They are in order of how well they fit your answers, best fit first. The score on each card is our Conga Line rating of the ship as a whole, so the best fit for you is not always the highest score.</p></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* "More below" under any list that runs past the card, gone once they reach the end of it. */
+  moreHint(){
+    const sc=this.stageEl.querySelector(".stage-body")||this.stageEl;
+    let h=document.getElementById("vgMore");
+    if(!h){ h=document.createElement("p"); h.id="vgMore"; h.className="vg-more"; h.innerHTML="&#9660; More below. Scroll, or drag the bar."; this.stageEl.parentNode.appendChild(h); }
+    const upd=()=>h.classList.toggle("on", sc.scrollHeight-sc.clientHeight-sc.scrollTop>24);
+    sc.addEventListener("scroll",upd,{passive:true}); upd(); setTimeout(upd,400);
   }
   /* `fit` = where she stands in the order: the ships are listed best fit first (Mark, 2026-11-27: "ship order is
      best fit first, but it needs to say that"), and the number on the card is a different thing, said so. */
-  async shipCard(s,fit){
+  async shipCard(s,fit,worthWhy){
     let rating=null, comment=null, salty=null, why=null, watch=null;
     try{
       const r=await fetch(`/api/ships/${encodeURIComponent(s.slug)}/rating`);
@@ -1012,17 +1246,25 @@ class VacationGenieFlow {
         <div><span style="font-size:10.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;display:block;margin-bottom:2px">A step up: ${s.nextLevel.name}</span>
         <p style="margin:0;font-size:16px;line-height:1.55;color:rgba(7,24,63,.88)">${s.nextLevel.why}</p></div>
       </div>`:"";
-    return `<div class="reveal-ship">
-      ${fit?`<p class="vg-fit">${fit}</p>`:""}
-      <div class="gist">
-        <div><h3>${s.ship}</h3><span class="line">${lineName(s.line)}</span></div>
-        ${rating!=null?`<div class="gist-score">${Number(rating).toFixed(1)}<small>/5</small></div>`:""}
+    return `<div class="reveal-ship vg-row">
+      <div class="vg-row-a">
+        ${fit?`<p class="vg-fit">${fit}</p>`:""}${worthWhy!=null?`<p class="vg-worth">Worth a look</p>`:""}
+        <div class="gist">
+          <div><h3>${s.ship}</h3><span class="line">${lineName(s.line)}</span></div>
+          ${rating!=null?`<div class="gist-score">${Number(rating).toFixed(1)}<small>/5</small></div>`:""}
+        </div>
+        <button class="row-more" onclick="this.closest('.reveal-ship').classList.toggle('open');VG.moreHint()">Read our review of her</button>
       </div>
-      ${(dest&&dest!=="surprise")?`<p style="margin:2px 0 6px;font-size:15px;font-weight:800;color:#023e6e">⚓ Sails ${REGION_NAMES[dest]||dest} in your dates</p>`:""}
+      <div class="vg-row-b">
+        ${worthWhy?`<p class="vg-worthwhy">${worthWhy}</p>`:""}
       ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
         <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
         ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}
-        ${this.roomLine(s)}</div>`:""}
+        </div>`:""}
+      </div>
+      <div class="vg-row-c">${this.roomPrice(s)}
+        <div class="reveal-pick"><button class="re-btn no" onclick="VG.pickShip('${s.slug}')">Show me her sailings &rarr;</button></div></div>
+      <div class="vg-reviewbody">
       ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Our Conga Line rating — how many join the dance</p>
       <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';
         return [1,2,3,4,5].map(n=>n<=full?`<span class="dancer"><img src="${DANCERS[n]}" alt=""></span>`
@@ -1033,8 +1275,7 @@ class VacationGenieFlow {
         :(comment?`<p class="reveal-comment">&ldquo;${comment}&rdquo;</p>`:"")}
       ${salty?`<div class="salty"><img src="${SALTY_IMG}" alt="Salty Mark">
         <div><span class="sl">Salty Mark says</span><p>&ldquo;${salty}&rdquo;</p></div></div>`:""}
-      ${nextLevel}
-      <div class="reveal-pick"><button class="re-btn no" onclick="VG.pickShip('${s.slug}')">This is my ship — show me her sailings &rarr;</button></div>
+      ${nextLevel}      </div>
     </div>`;
   }
 
@@ -1058,7 +1299,7 @@ class VacationGenieFlow {
     if(!this.sailings.length){
       this.stageEl.innerHTML=`<p class="re-progress">Your sailing · ${esc(s.ship)}</p>
         <h2 class="q">I don't see her leaving in your dates.</h2>
-        <p class="re-intro">Nothing on my schedule for ${esc(s.ship)} between ${longDate(t.earliest)} and ${longDate(t.latest)} at the length you asked for.
+        <p class="re-intro">Nothing on my schedule for ${esc(s.ship)} between ${longDate(t.earliest)} and ${longDate(t.latest)} at that length.
         Press Back to try the other ship, or send this to me and I'll find the sailing by hand. The lines add dates I may not have yet.</p>
         ${this.sendCard('drawSailings')}`;
       return;
@@ -1070,8 +1311,9 @@ class VacationGenieFlow {
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
-      <div class="stage-body"><div class="re-opts">${rows}</div>
+      <div class="stage-body"><div class="re-opts${this.sailings.length>3?" two":""}">${rows}</div>
       ${this.sailings.some(x=>x.fromPrice!=null)?`<p class="vg-caveat">${PRICE_CAVEAT}</p>`:""}</div>${this.quiet()}`;
+    this.moreHint();
   }
 
   /* ── 6. the fare ── */
@@ -1106,6 +1348,16 @@ class VacationGenieFlow {
     const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
     return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
   }
+  roomPrice(s){
+    const ty=this.roomPointed(), f=s.roomFrom, w=ROOM_WORD[ty];
+    return f&&f.type===ty?`<p class="vg-roomprice"><span>${w} from</span><b>${money(f.price)}</b><em>${f.basis==="room"?"for two":"per person"}, taxes and fees included</em></p>`
+      :`<p class="vg-roomprice"><em>I'll price her ${w.toLowerCase()} rooms with your quote.</em></p>`;
+  }
+  roomTop(){ const ty=this.roomPointed(), w=ROOM_WORD[ty];
+    return `<p class="vg-roomtop"><b>The room I'd put you in: ${/^[aeiou]/i.test(w)?"an":"a"} ${w.toLowerCase()}.</b> ${esc(this.roomWhy)}</p>`; }
+  /* The suggested room type leads the list; the rest follow from interior up. */
+  roomOrder(types){ const me=this.roomPointed(), all=["inside","oceanview","balcony","suite"].filter(t=>types.includes(t));
+    return [...all.filter(t=>t===me), ...all.filter(t=>t!==me)]; }
   roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
   fareFor(type){
     const f=this.priced&&this.priced.fares;
@@ -1116,41 +1368,43 @@ class VacationGenieFlow {
     const people=t.adults+t.childAges.length;
     let body;
     if(f&&f.fares&&f.fares.length){
-      const rows=f.fares.map(fa=>`<div class="g-fare${fa.type===this.roomPointed()?" mine":""}">
-        <div><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?" — the one your answers point to":""}</span>
-        <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):(fa.status==="sold_out"?"Sold out on this sailing":"No fare listed today")}</span>
-        ${s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:""}</div>
+      const rows=this.roomOrder(f.fares.map(fa=>fa.type)).map(ty=>f.fares.find(fa=>fa.type===ty)).map(fa=>`<div class="g-fare gf${fa.type===this.roomPointed()?" mine":""}">
+        <div class="gf-txt"><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span>
+        <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):(fa.status==="sold_out"?"Sold out at the public price. I'll check what I can get.":"No fare listed today")}</span></div>
+        ${fa.status==="sold_out"?`<button class="re-btn no see" onclick="VG.roomType='${fa.type}';VG.addOnsAsk()">Have me check on ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:"<span></span>"}
         <b>${fa.price!=null?money(fa.price):"—"}</b></div>`).join("");
       const partyNote=(Math.ceil(people/t.rooms)>2)
         ?`<p class="re-intro" style="font-size:15.5px">These are the fares for two in a room. You have more than two in a room, so I'll price the extra guests for you. Third and fourth guests usually cost a good deal less.</p>`:"";
-      body=`<div class="reveal-ship vg-room" style="padding:10px 18px">${rows}</div><p class="vg-caveat">${PRICE_CAVEAT}</p>${partyNote}
-        <p class="re-intro" style="font-size:15.5px">That is the cruise line's own advertised price today, and it moves. Before I quote you I check it
-        against the group rates and extras I can get that the public price doesn't show.</p>`;
+      body=`<div class="vg-pricegrid"><div class="reveal-ship vg-room" style="padding:10px 18px;margin:0">${rows}</div><div><p class="vg-caveat" style="text-align:left">${PRICE_CAVEAT}</p>${partyNote}
+        <p class="re-intro" style="font-size:15.5px;text-align:left">That is the cruise line's own advertised price today, and it moves. Before I quote you I check it
+        against the group rates and extras I can get that the public price doesn't show.</p>
+        <div class="re-choices" style="margin-top:12px;justify-content:flex-start">__NEXT__</div></div></div>`;
     } else {
       body=`<p class="re-intro">I can't pull a live fare for this sailing from here, so I'll price it by hand and send it with your quote.
         You lose nothing by going on. Pick your room and send it over.</p>
-        ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${["inside","oceanview","balcony","suite"].map(ty=>`<div class="g-fare${ty===this.roomPointed()?" mine":""}">
-          <div><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?" — the one your answers point to":""}</span>
-          <button class="re-btn no see" onclick="VG.rooms('${ty}')">Show me ${ROOM_WORD[ty].toLowerCase()} rooms &rarr;</button></div><b>—</b></div>`).join("")}</div>`:""}`;
+        ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.roomOrder(["inside","oceanview","balcony","suite"]).map(ty=>`<div class="g-fare gf${ty===this.roomPointed()?" mine":""}">
+          <div class="gf-txt"><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span></div>
+          <button class="re-btn no see" onclick="VG.rooms('${ty}')">Show me ${ROOM_WORD[ty].toLowerCase()} rooms &rarr;</button><b>—</b></div>`).join("")}</div>`:""}`;
     }
     const next=s.hasRooms
       ?`<button class="re-btn yes" onclick="VG.rooms()">Now show me the rooms &rarr;</button>`
-      :`<button class="re-btn yes" onclick="VG.push('drawPrice');VG.finishAsk()">Send this to Mark &rarr;</button>`;
+      :`<button class="re-btn yes" onclick="VG.push('drawPrice');VG.addOnsAsk()">Send this to Mark &rarr;</button>`;
     this.stageEl.innerHTML=`
       <p class="re-progress">Your price · ${esc(s.ship)}</p>
       <h2 class="q">${longDate(x.start)}${x.nights?`, ${x.nights} nights`:""}</h2>
       ${x.ports.length?`<p class="re-intro" style="font-size:15.5px;margin-top:-4px">${x.ports.map(esc).join(" · ")}</p>`:""}
-      ${body}
-      <div class="re-choices" style="margin-top:12px">${next}</div>${this.quiet()}`;
+      ${body.includes("__NEXT__")?body.replace("__NEXT__",next):body+`<div class="re-choices" style="margin-top:12px">${next}</div>`}${this.quiet()}`;
+    this.moreHint();
   }
 
   /* ── 7. the rooms: the Room Concierge's own picks ── */
   /* `type` = the room type to show: the one their answers point to, or one they chose on the price card. */
   async rooms(type){
+    { const fa=this.fareFor(ROOM_WORD[type]?type:this.roomPointed()); if(fa&&fa.status==="sold_out") return; }  /* a sold-out room type has no rooms to show */
     this.push('drawPrice');
     const s=this.shipPick, t=this.trip;
     this.roomType=ROOM_WORD[type]?type:this.roomPointed();
-    this.busy("Your rooms",`Reading the deck plans for ${esc(s.ship)}…`,"Checking every cabin on that hull against what you told me.");
+    this.busy("Your rooms",`Reading the deck plans for ${esc(s.ship)}…`,"Checking every cabin on that hull against what's important to you.");
     let d=null;
     try{
       const r=await fetch("/api/cabins/recommend",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -1168,6 +1422,10 @@ class VacationGenieFlow {
     }
     /* One room, pared down (Mark, 2026-11-27: "most of this is not necessary and if it is, this is very hard to
        read"): the room type and what it costs, the cabin and its deck in plain dark type, why I picked it. */
+    const types=d.picks.map(p=>roomTypeOf((p.facts||{}).category,this.roomType||this.roomPointed())), same=types.every(t=>t===types[0]);
+    let sum="";
+    if(same){ const fa=this.fareFor(types[0]), w=fa&&fa.price!=null?this.priceWords(fa):null;
+      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(fa.price)}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:(fa&&fa.status==="sold_out"?"<span>Sold out on this sailing at the public price. I'll check what I can get.</span>":"<span>I'll price this room with your quote.</span>")} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
     const picks=d.picks.map(p=>{
       const f=p.facts||{}, on=this.picked.has(p.cabin);
       const type=roomTypeOf(f.category,this.roomType||this.roomPointed()), fa=this.fareFor(type);
@@ -1178,14 +1436,16 @@ class VacationGenieFlow {
       /* The line's own name for the room only when it says more than the tag does ("Infinite Veranda"). */
       const own=f.category&&f.category.trim().toLowerCase()!==ROOM_WORD[type].toLowerCase()?f.category:null;
       const where=[`Cabin ${p.cabin}`,f.deck?`Deck ${f.deck}`:null,own].filter(Boolean).join(" · ");
-      return `<div class="reveal-ship vg-room" style="padding:15px 18px">
-        <div class="vg-room-head"><span class="vg-type">${ROOM_WORD[type]}</span><span class="vg-price">${price}</span></div>
-        <p class="vg-cabin">${where}</p>
-        ${p.hook?`<p class="room-hook">${p.hook}</p>`:""}
-        ${categoryInfo(f.category)}
+      const long=(p.reason||"").length>150;
+      return `<div class="reveal-ship vg-room vg-rc">
+        ${same?"":`<div class="vg-room-head"><span class="vg-type">${ROOM_WORD[type]}</span><span class="vg-price">${price}</span></div>`}
+        <p class="vg-cabin">Cabin ${p.cabin}${f.deck?` · Deck ${f.deck}`:""}</p>
+        <p class="vg-own">${own?esc(own):"&nbsp;"}</p>
         ${p.reason?`<p class="room-why">${p.reason}</p>`:""}
-        <div style="text-align:right;margin-top:8px"><button class="re-btn ${on?'yes':'no'}" style="font-size:14px;padding:9px 16px"
-          onclick="VG.togglePick('${p.cabin}')">${on?'✓ Picked':'Pick this room'}</button></div></div>`;}).join("");
+        <div class="vg-rc-links">${long?`<button class="vg-link" onclick="VG.popRoom('${p.cabin}')">Read more</button>`:""}
+          ${d.hasDeckMap&&f.deck?`<button class="vg-link" onclick="VG.popDeck('${p.cabin}',${Number(f.deck)})">See it on the deck plan</button>`:""}
+          ${same?"":categoryInfo(f.category||ROOM_WORD[type])}</div>
+        <button class="re-btn ${on?'yes':'no'} vg-pickbtn" onclick="VG.togglePick('${p.cabin}')">${on?'✓ Picked':'Pick this room'}</button></div>`;}).join("");
     const moreBtn=`<p style="margin:2px 0 16px"><button class="re-btn no" onclick="VG.moreChoices()">Show me more choices &rarr;</button></p>`;
     const steer=(d.steerClear||[]).slice(0,3).map(x=>{
       const sf=x.facts||{};
@@ -1195,16 +1455,58 @@ class VacationGenieFlow {
     const rooms=this.trip.rooms;
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your rooms · ${esc(s.ship)}</p>
-      <h2 class="q">Here's where I'd put you.</h2>
-      <p class="vg-caveat">${PRICE_CAVEAT}</p>
+      <h2 class="q">The rooms I'd go after.</h2>
+      <p class="vg-open">I check what's open before I quote. If your pick is gone, I'll find its twin.</p>
+      ${sum||`<p class="vg-caveat" style="margin:0 0 6px;font-size:14px">${PRICE_CAVEAT}</p>`}
       ${rooms>1?`<p class="re-intro" style="font-size:15.5px">You need ${rooms} rooms. Pick the ones you like and I'll keep you close together.</p>`:""}</div>
-      <div class="stage-body">${note}${picks}
-      ${moreBtn}
-      ${steer?`<div class="steer"><h3>Rooms I'd Skip</h3><ul>${steer}</ul></div>`:""}
-      <div class="re-cta"><h3>${this.picked.size?`${this.picked.size} room${this.picked.size>1?"s":""} picked`:"Not sure which? Leave it to me."}</h3>
-        <p>Send it over. I'll check the room, the price and the itinerary, then call you with the final quote.</p>
-        <button class="re-btn yes" onclick="VG.push('drawRooms');VG.finishAsk()">Send this to Mark &rarr;</button></div>
-      </div>`;
+      <div class="stage-body">${note}<div class="vg-roomgrid" style="--n:${Math.min(3,d.picks.length)}">${picks}</div>
+      </div>
+      <div class="stage-foot vg-foot"><p><b>${this.picked.size?`${this.picked.size} room${this.picked.size>1?"s":""} picked.`:"Not sure which? Leave it to me."}</b> Send it over. I'll check the room is open, the price and the itinerary, then call you with the final quote.${(d.steerClear||[]).length?` <button class="vg-link" onclick="VG.popSkip()">Rooms I'd skip, and why</button>`:""}</p>
+        <button class="re-btn no" onclick="VG.moreChoices()">Show me more choices &rarr;</button>
+        <button class="re-btn yes" onclick="VG.push('drawRooms');VG.addOnsAsk()">Send this to Mark &rarr;</button></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* pop-ups: one box over the page, closed by the X, a click outside, or Escape */
+  pop(html){
+    this.popClose();
+    const o=document.createElement("div"); o.className="vg-pop-over"; o.id="vgPop";
+    o.innerHTML=`<div class="vg-pop" role="dialog" aria-modal="true"><button class="vg-pop-x" aria-label="Close" onclick="VG.popClose()">&times;</button>${html}</div>`;
+    o.addEventListener("click",e=>{ if(e.target===o) this.popClose(); });
+    document.body.appendChild(o); o.querySelector(".vg-pop-x").focus();
+  }
+  popClose(){ const o=document.getElementById("vgPop"); if(o) o.remove(); }
+  popContact(){
+    this.pop(`<h3>Talk to Mark</h3><p>Pick whichever is easier. Either way you get me, not a call center.</p>
+      <div class="vg-contact">
+        <a class="vg-cbtn" href="mailto:Mark@stillafloatcruising.com"><b>Email me</b><span>Mark@stillafloatcruising.com</span></a>
+        <a class="vg-cbtn" href="tel:+19193466127"><b>Call me</b><span>919-346-6127</span></a>
+      </div>`); }
+  popCat(i){ const c=CATEGORY_INFO[i]; if(!c) return;
+    this.pop(`<h3>${c.name}</h3><p>${c.text}</p>`); }
+  popRoom(cabin){ const p=(this.roomsData.picks||[]).find(x=>x.cabin===cabin); if(!p) return; const f=p.facts||{};
+    this.pop(`<h3>Cabin ${p.cabin}${f.deck?` · Deck ${f.deck}`:""}</h3>${p.hook?`<p><b>${p.hook}</b></p>`:""}<p>${p.reason||""}</p>`); }
+  popSkip(){ const d=this.roomsData||{};
+    this.pop(`<h3>Rooms I'd skip, and why</h3><ul class="skiplist">${(d.steerClear||[]).slice(0,3).map(x=>{ const sf=x.facts||{};
+      return `<li><b>Cabin ${x.cabin||x.area||""}${sf.deck?` · Deck ${sf.deck}`:""}${sf.category?` · ${sf.category}`:""}</b>${x.reason||""}</li>`; }).join("")}</ul>`); }
+  async popDeck(cabin,deck,slugO,nameO){
+    const s=this.shipPick||{}, slug=slugO||s.repSlug||s.slug, head=`Cabin ${cabin} on Deck ${deck} · ${esc(nameO||s.ship)}`;
+    this.pop(`<h3>${head}</h3><p>Opening the deck plan…</p>`);
+    let cabins=[], url=""; try{ const r=await fetch(`/api/cabins/deckmap?ship=${encodeURIComponent(slug)}&deck=${deck}`); const d=await r.json(); cabins=d.cabins||[]; url=(d.plan&&d.plan.url)||""; }catch(e){}
+    const me=cabins.find(c=>String(c.cabin_num)===String(cabin));
+    const ok=!!url&&await new Promise(res=>{ const im=new Image(); im.onload=()=>res(true); im.onerror=()=>res(false); im.src=url; });
+    if(!ok){ return this.pop(`<h3>${head}</h3><p>I don't have this deck's plan to show you here. I'll point the room out when we talk.</p>`); }
+    const ring=me?`<span class="vg-ring" style="left:${(me.x*100).toFixed(2)}%;top:${(me.y*100).toFixed(2)}%"></span>`:"";
+    const side=me?(me.x<0.5?"left side facing forward (port)":"right side facing forward (starboard)"):"";
+    const part=me?(me.y<0.33?"toward the front":me.y>0.66?"toward the back":"in the middle"):"";
+    this.pop(`<h3>${head}</h3>
+      <div class="vg-plan">
+        <div class="vg-plan-all"><b>Whole deck</b><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck}, whole deck">${ring}</div><small>Front of the ship is at the top</small></div>
+        <div class="vg-plan-zoom" id="vgPlanZoom"><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck} plan around cabin ${cabin}">${ring}</div></div>
+      </div>
+      <p style="margin-top:10px">${me?`<b>Cabin ${cabin} is inside the gold ring</b>: ${part} of the ship, on the ${side}. Scroll the big picture to walk the deck.`:`This is the whole of Deck ${deck}. Look for cabin ${cabin}.`}
+      <a class="vg-link" href="${url}" target="_blank" rel="noopener">Open the full deck plan</a></p>`);
+    const z=document.getElementById("vgPlanZoom"); if(z&&me){ const w=z.querySelector(".vg-plan-wrap"); z.scrollTop=Math.max(0,me.y*w.offsetHeight-z.clientHeight/2); }
   }
   togglePick(c){ this.picked.has(c)?this.picked.delete(c):this.picked.add(c); this.drawRooms(); }
   /* "Show me more choices": back to the card of room types and their prices, each with its own rooms button. */
@@ -1214,24 +1516,77 @@ class VacationGenieFlow {
   sendCard(from){
     return `<div class="re-cta"><h3>Send me what you've told me.</h3>
       <p>I'll finish it by hand and call you with the quote.</p>
-      <button class="re-btn yes" onclick="VG.push('${from}');VG.finishAsk()">Send this to Mark &rarr;</button></div>`;
+      <button class="re-btn yes" onclick="VG.push('${from}');VG.addOnsAsk()">Send this to Mark &rarr;</button></div>`;
   }
+  /* What they would like priced into the quote. Optional: every choice, and the skip, goes on to the call-time step. */
+  addOnsAsk(){
+    this.addOns=this.addOns||new Set();
+    const opts=[["wifi","Wi-Fi"],["drinks","A drinks package"],["dining","Specialty dinners"],["unsure","Not sure. Tell me what's worth it on this ship."]];
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Almost there</p>
+      <h2 class="q">Anything to wrap into the price?</h2>
+      <p class="re-intro" style="margin-top:-4px">Tick what sounds good and I'll price it both ways, with and without. No commitment; it only saves us a phone call's worth of math.</p>
+      <div class="vg-addons">${opts.map(([k,l])=>`<button type="button" class="vg-addon${this.addOns.has(k)?" on":""}" aria-pressed="${this.addOns.has(k)}" onclick="VG.addOnToggle('${k}')"><span class="vg-tick" aria-hidden="true">&#10003;</span>${l}</button>`).join("")}</div>
+      <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.push('addOnsAsk');VG.finishAsk()">Next &rarr;</button></div>
+      <p class="quiet"><a class="vg-talk" href="#" onclick="VG.addOns.clear();VG.push('addOnsAsk');VG.finishAsk();return false">Skip this. Just the cruise, please.</a></p>`;
+  }
+  addOnToggle(k){ const a=this.addOns; if(a.has(k)) a.delete(k); else { if(k==="unsure") a.clear(); else a.delete("unsure"); a.add(k); } this.addOnsAsk(); }
   finishAsk(){
     this.stageEl.innerHTML=`
       <p class="re-progress">Last step</p>
       <h2 class="q">When's a good time to call you?</h2>
       <p class="re-intro" style="margin-top:-4px">I'll go through everything first, then we walk it together and I give you the final number.</p>
       <label class="re-lbl" for="fPhone">Phone</label><input class="g-in" id="fPhone" type="tel" autocomplete="tel" value="${esc(this.me.phone)}">
-      <label class="re-lbl" for="fWhen">Best days and times</label><input class="g-in" id="fWhen" maxlength="200" placeholder="Weekday evenings after 6, Eastern time">
+      <span class="re-lbl">Best days and times</span>
+      <input type="hidden" id="fWhen" value="">
+      <div class="vg-when" id="fWhenBox"></div>
+      <button type="button" class="vg-whenbtn" id="fWhenBtn" onclick="VG.whenOpen()">${CAL_ICON}<span>Pick a day and time</span></button>
+      <p class="vg-whennote">7 AM to 9 PM Eastern, any day of the week. Pick up to three.</p>
       <p class="g-err" id="gErr"></p>
       <div class="re-choices" style="margin-top:12px"><button class="re-btn yes" id="fGo" onclick="VG.finish()">Send it to Mark</button></div>
       <p class="quiet">No phone? Leave it blank and I'll email you instead.</p>`;
+    this.whenShow();
+  }
+  /* Call times: a day (the next four weeks) and a time, 7 AM to 9 PM Eastern, seven days a week; up to three. */
+  whenLabel(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" at "+w.t; }
+  whenShow(){
+    this.callTimes=this.callTimes||[];
+    const box=document.getElementById("fWhenBox"); if(!box) return;
+    box.innerHTML=this.callTimes.map((w,i)=>`<span class="vg-whenchip">${this.whenLabel(w)}<button type="button" aria-label="Remove ${this.whenLabel(w)}" onclick="VG.whenDrop(${i})">&times;</button></span>`).join("");
+    document.getElementById("fWhen").value=this.callTimes.length?this.callTimes.map(w=>this.whenLabel(w)).join("; ")+" (Eastern time)":"";
+    const b=document.getElementById("fWhenBtn"); b.querySelector("span").textContent=this.callTimes.length?"Add another time":"Pick a day and time"; b.style.display=this.callTimes.length>=3?"none":"";
+  }
+  whenDrop(i){ this.callTimes.splice(i,1); this.whenShow(); }
+  whenOpen(){ this.whenSel={iso:null,t:null}; this.whenDraw(); }
+  whenPick(k,v){ this.whenSel[k]=v; this.whenDraw(); }
+  whenDone(){ const w=this.whenSel; if(!w.iso||!w.t) return; if(!this.callTimes.some(x=>x.iso===w.iso&&x.t===w.t)) this.callTimes.push({iso:w.iso,t:w.t});
+    { const k=x=>{ const m=x.t.match(/(\d+):(\d+) (AM|PM)/); return x.iso+String((+m[1]%12+(m[3]==="PM"?12:0))*60+ +m[2]).padStart(4,"0"); }; this.callTimes.sort((a,b)=>k(a).localeCompare(k(b))); } this.popClose(); this.whenShow(); }
+  whenDraw(){
+    const w=this.whenSel, pad=n=>String(n).padStart(2,"0"), iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+    const start=new Date(); start.setHours(12,0,0,0); start.setDate(start.getDate()+1);
+    const first=new Date(start); first.setDate(first.getDate()-first.getDay());
+    let cells="";
+    for(let i=0;i<35;i++){ const d=new Date(first); d.setDate(first.getDate()+i); const k=iso(d), off=d<start||i-start.getDay()>=28;
+      cells+=`<button type="button" class="vg-wday${w.iso===k?" on":""}"${off?" disabled":""} aria-pressed="${w.iso===k}" aria-label="${d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}" onclick="VG.whenPick('iso','${k}')">${d.getDate()===1||i===0||k===iso(start)?`<small>${d.toLocaleDateString("en-US",{month:"short"})}</small>`:""}${d.getDate()}</button>`; }
+    let times="";
+    for(let m=7*60;m<=21*60;m+=30){ const h=Math.floor(m/60), t=`${((h+11)%12)+1}:${pad(m%60)} ${h<12?"AM":"PM"}`;
+      times+=`<button type="button" class="vg-wtime${w.t===t?" on":""}" aria-pressed="${w.t===t}" onclick="VG.whenPick('t','${t}')">${t}</button>`; }
+    const ready=w.iso&&w.t;
+    this.pop(`<h3>When should I call?</h3>
+      <div class="vg-whenpop">
+        <div><b class="vg-whenhd">1. Pick a day</b>
+          <div class="vg-wdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>${cells}</div></div>
+        <div><b class="vg-whenhd">2. Pick a time <em>(Eastern)</em></b>
+          <div class="vg-wtimes">${times}</div></div>
+      </div>
+      <div class="vg-whenfoot"><span>${ready?this.whenLabel(w)+" Eastern":"Pick a day and a time."}</span>
+        <button type="button" class="re-btn yes" ${ready?"":"disabled"} onclick="VG.whenDone()">Use this time</button></div>`);
   }
   async finish(){
     const go=document.getElementById("fGo"); go.disabled=true; this.err("");
     this.me.phone=document.getElementById("fPhone").value.trim();
     try{
-      await this.api("finish",{cabins:[...this.picked],callWhen:document.getElementById("fWhen").value.trim(),phone:this.me.phone});
+      await this.api("finish",{cabins:[...this.picked],addOns:[...(this.addOns||[])],roomAsked:this.roomType||null,callWhen:document.getElementById("fWhen").value.trim(),phone:this.me.phone});
     }catch(e){ go.disabled=false; return this.err(e.message); }
     this.history=[]; document.getElementById("backBtn").classList.remove("show");
     this.stageEl.innerHTML=`
@@ -1245,6 +1600,15 @@ class VacationGenieFlow {
 }
 const LANG="en";
 const VG=new VacationGenieFlow(); VG.landing();
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") VG.popClose(); });
+new MutationObserver(()=>{ document.body.classList.toggle("vg-wide",!!VG.stageEl.querySelector(".vg-shipgrid,.vg-roomgrid")); const h=document.getElementById("vgMore"); if(h&&!h.dataset.keep){ h.classList.remove("on"); } const sc=VG.stageEl.querySelector(".stage-body")||VG.stageEl; if(h) h.classList.toggle("on", sc.scrollHeight-sc.clientHeight-sc.scrollTop>24); }).observe(document.getElementById("stage"),{childList:true});
+document.querySelector(".panel").addEventListener("wheel",e=>{
+  if(document.querySelector(".vg-cal-over,.vg-pop-over")) return;
+  const sc=VG.stageEl.querySelector(".stage-body")||VG.stageEl;
+  if(sc.scrollHeight-sc.clientHeight<2) return;          // nothing to scroll: the page behaves as usual
+  e.preventDefault(); sc.scrollTop+=e.deltaY;
+},{passive:false});
+
 </script>
 </body>
 </html>

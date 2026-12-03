@@ -664,7 +664,17 @@ router.get("/cabins/deckmap", async (req: Request, res: Response) => {
       .eq("deck", deck)
       .not("x", "is", null);
     if (error) throw new Error(error.message);
-    return res.json({ deck, cabins: data ?? [] });
+    // The line's own picture of this deck (deck_plans + the deck-plans bucket), when we hold one. A missing
+    // picture, or a database that has no deck_plans table yet, is not an error: the page says it has no plan.
+    let plan: { url: string; width: number | null; height: number | null; bow: string | null; mapsCabins: boolean } | null = null;
+    const dp = await supabase.from("deck_plans").select("image_path,width_px,height_px,bow,maps_cabins")
+      .eq("ship_slug", ship).eq("deck", deck).maybeSingle();
+    const pic = dp.error ? null : (dp.data as { image_path: string | null; width_px: number | null; height_px: number | null; bow: string | null; maps_cabins: boolean | null } | null);
+    if (pic?.image_path) {
+      const url = supabase.storage.from("deck-plans").getPublicUrl(pic.image_path).data.publicUrl;
+      plan = { url, width: pic.width_px ?? null, height: pic.height_px ?? null, bow: pic.bow ?? null, mapsCabins: !!pic.maps_cabins };
+    }
+    return res.json({ deck, cabins: data ?? [], plan });
   } catch (err) {
     logger.error({ err }, "cabins/deckmap failed");
     return res.status(500).json({ error: "Could not load the deck map" });
@@ -1233,8 +1243,8 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
           ? (esW ? "un escalón más de pulido — y nuestra reseña dice que se lo gana" : "a step up in polish — and our review says she earns it")
           : (esW ? "y el valor se sostiene" : "and the value holds up");
       const why = esW
-        ? `Quizá no la tenías en el radar: ${ratingBit}, ${fareBit}. Y encaja con lo que me contaste.`
-        : `Probably not on your radar: ${ratingBit}, ${fareBit}. And she fits what you told me.`;
+        ? `Quizá no la tenías en el radar: ${ratingBit}, ${fareBit}. Y encaja con lo que es importante para ti.`
+        : `Probably not on your radar: ${ratingBit}, ${fareBit}. And she fits what's important to you.`;
       worthALook = { ...sh, nextLevel, why, ...(input.profile ? { virtues: v } : {}) };
       break;
     }
@@ -1264,14 +1274,14 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
 
     const es = lang === "es";
     const reasonBits: string[] = [];
-    if (personality.energy === "party") reasonBits.push(es ? "quieres la energía a tope" : "you want the energy turned up");
-    if (personality.energy === "quiet") reasonBits.push(es ? "quieres espacio para respirar" : "you want room to breathe");
-    if (personality.energy === "social") reasonBits.push(es ? "te gusta el punto medio — animado, sin caos" : "you like the middle gear — lively, not chaos");
+    if (personality.energy === "party") reasonBits.push(es ? "la energía a tope es lo tuyo" : "energy turned up is important to you");
+    if (personality.energy === "quiet") reasonBits.push(es ? "el espacio para respirar es lo tuyo" : "room to breathe matters to you");
+    if (personality.energy === "social") reasonBits.push(es ? "el punto medio es lo tuyo — animado, sin caos" : "the middle gear suits you — lively, not chaos");
     if (t("food") >= 2) reasonBits.push(es ? "la comida claramente te importa" : "the food clearly matters to you");
     if (t("active") >= 2) reasonBits.push(es ? "viniste a hacer cosas, no a mirarlas" : "you came to do things, not watch them");
     if (personality.crowds === "avoids") reasonBits.push(es ? "las multitudes te desgastan" : "crowds wear on you");
     if (personality.splurge === "cabin") reasonBits.push(es ? "la habitación te importa" : "the room matters to you");
-    if (personality.splurge === "value") reasonBits.push(es ? "quieres que la tarifa haga el trabajo" : "you want the fare to do the work");
+    if (personality.splurge === "value") reasonBits.push(es ? "que la tarifa haga el trabajo es importante para ti" : "the fare doing the work is important to you");
     const one = picks.length === 1;
     if (destination && destination !== "surprise" && (input.available ? picks.length > 0 : picks.some((p) => p.regions.includes(destination)))) {
       reasonBits.unshift(one
@@ -1282,7 +1292,7 @@ export async function suggestShips(input: SuggestInput, lang: "en" | "es"): Prom
     const iPicked = one ? (es ? "La elegí" : "I picked her") : (es ? "Las elegí" : "I picked them");
     const reason = reasonBits.length
       ? `${iPicked} ${es ? "porque" : "because"} ${reasonBits.slice(0, 2).join(joiner)}.`
-      : (es ? `${iPicked} para encajar con lo que me contaste.` : `${iPicked} to fit what you told me.`);
+      : (es ? `${iPicked} para encajar con lo que es importante para ti.` : `${iPicked} to fit what's important to you.`);
 
     return { picks, reason, worthALook };
   }

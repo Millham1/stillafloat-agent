@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   GENIE_PERSONALITY_QS, VIRTUES, ROOM_CHOICES, PRIORITY_CHOICES, BUDGET_CHOICES, DESTINATION_CHOICES, OCCASION_CHOICES,
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, type Virtue,
-  roomFor, INTERIOR_TREE, type TripFacts, shipFit,
+  roomFor, INTERIOR_TREE, type TripFacts, shipFit, varyFits,
 } from "./genie-interview";
 
 const TODAY = "2026-11-24";
@@ -300,35 +300,35 @@ test("shipFit: a line for each virtue person and ship share, heaviest first, thr
   const f = shipFit(profileOf({ energy: 1.8, dining: 1.7, scale: 1.6, activity: 1.6 }, { dining: 3, energy: 2, scale: 1.5, activity: 0.2 }),
     COUPLE, { energy: 1.9, dining: 1.6, scale: 1.8, activity: 1.5, structure: 1, warmth: 1, price: 1, family: 1 });
   assert.equal(f.fits.length, 3);
-  assert.match(f.fits[0]!, /^Food matters to you/);
-  assert.match(f.fits[1]!, /^You want the energy turned up/);
-  assert.match(f.fits[2]!, /^You like a big ship/);
+  assert.match(f.fits[0]!, /^Eating is what she does best/);
+  assert.match(f.fits[1]!, /^She does not own an indoor voice/);
+  assert.match(f.fits[2]!, /^She is one of the big ones/);
   assert.equal(f.miss, null);
 });
 
 test("shipFit: no line where person and ship disagree, and the furthest miss is named", () => {
   const f = shipFit(profileOf({ energy: 0.3, scale: 0.4 }, { energy: 2, scale: 1 }), COUPLE,
     { energy: 1.8, scale: 1.5, dining: 1, activity: 1, structure: 1, warmth: 1, price: 1, family: 1 });
-  assert.ok(!f.fits.some((x) => /energy turned up|room to breathe|Crowds wear/.test(x)));
-  assert.equal(f.miss, "she is louder than you asked for");
+  assert.ok(!f.fits.some((x) => /indoor voice|hear your own book|smaller ship/.test(x)));
+  assert.equal(f.miss, "she runs louder than the brief; earplugs cover the late show");
 });
 
 test("shipFit: a virtue nobody was asked about earns no line", () => {
   const p = profileOf({ energy: 1.8 });
   (p.answers as Record<string, number>)["energy"] = 0;
   const f = shipFit(p, COUPLE, { energy: 1.9, dining: 0.2, activity: 0.2, structure: 0.2, scale: 0.2, warmth: 0.2 });
-  assert.ok(!f.fits.some((x) => /energy/.test(x)));
+  assert.ok(!f.fits.some((x) => /indoor voice|conga line|ice machine/.test(x)));
 });
 
 test("shipFit: money and children come from what they said outright", () => {
   const lean = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 0.5 });
-  assert.ok(lean.fits.includes("You respect a number. Her fares sit at the low end."));
+  assert.ok(lean.fits.includes("Her fares sit at the low end, which leaves money for the drinks that come with umbrellas in them."));
   const pricey = shipFit(profileOf({}), { budget: "lean", childAges: [] }, { price: 1.6 });
-  assert.equal(pricey.miss, "her fares run higher than the number you gave me");
+  assert.equal(pricey.miss, "her fares run higher than the number on the table");
   const kids = shipFit(profileOf({ family: 2 }), { budget: "middle", childAges: [6, 9] }, { family: 1.8 });
-  assert.equal(kids.fits[0], "You are bringing kids. She is built for them.");
+  assert.equal(kids.fits[0], "Built for kids, top to bottom. The grown-ups get to finish a sentence.");
   const adult = shipFit(profileOf({ family: 0 }, { family: 1.25 }), COUPLE, { family: 0.4 });
-  assert.ok(adult.fits.includes("You want a pool with no cannonballs. She leans adult."));
+  assert.ok(adult.fits.includes("She leans adult. The pool is a cannonball-free zone."));
 });
 
 test("shipFit: the matrix row never reaches the visitor (the page shows words only)", () => {
@@ -338,17 +338,17 @@ test("shipFit: the matrix row never reaches the visitor (the page shows words on
 });
 
 test("roomFor: the reason said to the visitor names what they told us (Mark, 2026-12-02)", () => {
-  assert.match(roomFor(tripWith({ room: "balcony" }), answersWith({})).toThem, /coffee outside/);
+  assert.match(roomFor(tripWith({ room: "balcony" }), answersWith({})).toThem, /coffee outside/i);
   assert.match(roomFor(tripWith({ room: "oceanview" }), answersWith({})).toThem, /daylight and water/);
   assert.match(roomFor(tripWith({ room: "suite" }), answersWith({})).toThem, /part of the vacation/);
   const ocean = roomFor(tripWith({ room: "crash", priority: "ocean" }), answersWith({}));
   assert.equal(ocean.room, "balcony");
-  assert.match(ocean.toThem, /^You said the room is for crashing.*still put you in a balcony.*waking up to the ocean/);
+  assert.match(ocean.toThem, /^The room is mostly for crashing.*still put you in a balcony.*waking up to the ocean/);
   const left = roomFor(tripWith({ room: "unsure", seasick: true }), answersWith({}));
-  assert.match(left.toThem, /^You left the room to me.*seasick/);
+  assert.match(left.toThem, /^The room was left to me.*seasick/);
   for (const scene of ["crash", "unsure"]) {
     const v = roomFor(tripWith({ room: scene }), answersWith({ ...DEAL2, ...BUSY2 }));
-    if (v.room === "inside") assert.match(v.toThem, /out of the room all day/);
+    if (v.room === "inside") assert.match(v.toThem, /out of the room/);
   }
   const html = readFileSync(join(import.meta.dirname, "../../public/vacation-genie.html"), "utf8");
   assert.ok(html.includes("The room I'd put you in"), "the ship card lost the room line");
@@ -378,4 +378,23 @@ test("once the interview starts the banner goes and long answer lists go two-col
   assert.ok(/body\.vg-engaged \.hero-title\{display:none\}/.test(html), "the banner must go once engaged");
   assert.ok(html.includes('classList.add("vg-engaged")') && html.includes('classList.remove("vg-engaged")'));
   assert.ok(html.includes('q.opts.length>5?" two":""'), "a list of more than five answers must use two columns");
+});
+
+test("ships shown together never repeat a sentence, and nobody is told what they said or want", () => {
+  const big = "She is one of the big ones. Getting lost on the way to dinner counts as an excursion.";
+  const loud = "she runs louder than the brief; earplugs cover the late show";
+  const out = varyFits([{ ship: "A", fit: { fits: [big], miss: loud } }, { ship: "B", fit: { fits: [big], miss: loud } }]);
+  assert.equal(out[0]!.fit.fits[0], big);
+  assert.notEqual(out[1]!.fit.fits[0], big);
+  assert.notEqual(out[1]!.fit.miss, loud);
+  for (const s of out) for (const line of [...s.fit.fits, s.fit.miss ?? ""]) assert.doesNotMatch(line, /you (said|told|asked|want)/i);
+});
+
+test("add-ons sent with the finish step: known keys only, each once, and 'not sure' stands alone", async () => {
+  const { cleanAddOns, ADD_ON_WORD } = await import("./genie-interview");
+  assert.deepEqual(cleanAddOns(["wifi", "drinks", "wifi", "free-cruise", 7]), ["wifi", "drinks"]);
+  assert.deepEqual(cleanAddOns(["dining", "unsure"]), ["unsure"]);
+  assert.deepEqual(cleanAddOns(undefined), []);
+  assert.deepEqual(cleanAddOns("wifi"), []);
+  for (const k of ["wifi", "drinks", "dining", "unsure"]) assert.ok(ADD_ON_WORD[k]);
 });

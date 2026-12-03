@@ -537,6 +537,19 @@
     @media (min-width: 769px) {
       .sa-site-nav { max-width: min(1100px, calc(100vw - 352px)); }
     }
+    /* Mark 2026-12-02: "make the still afloat logo bigger and center the navigation bar vertically in the header."
+       On wide windows the strip is 144px, the logo 120px tall, and the menu sits in the middle of the strip whatever
+       its height. Home keeps its own layout (no corner logo, quick pills above the menu). Below 1180px the larger
+       logo would run into the menu, so those widths keep the 90px logo. */
+    @media (min-width: 1180px) {
+      .sa-navbar-host:not(.sa-host-quick) { padding-top: 144px; }
+      .sa-logo-home { top: 12px; }
+      .sa-logo-img { height: 120px; }
+      #navbar-container:not(.sa-has-quick) .sa-site-nav {
+        top: 72px; transform: translate(-50%, -50%);
+        max-width: min(1100px, calc(100vw - 440px));
+      }
+    }
     @media (min-width: 961px) and (max-width: 1079px) {
       .sa-site-nav { padding: 8px 10px; }
       .sa-nav-row { gap: 5px; }

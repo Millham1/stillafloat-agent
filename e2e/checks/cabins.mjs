@@ -320,6 +320,9 @@ export default [
         }
         t.ok(found, `"${s.ship}" has room picks but its deck map is empty on decks ${DECKS.join(", ")}`);
         t.atLeast(found.cabins.length, 15, `"${s.ship}" deck ${found.deck}: cabins drawn`);
+        // The deck's picture (deck_plans): the answer always says whether we hold one, and one we hold has a usable address.
+        t.ok("plan" in found, `"${s.ship}" deck ${found.deck}: the deck map does not say whether it has a deck picture`);
+        if (found.plan) t.ok(/^https:\/\/[^ ]+\/deck-plans\/[^ ]+\.(jpg|png)$/.test(String(found.plan.url)), `"${s.ship}" deck ${found.deck}: the deck picture address is not usable: ${found.plan.url}`);
         const nums = new Set();
         let categorised = 0;
         for (const c of found.cabins) {
