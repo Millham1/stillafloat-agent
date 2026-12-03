@@ -209,13 +209,22 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
 
     // Why each ship fits THIS person, from the same profile and matrix row that chose her. The matrix
     // row itself stays on the server.
-    const withFit = <T extends { ship: string; virtues?: Record<string, number> }>(sh: T) => {
+    // Her itinerary for the card: the sailing the card's price belongs to (so the price and the ports are the
+    // same sailing), or her first sailing in their dates when no price is shown; and how many more she has.
+    const itineraryOf = async (shipName: string, fare: { price: number | null }) => {
+      const hers: (SailingChoice & { prices?: Partial<Record<string, number>> })[] = (live ? liveSailingsOf(live, shipName) : null)
+        ?? sailingChoices(await plannedRowsFor(shipName, trip), trip, 12);
+      if (!hers.length) return null;
+      const x = (fare.price !== null ? hers.find((h) => h.prices?.[verdict.room] === fare.price) : null) ?? hers[0]!;
+      return { start: x.start, nights: x.nights, from: x.from, ports: x.ports.slice(0, 14), more: hers.length - 1 };
+    };
+    const withFit = async <T extends { ship: string; virtues?: Record<string, number> }>(sh: T) => {
       const { virtues, ...rest } = sh;
       const roomFrom = roomFare(sh.ship);
-      return { ...rest, fit: shipFit(profile, trip, virtues ?? {}), roomFrom };
+      return { ...rest, fit: shipFit(profile, trip, virtues ?? {}), roomFrom, itinerary: await itineraryOf(sh.ship, roomFrom) };
     };
     // Ships shown together never repeat a sentence: a line an earlier ship used gets its second wording.
-    const shown = varyFits([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]);
+    const shown = varyFits(await Promise.all([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]));
     const picks = shown.slice(0, out.picks.length);
     const worthALook = out.worthALook ? shown[shown.length - 1]! : null;
     const shipFits = Object.fromEntries([...picks, ...(worthALook ? [worthALook] : [])].map((p) => [p.ship, p.fit]));
