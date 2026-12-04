@@ -341,6 +341,26 @@ export default [
     },
   },
 
+  {
+    id: "cabins.room-type-pictures",
+    basis: "ruling: Mark 2026-12-03 — the room type pop-ups show an example picture from our own table (room_type_pictures), or their words alone when we hold none",
+    title: "Room type example pictures answer with usable addresses, or with none",
+    covers: ["GET /api/cabins/room-pictures"],
+    modes: ["dev", "prod"],
+    run: async (t) => {
+      const d = t.json(await t.get("/api/cabins/room-pictures"));
+      t.ok(d.pictures && typeof d.pictures === "object" && !Array.isArray(d.pictures), "the room pictures answer has no pictures list");
+      const KNOWN = ["inside", "oceanview", "balcony", "suite", "studio", "penthouse", "infinite_veranda"];
+      for (const [type, p] of Object.entries(d.pictures)) {
+        t.ok(KNOWN.includes(type), `a room picture is filed under an unknown room type: ${type}`);
+        t.ok(/^https:\/\/[^ ]+\/room-types\/[^ ]+\.(jpg|jpeg|png|webp)$/.test(String(p.url)), `the ${type} picture address is not usable: ${p.url}`);
+        t.ok(p.width > 0 && p.height > 0, `the ${type} picture has no size`);
+        t.nonEmpty(String(p.alt ?? ""), `the ${type} picture's description`);
+      }
+      t.observe("room type pictures held", Object.keys(d.pictures).sort().join(",") || "none", "info");
+    },
+  },
+
   // ── The concierge's lookups (POSTs that only read — dev only) ──────────────
   {
     id: "cabins.cabin-check-matches-deck-map",

@@ -427,6 +427,9 @@ h2.q{font-size:clamp(28px,2.9vw,46px)!important}
 .vg-pop p,.vg-pop li{font-size:clamp(16px,1.25vw,19px);line-height:1.5;margin:0 0 10px}
 .vg-pop-x{position:absolute;right:14px;top:12px;width:40px;height:40px;border-radius:50%;border:0;background:#07183f;color:#ffd45e;font-size:22px;font-weight:800;cursor:pointer}
 .vg-deck{width:100%;height:auto;display:block;background:#eaf4fb;border-radius:14px;border:1px solid rgba(2,62,110,.3)}
+.vg-roompic{margin:0 0 12px}
+.vg-roompic img{display:block;width:100%;height:auto;max-height:52vh;object-fit:cover;border-radius:14px}
+.vg-roompic figcaption{font-size:14px;color:#3b4a66;margin-top:4px}
 .vg-pop .skiplist{list-style:none;padding:0;margin:0}
 .vg-pop .skiplist li{border-top:1px solid rgba(2,62,110,.18);padding:10px 0}
 .vg-pop .skiplist b{display:block}
@@ -816,15 +819,15 @@ const ROOM_WORD = {inside:"Interior",oceanview:"Ocean view",balcony:"Balcony",su
 /* Room-category explainers — new cruisers don't know an Infinite Veranda from a
    porthole. Text now; image slots come later (Mark, 8/14). Inside needs none. */
 const CATEGORY_INFO = [
-  { match:/infinite/i, pic:"an Infinite Veranda room with the window lowered and the sea beyond", name:"What's an Infinite Veranda?",
+  { match:/infinite/i, type:"infinite_veranda", pic:"an Infinite Veranda room with the window lowered and the sea beyond", name:"What's an Infinite Veranda?",
     text:"Celebrity's twist on a balcony: the whole room IS the veranda. The window's top half slides down and your sitting area becomes open-air. You get more indoor space out of it — but there's no separate outdoor chair zone, and people either love that or miss a true balcony." },
-  { match:/balcony|veranda/i, pic:"a balcony room, showing the balcony and the view", name:"What's a balcony cabin?",
+  { match:/balcony|veranda/i, type:"balcony", pic:"a balcony room, showing the balcony and the view", name:"What's a balcony cabin?",
     text:"Your own private outdoor space — a glass door, a couple of chairs, and the ocean. Morning coffee out there is the thing people can't give up once they've had it. And it's the one deck chair on the ship nobody can claim with a towel." },
-  { match:/ocean\s?view|oceanview|window/i, pic:"an ocean view room, showing the window and the sea", name:"What's an ocean view?",
+  { match:/ocean\s?view|oceanview|window/i, type:"oceanview", pic:"an ocean view room, showing the window and the sea", name:"What's an ocean view?",
     text:"A real window to the sea — daylight and a view of where you are, without an outdoor space. You see the ocean; you just don't sit outside in it." },
-  { match:/inside|interior/i, pic:"an interior room, showing the beds and the full room", name:"What's an interior cabin?",
+  { match:/inside|interior/i, type:"inside", pic:"an interior room, showing the beds and the full room", name:"What's an interior cabin?",
     text:"A room with no window. It is the lowest fare on the ship, it is dark enough to sleep until noon, and you are only in it to sleep and change. The money you save goes on the trip." },
-  { match:/suite/i, pic:"a suite, showing the living area and the large balcony", name:"What's a suite?",
+  { match:/suite/i, type:"suite", pic:"a suite, showing the living area and the large balcony", name:"What's a suite?",
     text:"More space, and usually more perks — priority lines, better service, sometimes access to areas of the ship regular cabins don't get." },
 ];
 function categoryInfo(cat){
@@ -1525,8 +1528,12 @@ class VacationGenieFlow {
         <a class="vg-cbtn" href="mailto:Mark@stillafloatcruising.com"><b>Email me</b><span>Mark@stillafloatcruising.com</span></a>
         <a class="vg-cbtn" href="tel:+19193466127"><b>Call me</b><span>919-346-6127</span></a>
       </div>`); }
-  popCat(i){ const c=CATEGORY_INFO[i]; if(!c) return;
-    this.pop(`<h3>${c.name}</h3><p>${c.text}</p>`); }
+  async roomPics(){   /* example pictures of each room type: one read, kept for the visit */
+    if(!this._roomPics){ try{ const r=await fetch('/api/cabins/room-pictures'); this._roomPics=(await r.json()).pictures||{}; }catch(e){ this._roomPics={}; } }
+    return this._roomPics; }
+  async popCat(i){ const c=CATEGORY_INFO[i]; if(!c) return;
+    const p=(await this.roomPics())[c.type];
+    this.pop(`<h3>${c.name}</h3>${p?`<figure class="vg-roompic"><img src="${esc(p.url)}" alt="${esc(p.alt)}" width="${p.width}" height="${p.height}">${p.credit?`<figcaption>${esc(p.credit)}</figcaption>`:""}</figure>`:""}<p>${c.text}</p>`); }
   popRoom(cabin){ const p=(this.roomsData.picks||[]).find(x=>x.cabin===cabin); if(!p) return; const f=p.facts||{};
     this.pop(`<h3>Cabin ${p.cabin}${f.deck?` · Deck ${f.deck}`:""}</h3>${p.hook?`<p><b>${p.hook}</b></p>`:""}<p>${p.reason||""}</p>`); }
   popSkip(){ const d=this.roomsData||{};
