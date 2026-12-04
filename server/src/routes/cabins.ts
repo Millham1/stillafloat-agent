@@ -651,6 +651,32 @@ Respond with ONLY JSON: {"lines":[{"cabin":"<number>","reason":"..."}]}`;
 // plans — "it's throwing the other company a bone." We extracted every cabin's
 // real position into public.cabins (x = across the beam, y = bow→stern), so we
 // draw our OWN schematic from our own facts. Nothing rehosted, nobody boned.
+// Example pictures of each room type (room_type_pictures + the room-types bucket), for the "What's a balcony
+// cabin?" pop-ups. A line's own picture wins over the general example when ?line= is given. No pictures, or a
+// database that has no such table yet, is not an error: the pop-up shows its words alone.
+router.get("/cabins/room-pictures", async (req: Request, res: Response) => {
+  try {
+    const line = String(req.query["line"] || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    const supabase = getSupabase();
+    const rp = await supabase.from("room_type_pictures")
+      .select("room_type,line_code,image_path,width_px,height_px,alt_text,credit");
+    const rows = rp.error ? [] : ((rp.data ?? []) as { room_type: string; line_code: string | null; image_path: string; width_px: number; height_px: number; alt_text: string; credit: string | null }[]);
+    const pictures: Record<string, { url: string; width: number; height: number; alt: string; credit: string | null }> = {};
+    for (const r of rows) {
+      if (r.line_code && r.line_code !== line) continue;
+      if (pictures[r.room_type] && !r.line_code) continue;   // a line's own picture is already in place
+      pictures[r.room_type] = {
+        url: supabase.storage.from("room-types").getPublicUrl(r.image_path).data.publicUrl,
+        width: r.width_px, height: r.height_px, alt: r.alt_text, credit: r.credit ?? null,
+      };
+    }
+    return res.json({ pictures });
+  } catch (err) {
+    logger.error({ err }, "cabins/room-pictures failed");
+    return res.status(500).json({ error: "Could not load the room pictures" });
+  }
+});
+
 router.get("/cabins/deckmap", async (req: Request, res: Response) => {
   try {
     const ship = String(req.query["ship"] || "");
