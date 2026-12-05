@@ -19,6 +19,8 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { getSupabase } from "../lib/persistence";
 import { logger } from "../lib/logger";
 import { sendMail } from "../lib/mailer";
+import { CALL, zonedTime, callWhenText } from "../lib/flexpay-call";
+import { opsBook, opsCancel } from "../lib/ops-schedule";
 import { verifyTurnstile } from "../lib/turnstile";
 import { clientIp } from "../lib/client-ip";
 import { hourlyLimiter } from "../lib/hourly-limit";
@@ -57,7 +59,7 @@ interface Row {
   trip: TripFacts | null; choices: number[] | null; answers_words: { key: string; title?: string; answer: string }[] | null;
   suggested_ships: string[] | null; ship_slug: string | null; ship_name: string | null; ship_line: string | null;
   sailing: SailingChoice | null; fares: SailingFares | null; price_lookups: number; cabins: string[] | null;
-  call_when: string | null; add_ons?: string[] | null; room_asked?: string | null; status: string; created_at: string; finished_at: string | null; mark_note: string | null;
+  call_when: string | null; call_event?: CallEvent | null; add_ons?: string[] | null; room_asked?: string | null; status: string; created_at: string; finished_at: string | null; mark_note: string | null;
   axes: Record<string, string> | null; traits: GenieProfile | null;
 }
 
@@ -332,6 +334,29 @@ function roomRows(t: TripFacts): [string, string][] {
   return out;
 }
 
+/** The appointment the site put on Mark's calendar for this interview. */
+export interface CallEvent { start: string; minutes: number; event_id: string | null; booked_at: string }
+
+/** The call times the page sent ({ iso: "2026-12-08", t: "3:00 PM" }, on Mark's clock), as instants, in the order chosen: at most three,
+ *  never one in the past, never one twice. Anything that is not a real day and time is dropped, not guessed at. */
+export function callInstants(raw: unknown, now: Date): string[] {
+  const out: string[] = [];
+  for (const w of Array.isArray(raw) ? raw.slice(0, 3) : []) {
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String((w as Record<string, unknown> | null)?.["iso"] ?? ""));
+    const t = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(String((w as Record<string, unknown> | null)?.["t"] ?? ""));
+    if (!d || !t) continue;
+    const h12 = Number(t[1]), mi = Number(t[2]);
+    if (h12 < 1 || h12 > 12 || mi > 59) continue;
+    const y = Number(d[1]), mo = Number(d[2]), day = Number(d[3]);
+    const check = new Date(Date.UTC(y, mo - 1, day));
+    if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== day) continue;
+    const at = zonedTime(y, mo, day, (h12 % 12) + (t[3] === "PM" ? 12 : 0), mi);
+    const iso = at.toISOString();
+    if (at.getTime() > now.getTime() && !out.includes(iso)) out.push(iso);
+  }
+  return out;
+}
+
 /** The whole file as rows of [label, value], for Mark's email and his dashboard. Plain words throughout. */
 export function fileRows(row: Row): [string, string][] {
   const t = row.trip;
@@ -339,6 +364,8 @@ export function fileRows(row: Row): [string, string][] {
     ["Name", `${row.first_name} ${row.last_name}`], ["Email", row.email], ["Phone", row.phone ?? "not given"],
   ];
   if (row.call_when) out.push(["Best time to call", row.call_when]);
+  if (row.call_event) out.push(["On your calendar", `${callWhenText(row.call_event.start, "en")} (phone call, ${row.call_event.minutes} minutes)`]);
+  else if (row.call_when && row.status !== "started") out.push(["On your calendar", "Nothing was added. Pick a time with them and add it yourself."]);
   if (t) {
     const kids = t.childAges.length ? `, ${t.childAges.length} ${t.childAges.length === 1 ? "child" : "children"} (ages ${t.childAges.join(", ")})` : "";
     out.push(
@@ -395,9 +422,25 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
     const phone = String(b["phone"] ?? "").trim().slice(0, 30) || row.phone;
     const finishedAt = new Date().toISOString();
     await patch(row.id, { cabins, call_when: callWhen, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt });
-    const full: Row = { ...row, cabins, call_when: callWhen, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt };
-
     const name = `${row.first_name} ${row.last_name}`;
+
+    // The call goes on Mark's calendar (Mark 2026-12-04): the first of their chosen times that holds no meeting. A time that is taken is
+    // skipped for the next one; when the calendar does not answer, nothing is added and his email says so.
+    let callEvent: CallEvent | null = null;
+    for (const start of callInstants(b["callTimes"], new Date())) {
+      const others = (callWhen ?? "").trim();
+      const booked = await opsBook({
+        start, minutes: CALL.minutes, title: `Cruise Genie call (phone): ${name}${row.ship_name ? ` (${row.ship_name})` : ""}`,
+        description: ["PHONE call: ring the client. They picked this time in the Cruise Genie.", `Client: ${name}`, `Ring: ${phone ?? "no number given"}`, `Email: ${row.email}`,
+          row.ship_name ? `Ship: ${row.ship_name}${row.sailing ? `, sailing ${row.sailing.start}` : ""}` : null, others ? `All the times they offered: ${others}` : null].filter(Boolean).join("\n"),
+        requestId: `genie-${row.id}-${Math.floor(Date.parse(start) / 60_000)}`,
+      });
+      if (booked.ok) { callEvent = { start, minutes: CALL.minutes, event_id: booked.eventId, booked_at: new Date().toISOString() }; break; }
+      if (booked.reason === "unreachable") { logger.warn({ id: row.id }, "genie: the calendar did not answer; no call was added"); break; }
+    }
+    if (callEvent) await patch(row.id, { call_event: callEvent });
+    const full: Row = { ...row, cabins, call_when: callWhen, call_event: callEvent, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt };
+
     void keepOnTrail([trailEvent({
       email: row.email, name, what: "Finished the Vacation Genie",
       detail: [row.ship_name, row.sailing?.start, cabins.length ? `cabins ${cabins.join(", ")}` : null].filter(Boolean).join(" · ") || null,
@@ -419,7 +462,8 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
       subject: "I have your trip. Here is what happens next",
       html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#07183f;max-width:560px">
 <p>Hi ${esc(row.first_name)},</p>
-<p>Your answers came through${row.ship_name ? `, along with ${esc(row.ship_name)}${row.sailing ? ` on ${esc(row.sailing.start)}` : ""}` : ""}. I will go through all of it myself and then get in touch to walk it with you.</p>
+<p>Your answers came through${row.ship_name ? `, along with ${esc(row.ship_name)}${row.sailing ? ` on ${esc(row.sailing.start)}` : ""}` : ""}. I will go through all of it myself and then get in touch to walk it with you.</p>${callEvent ? `
+<p>I have us down for a phone call on ${esc(callWhenText(callEvent.start, "en"))}${phone ? `. I will ring you at ${esc(phone)}` : ""}.</p>` : ""}
 <p>The fare you saw is the cruise line's advertised price today. Before I give you a final number I check it against the group rates and extras I can get you, so your quote may come back better than what the screen showed.</p>
 <p>Nothing is booked and nothing is owed. If you think of something you forgot to tell me, reply to this email.</p>
 <p>Mark Millham<br>Still Afloat Cruising</p></div>`,
@@ -496,6 +540,10 @@ router.delete("/genie/leads/:id", requireToken, async (req: Request, res: Respon
     const line = trailEvent({ email: row.email, name, what: "Vacation Genie file deleted", detail, key: `genie-deleted:${id}` });
     if (line && (await keepOnTrail([line])) === 0) {
       return res.status(500).json({ success: false, error: "The file was not deleted, because the line for their contact trail could not be written. Try again." });
+    }
+    // a client Mark deletes must not leave their call on his schedule (his 2026-11-14 rule for group guests, same here); a call already held stays
+    if (row.call_event?.event_id && Date.parse(row.call_event.start) > Date.now()) {
+      void opsCancel(row.call_event.event_id).then((off) => { if (!off) logger.warn({ id }, "genie: the call could not be taken off the calendar for a deleted file"); });
     }
     void pullMailboxFor(row.email, name || null).catch((e: unknown) =>
       logger.warn({ err: e instanceof Error ? e.message : String(e) }, "paper trail: the mailbox could not be read for a deleted Vacation Genie file"));

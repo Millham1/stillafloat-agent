@@ -1694,7 +1694,7 @@ class VacationGenieFlow {
     const go=document.getElementById("fGo"); go.disabled=true; this.err("");
     this.me.phone=document.getElementById("fPhone").value.trim();
     try{
-      await this.api("finish",{cabins:[...this.picked],addOns:[...(this.addOns||[])],roomAsked:this.roomType||null,callWhen:document.getElementById("fWhen").value.trim(),phone:this.me.phone});
+      await this.api("finish",{cabins:[...this.picked],addOns:[...(this.addOns||[])],roomAsked:this.roomType||null,callWhen:document.getElementById("fWhen").value.trim(),callTimes:(this.callTimes||[]).map(w=>({iso:w.iso,t:w.t})),phone:this.me.phone});
     }catch(e){ go.disabled=false; return this.err(e.message); }
     this.history=[]; document.getElementById("backBtn").classList.remove("show");
     this.stageEl.innerHTML=`
