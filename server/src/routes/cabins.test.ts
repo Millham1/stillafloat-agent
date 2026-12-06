@@ -319,3 +319,13 @@ test("a room's reason may not lean on a cabin the reader cannot see (asked for b
   assert.ok(!/C515/.test(strict.picks[0]!.reason ?? ""), "the off-screen cabin is gone");
   assert.equal(strict.picks[1]!.reasonSource, "research", "a reason that names no other cabin is kept");
 });
+
+test("a list the room writer sends as text is still read as a list (half of dev's write-ups fell back to stored text)", async () => {
+  const { listFrom } = await import("./cabins");
+  const rows = [{ cabin: "5508", hook: "h", reason: "r" }];
+  assert.deepEqual(listFrom(rows, "recommendations"), rows);
+  assert.deepEqual(listFrom(JSON.stringify(rows), "recommendations"), rows);
+  assert.deepEqual(listFrom(JSON.stringify({ recommendations: rows }), "recommendations"), rows);
+  assert.deepEqual(listFrom({ recommendations: rows }, "recommendations"), rows);
+  for (const junk of [undefined, null, "", "not a list", 7, {}]) assert.deepEqual(listFrom(junk, "recommendations"), []);
+});

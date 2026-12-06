@@ -450,6 +450,23 @@ const esWord = (map: Record<string, string>, v: unknown): string => {
   return map[k] ?? String(v ?? "");
 };
 
+/**
+ * A list the model was asked for, however it sent it: the list itself, the list written out as text, or an object
+ * holding it under its own name. Anything else is an empty list. Exported for cabins.test.ts.
+ */
+export function listFrom(v: unknown, name: string): unknown[] {
+  if (Array.isArray(v)) return v;
+  if (typeof v === "string") {
+    try { return listFrom(JSON.parse(v), name); } catch { return []; }
+  }
+  if (v && typeof v === "object" && name in (v as Record<string, unknown>)) return listFrom((v as Record<string, unknown>)[name], name);
+  return [];
+}
+/** What came back, by shape only (no copy), for the log. */
+const shapeOf = (out: unknown): Record<string, string> =>
+  Object.fromEntries(Object.entries((out ?? {}) as Record<string, unknown>).map(([k, v]) =>
+    [k, Array.isArray(v) ? `list of ${v.length}` : typeof v === "string" ? `text of ${v.length}: ${v.slice(0, 60)}` : typeof v]));
+
 // Exported for cabins.test.ts only; nothing else imports it.
 export async function reasonLive(
   shipName: string,
@@ -543,8 +560,25 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
     }
   }
 
-  if (!Array.isArray(out.recommendations) || !out.recommendations.length) {
-    logger.warn({ ship: shipName }, "cabin concierge: live reasoning returned no recommendations — serving stored archetype text");
+  // The model is asked for a list and, about half the time on dev (12 of 22 requests in the log, read 2026-12-06),
+  // sends something else: every one of those visitors got the plain stored text with no headline. A list sent as
+  // text is read as the list it is (listFrom); anything else is asked for once more, and what came back is logged
+  // by shape so the next failure can be read.
+  out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
+  out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
+  if (!out.recommendations.length) {
+    logger.warn({ ship: shipName, got: shapeOf(out) }, "cabin concierge: live reasoning came back without a list — asking once more");
+    try {
+      out = await attempt(20_000);
+      out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
+      out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
+    } catch (err) {
+      logger.warn({ err }, "cabin concierge: live reasoning second ask failed — serving stored archetype text");
+      return null;
+    }
+  }
+  if (!out.recommendations.length) {
+    logger.warn({ ship: shipName, got: shapeOf(out) }, "cabin concierge: live reasoning returned no recommendations — serving stored archetype text");
     return null;
   }
   // The copy rule the prompt states, checked on what came back (lib/no-you-said.ts): a sentence that tells the
