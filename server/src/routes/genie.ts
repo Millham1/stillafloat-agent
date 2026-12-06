@@ -27,6 +27,7 @@ import { hourlyLimiter } from "../lib/hourly-limit";
 import { requireToken } from "../lib/http-auth";
 import { trailEvent, trailEmail } from "../lib/contact-trail";
 import { keepOnTrail, pullMailboxFor } from "./contact-trail";
+import { leadFromGenie, leadFollowsGenie } from "../lib/lead-store";
 import { suggestShips } from "./cabins";
 import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
 import {
@@ -441,6 +442,8 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
     if (callEvent) await patch(row.id, { call_event: callEvent });
     const full: Row = { ...row, cabins, call_when: callWhen, call_event: callEvent, add_ons: addOns, room_asked: roomAsked, phone, status: "finished", finished_at: finishedAt };
 
+    // a finished interview is a lead (Mark 2026-12-05): the Leads page lists it and reads this file through it
+    void leadFromGenie(full);
     void keepOnTrail([trailEvent({
       email: row.email, name, what: "Finished the Vacation Genie",
       detail: [row.ship_name, row.sailing?.start, cabins.length ? `cabins ${cabins.join(", ")}` : null].filter(Boolean).join(" · ") || null,
@@ -507,6 +510,7 @@ router.post("/genie/leads/:id", requireToken, async (req: Request, res: Response
     if (typeof b["mark_note"] === "string") fields["mark_note"] = b["mark_note"].slice(0, 2000) || null;
     if (!Object.keys(fields).length) return res.status(400).json({ success: false, error: "Nothing to change" });
     await patch(id, fields);
+    if (fields["status"]) await leadFollowsGenie(id, fields["status"]);
     return res.json({ success: true });
   } catch (err) {
     logger.error({ err }, "genie/leads update failed");
@@ -548,6 +552,8 @@ router.delete("/genie/leads/:id", requireToken, async (req: Request, res: Respon
     void pullMailboxFor(row.email, name || null).catch((e: unknown) =>
       logger.warn({ err: e instanceof Error ? e.message : String(e) }, "paper trail: the mailbox could not be read for a deleted Vacation Genie file"));
     const { error: de } = await db().from("genie_sessions").delete().eq("id", id);
+    // the lead this file was (0082) goes with it; the trail line above is the record that stays
+    if (!de) await db().from("prospects").delete().eq("source", "genie").eq("source_ref", id);
     if (de) throw new Error(de.message);
     return res.json({ success: true, deleted: { name: name || "This person" } });
   } catch (err) {

@@ -498,7 +498,7 @@ export async function signDocument(deps: FormsDeps, token: unknown, body: SignBo
           destination: `${loaded.group.ship_name ?? "Group cruise"} — ${guestGroupName(loaded.group)}`,
           preferred_lang: traveler.lang === "es" ? "es" : "en",
           cruise_line_pref: loaded.group.cruise_line ?? null,
-          referral_source: "group-paperwork",
+          referral_source: "group-paperwork", source: "paperwork",
           notes: `Group: ${guestGroupName(loaded.group)}. Ticked the newsletter box on the paperwork form.`,
           status: "new",
         });

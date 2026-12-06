@@ -671,3 +671,52 @@ test("an optioned booking: 'Option valid until 6pm EST on: November 12, 2026' is
   assert.deepEqual([out.option_until, out.option_until_time, out.deposit_due, out.final_payment_due], ["2026-11-12", "6pm EST", "2026-11-12", null]);
   assert.ok(!(out.warnings ?? []).some((w) => /final payment/i.test(w)), JSON.stringify(out.warnings));
 });
+
+// Mark's own Norwegian confirmation, 2026-12-05: the sail date, the return date and the final payment date were read right ("24-Jan-2027") and all
+// three were blanked as "not printed in the document". The gate did not know that way of printing a date.
+import { dayMonthAppears } from "./booking-terms";
+test("a date printed as 24-Jan-2027 is a printed date: read by normalizeDate, recognised by the gate", () => {
+  assert.equal(normalizeDate("24-Jan-2027"), "2027-01-24");
+  assert.equal(normalizeDate("5-Dec-2026"), "2026-12-05");
+  assert.equal(normalizeDate("05-December-2026"), "2026-12-05");
+  assert.equal(normalizeDate("24-Jan-27"), null);
+  assert.equal(normalizeDate("32-Jan-2027"), null);
+  const line = "SAILING: 24-Jan-2027 to 31-Jan-2027   722.00 FINAL PAYMENT due on 5-Dec-2026 11:59 pm Eastern Time";
+  assert.ok(dateAppears(line, "2027-01-24"));
+  assert.ok(dateAppears(line, "2027-01-31"));
+  assert.ok(dateAppears(line, "2026-12-05"));
+  assert.ok(!dateAppears(line, "2027-01-04"), "4-Jan is not inside 24-Jan");
+  assert.ok(!dateAppears(line, "2026-01-24"), "another year is another date");
+  assert.ok(!dateAppears(line, "2026-12-15"));
+});
+
+test("dayMonthAppears: a day printed without its year, never one that carries a year", () => {
+  assert.ok(dayMonthAppears("Tue 26-Jan 7:00 am Tue 26-Jan 3:00 pm PUERTO PLATA", "2027-01-26"));
+  assert.ok(dayMonthAppears("Wed 27-Jan 10:00 am", "2027-01-27"), "the hour after the day is not a year");
+  assert.ok(dayMonthAppears("3 Tue 11 May Ocean Cay 08:00", "2027-05-11"));
+  assert.ok(!dayMonthAppears("Tue 26-Jan 7:00 am", "2027-01-06"), "6-Jan is not inside 26-Jan");
+  assert.ok(!dayMonthAppears("SAILING: 24-Jan-2027 to 31-Jan-2027", "2027-01-24"), "that one has its year: dateAppears answers for it");
+  assert.ok(!dayMonthAppears("Air booked on or after January 26, 2026", "2027-01-26"));
+});
+
+test("the gate keeps a sail date, return date and final payment date printed as D-Mon-YYYY, and an itinerary day printed without the year inside that sailing", () => {
+  const text = "SAILING: 24-Jan-2027 to 31-Jan-2027 SHIP: NORWEGIAN AQUA\n722.00 FINAL PAYMENT due on 5-Dec-2026 11:59 pm Eastern Time\nITINERARY\nTue 26-Jan 7:00 am Tue 26-Jan 3:00 pm PUERTO PLATA, DOMINICAN REPUBLIC Dock 1;2\nWed 27-Jan 10:00 am Wed 27-Jan 6:00 pm ST THOMAS Dock 1;2";
+  const out = verifyExtraction(normalizeExtraction({
+    sail_date: "2027-01-24", return_date: "2027-01-31", final_payment_due: "2026-12-05",
+    itinerary: [
+      { day: 3, date: "2027-01-26", port: "Puerto Plata", arrive: "07:00", depart: "15:00" },
+      { day: 4, date: "2027-01-27", port: "St Thomas", arrive: "10:00", depart: "18:00" },
+      { day: 5, date: "2027-01-28", port: "Tortola", arrive: null, depart: null },   // 28-Jan is not printed
+      { day: 9, date: "2027-02-26", port: "Nowhere", arrive: null, depart: null },   // outside the sailing
+    ],
+  }), text);
+  assert.deepEqual([out.sail_date, out.return_date, out.final_payment_due], ["2027-01-24", "2027-01-31", "2026-12-05"]);
+  assert.deepEqual(out.itinerary.map((s) => s.date), ["2027-01-26", "2027-01-27", null, null]);
+  assert.deepEqual(out.warnings, []);
+});
+
+test("a yearless itinerary day does not count when the sailing's own dates are not printed in full", () => {
+  const text = "Tue 26-Jan 7:00 am PUERTO PLATA";
+  const out = verifyExtraction(normalizeExtraction({ sail_date: "2027-01-24", return_date: "2027-01-31", itinerary: [{ day: 3, date: "2027-01-26", port: "Puerto Plata", arrive: null, depart: null }] }), text);
+  assert.equal(out.itinerary[0]!.date, null);
+});

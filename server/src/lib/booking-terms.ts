@@ -96,6 +96,24 @@ export function dateAppears(text: string, ymd: string): boolean {
     `(?<![\\d/])0?${mo}/0?${d}/(?:${y}|${y.slice(2)})(?!\\d)`,
     `(?<!\\d)0?${d}\\s+(?:de\\s+)?${mon}[a-z]*\\.?,?\\s+(?:de\\s+)?${y}`,
     `\\b${mon}[a-z]*\\.?\\s+0?${d}(?:st|nd|rd|th)?,?\\s+${y}`,
+    // "24-Jan-2027": Norwegian's confirmation (Mark's own booking, 2026-12-05: the sail date, the return date and the final payment date were
+    // all read right and all blanked as "not printed")
+    `(?<![\\d-])0?${d}-${mon}[a-z]*\\.?-${y}(?!\\d)`,
+  ];
+  return pats.some((p) => new RegExp(p, "i").test(text));
+}
+
+/**
+ * Is this day and month printed without a year ("26-Jan", "26 Jan", "Jan 26")? An itinerary table prints its days that way; the year is the
+ * sailing's. Only the caller knows whether the date lies inside a sailing whose own dates are printed in full, so this is never used alone.
+ */
+export function dayMonthAppears(text: string, ymd: string): boolean {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const mon = MONTH_NAMES[+m[2]! - 1]!, d = +m[3]!;
+  const pats = [
+    `(?<![\\d-])0?${d}[-\\s]${mon}[a-z]*\\.?(?![a-z]|[-\\s,]+(?:19|20)\\d{2}\\b)`,
+    `\\b${mon}[a-z]*\\.?\\s+0?${d}(?:st|nd|rd|th)?(?![\\d:]|,?\\s+(?:19|20)\\d{2}\\b)`,
   ];
   return pats.some((p) => new RegExp(p, "i").test(text));
 }
@@ -586,8 +604,14 @@ export function verifyExtraction(x: BookingExtraction, text: string): BookingExt
 
   // The date a quote was created, or the date it expires, is not a sailing date (the quotator, 2026-10-18).
   const admin = quoteAdminDates(text);
+  // An itinerary table can print its days without the year ("Tue 26-Jan"): such a day counts as printed when the sailing's own first and last
+  // day are printed in full and the day lies between them.
+  const sailPrinted = x.sail_date && dateAppears(flat, x.sail_date) ? x.sail_date : null;
+  const returnPrinted = x.return_date && dateAppears(flat, x.return_date) ? x.return_date : null;
+  const stopDatePrinted = (d: string) => dateAppears(flat, d)
+    || (!!sailPrinted && !!returnPrinted && d >= sailPrinted && d <= returnPrinted && dayMonthAppears(flat, d));
   out.itinerary = out.itinerary
-    .map((s) => (s.date && (!dateAppears(flat, s.date) || admin.some((a) => a.date === s.date)) ? { ...s, date: null } : s))
+    .map((s) => (s.date && (!stopDatePrinted(s.date) || admin.some((a) => a.date === s.date)) ? { ...s, date: null } : s))
     .map((s, i, all) => ({ ...s, ...(stopTimes(text, s.port, s.date, i === 0 ? "first" : i === all.length - 1 ? "last" : "middle") ?? {}) }));
 
   const dateField = (k: "sail_date" | "return_date" | "deposit_due" | "names_due" | "recall_date", name: string) => {
