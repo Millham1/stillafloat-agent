@@ -3,7 +3,7 @@
 // that close Mark's items. The real routers run against a small in-memory stand-in for the database (an http server that answers the PostgREST reads and
 // writes the routes make) and for the mail sender, so nothing here can reach Supabase, an inbox or Mark's phone.
 
-import { test, before, after, beforeEach } from "node:test";
+import { test, before, after, beforeEach, type TestContext } from "node:test";
 import * as assert from "node:assert/strict";
 import express, { type Router } from "express";
 import { createServer, type Server } from "node:http";
@@ -1361,7 +1361,18 @@ test("the quote step and the agreement refuse a wrong link and the bot trap like
 // ── The FlexPay video call (Mark 2026-11-05) ─────────────────────────────────────────────────────────────────────
 // "it should bring up a scheduler for a video conference. M-S 10-8 and doesn't conflict with any meetings on my schedule already"
 
-test("the FlexPay video call: the scheduler opens once the names are in (Mark 2026-11-08: the quote page pops it up on the FlexPay yes, nothing of Mark's is waited for), the private link carries its address and never the video link, shows only times with no meeting, books one time with a video link and emails it, a re-priced quote keeps the time, and a second pick goes through Mark", async () => {
+// The call rule reads the clock (open Monday to Saturday 10 AM to 8 PM Eastern, the next 24 hours only), so on the real clock
+// these tests saw a different number of times every hour: on a Sunday between 10 and 11 AM Eastern only one or two times are on
+// offer and a test that picks "the third time" had none (it stopped the 2026-12-06 release build). They run on a fixed clock
+// instead: the coming Tuesday at 14:00 UTC (9 or 10 AM Eastern), a day with a full list. Only the date is faked, not timers.
+function onAFullCallDay(t: TestContext): void {
+  const d = new Date(); d.setUTCHours(14, 0, 0, 0);
+  do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() !== 2);
+  t.mock.timers.enable({ apis: ["Date"], now: d });
+}
+
+test("the FlexPay video call: the scheduler opens once the names are in (Mark 2026-11-08: the quote page pops it up on the FlexPay yes, nothing of Mark's is waited for), the private link carries its address and never the video link, shows only times with no meeting, books one time with a video link and emails it, a re-priced quote keeps the time, and a second pick goes through Mark", async (t) => {
+  onAFullCallDay(t);
   const KEY_HEX = "ab".repeat(32);
   process.env["GROUP_PII_KEY"] = KEY_HEX;
   try {
@@ -1446,7 +1457,8 @@ test("the FlexPay video call: the scheduler opens once the names are in (Mark 20
 
 // Mark 2026-11-09: "if they want a phone meeting to plan, they should be able to schedule the meeting through a pop up like flexpay. we need to identify the
 // type of meeting in my schedule so i know what im talking about."
-test("the planning call: the same scheduler books a PHONE call from the choice page, before any names; the calendar entry names the type and the number to ring; Mark gets one item, the guest one email", async () => {
+test("the planning call: the same scheduler books a PHONE call from the choice page, before any names; the calendar entry names the type and the number to ring; Mark gets one item, the guest one email", async (t) => {
+  onAFullCallDay(t);
   const KEY_HEX = "ab".repeat(32);
   process.env["GROUP_PII_KEY"] = KEY_HEX;
   actionsAccept = true;
@@ -1487,7 +1499,8 @@ test("the planning call: the same scheduler books a PHONE call from the choice p
   }
 });
 
-test("the FlexPay video call on a box that may not email the guest: the time is booked and the email is held", async () => {
+test("the FlexPay video call on a box that may not email the guest: the time is booked and the email is held", async (t) => {
+  onAFullCallDay(t);
   const KEY_HEX = "cd".repeat(32);
   process.env["GROUP_PII_KEY"] = KEY_HEX;
   process.env["GROUP_FORMS_MAIL_ALLOW"] = "qa@example.test";
