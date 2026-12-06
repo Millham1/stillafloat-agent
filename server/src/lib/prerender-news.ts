@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { logger } from "./logger";
 import { PATHS, readJson, writeJson } from "./persistence";
@@ -675,6 +675,20 @@ export function railHubs(stories: NewsStory[], hubAssignments: HubAssignments = 
     .map((x) => x.hub);
 }
 
+/**
+ * The lines that have a hub page right now: enough stories to be a real page.
+ * One answer for the hub pages, the links on story pages and the sitemap, so a
+ * story never links to a hub that is not there (2026-12-06: Regent fell to two
+ * stories; its old page stayed on disk, frozen, and llms.txt kept listing it).
+ */
+export function liveHubSlugs(stories: NewsStory[], hubAssignments: HubAssignments = {}): Set<string> {
+  return new Set(
+    NEWS_HUBS
+      .filter((h) => storiesByAssignment(stories, h, hubAssignments).length >= MIN_HUB_STORIES)
+      .map((h) => h.slug),
+  );
+}
+
 export function hubRailHtml(
   stories: NewsStory[],
   lang: Lang,
@@ -999,10 +1013,13 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
 
   const hubAssignmentsForPages = classified.assignments;
 
+  const liveHubs = liveHubSlugs(stories, hubAssignmentsForPages);
+
   let pages = 0;
   for (const story of stories) {
     const slug = storySlug(story);
-    const myHubs = NEWS_HUBS.filter((h) => (hubAssignmentsForPages[String(story.id)] ?? []).includes(h.slug));
+    // Only hubs that have a page: a line below the story floor has none to link to.
+    const myHubs = NEWS_HUBS.filter((h) => liveHubs.has(h.slug) && (hubAssignmentsForPages[String(story.id)] ?? []).includes(h.slug));
     // Same LINE first (a reader on a Carnival story wants another Carnival story),
     // then category, then anything — but WITHIN each pool pick by SUBJECT, not by
     // recency. slice(0,3) over a newest-first list gave all 67 Carnival stories the
@@ -1031,7 +1048,13 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
   for (const hub of NEWS_HUBS) {
     const hubStories = storiesByAssignment(stories, hub, hubAssignmentsForPages);
     hubCounts[hub.slug] = hubStories.length;
-    if (hubStories.length < MIN_HUB_STORIES) continue;
+    if (!liveHubs.has(hub.slug)) {
+      // The line fell below the floor: take its old page down, or it sits on disk
+      // frozen at its last stories while the sitemap and the rail have dropped it.
+      await rm(path.join(enDir, `${hub.slug}.html`), { force: true });
+      await rm(path.join(esDir, `${hub.slug}.html`), { force: true });
+      continue;
+    }
     // The rail is built from the FULL feed so every hub lists its siblings, and
     // marks itself so the reader knows which line they are on.
     const railEn = hubRailHtml(stories, "en", hubAssignmentsForPages, hub.slug);

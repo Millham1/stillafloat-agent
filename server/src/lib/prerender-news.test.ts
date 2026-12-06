@@ -17,6 +17,7 @@ import {
   feedPageHtml,
   teaser,
   hubPageHtml,
+  liveHubSlugs,
   hubRailHtml,
   isNoindex,
   pickRelated,
@@ -151,6 +152,12 @@ describe("hub rail", () => {
     assert.deepEqual(hubs, ["carnival", "royal-caribbean"]);
     assert.ok(!hubs.includes("princess"), "one story is a thin page, not a rail entry");
     assert.equal(hubRailHtml([], "en", {}), "", "no covered lines = no rail");
+  });
+  it("a line below the story floor has no hub page, so nothing links to one", () => {
+    const live = liveHubSlugs(feed, assignments);
+    assert.deepEqual([...live].sort(), ["carnival", "royal-caribbean"]);
+    assert.ok(!live.has("princess"), "one story: no page, no link from its story, no llms.txt line");
+    assert.equal(liveHubSlugs([], {}).size, 0);
   });
   it("marks the line the reader is already on", () => {
     const rail = hubRailHtml(feed, "en", assignments, "carnival");
