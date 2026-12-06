@@ -330,3 +330,15 @@ test("a list the room writer sends as text is still read as a list (half of dev'
   assert.deepEqual(listFrom(`${JSON.stringify(rows)}\n</recommendations>`, "recommendations"), rows);
   for (const junk of [undefined, null, "", "not a list", 7, {}]) assert.deepEqual(listFrom(junk, "recommendations"), []);
 });
+
+test("the room writer's two lists sent as one piece of text are read as two lists (the cause read in dev's log 2026-12-06)", async () => {
+  const { readLive } = await import("./cabins");
+  const recs = [{ cabin: "5560", hook: "Mid-ship oceanview", reason: "Steady, and a real window." }];
+  const steer = [{ cabin: "4002", reason: "Under the galley." }];
+  const glued = `${JSON.stringify(recs)},"steerClear":${JSON.stringify(steer)}`;
+  assert.deepEqual(readLive({ recommendations: glued }), { recommendations: recs, steerClear: steer });
+  assert.deepEqual(readLive({ recommendations: recs, steerClear: steer }), { recommendations: recs, steerClear: steer });
+  assert.deepEqual(readLive({ recommendations: JSON.stringify(recs) }), { recommendations: recs, steerClear: [] });
+  assert.deepEqual(readLive({ recommendations: "nothing useful" }), { recommendations: [], steerClear: [] });
+  assert.deepEqual(readLive(null), { recommendations: [], steerClear: [] });
+});
