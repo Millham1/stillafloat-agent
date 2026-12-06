@@ -28,8 +28,16 @@ export const DESTINATION_CODES: Record<string, string> = {
   mexican_riviera: "MC",  // Mexico & Central America: the service has no narrower word for the Riviera
 };
 
-/** Pages read for one question, for each pair of room types (ten rows a page, a second apart). */
-export const LIVE_MAX_PAGES = 8;
+/**
+ * Pages read for one question, for each pair of room types (ten rows a page, a second apart; the service
+ * refuses a larger page, HTTP 400 "Number must be less than or equal to 10", read 2026-12-06).
+ *
+ * A question whose first answer says it runs longer than this is TOO WIDE to read: it is not read at all,
+ * and the caller asks ship by ship instead (shipLiveSailings). Mark's test of 2026-12-06, the Bahamas in
+ * January for three to five nights, is 238 rows a pair: the old cap of eight pages read the first 80,
+ * soonest sailings first, took 33 seconds, and showed a ship "from $688" whose later sailing was $468.
+ */
+export const LIVE_MAX_PAGES = 3;
 const TTL_MS = 6 * 60 * 60 * 1000;
 
 /** Cheapest first: the type shown when the suggested one is not listed is the nearest one below it, else above. */
@@ -144,6 +152,8 @@ export interface LiveAnswer {
   /** Every spelling of a ship's name (shipNameKeys) -> her sailings. */
   byShip: Map<string, LiveSailing[]>;
   sailings: number;
+  /** The question runs past LIVE_MAX_PAGES and was not read: nothing is listed here, ask ship by ship. */
+  tooWide?: boolean;
 }
 
 /** Index sailings under every spelling of their ship's name. Exported for tests. */
@@ -180,6 +190,12 @@ export async function liveSailings(
     for (let page = 1; page <= LIVE_MAX_PAGES; page++) {
       const r = await search(liveSearchBody(trip, today, page, codes)!);
       if (!r) { if (n === 0 && page === 1) return null; break; }
+      if (n === 0 && page === 1 && r.totalPages > LIVE_MAX_PAGES) {
+        const wide: LiveAnswer = { complete: false, byShip: new Map(), sailings: 0, tooWide: true };
+        if (cache.size > 200) cache.clear();
+        cache.set(key, { at: now.getTime(), out: wide });
+        return wide;
+      }
       rows.push(...r.rows);
       if (page >= r.totalPages || r.rows.length === 0) { done = true; break; }
     }
@@ -217,8 +233,9 @@ export const pairOfRoom = (room: RoomType): readonly [string, string] =>
 export function shipSearchBody(trip: LiveTrip, today: string, page: number, codes: readonly string[], ship: { code: string; line: string }): SearchBody | null {
   const from = trip.earliest < today ? today : trip.earliest;
   if (trip.latest < from) return null;
+  const where = DESTINATION_CODES[trip.destination];
   return {
-    cruiseLineCodes: [ship.line], shipCodes: [ship.code],
+    cruiseLineCodes: [ship.line], shipCodes: [ship.code], ...(where ? { destinations: [where] } : {}),
     earliestStartDate: from, latestStartDate: trip.latest, durationMin: trip.nightsMin, durationMax: trip.nightsMax,
     roomTypeCategoryCodes: [...codes], numberOfGuests: [trip.solo && !DOUBLE_ONLY.has(ship.line) ? 1 : 2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
   };
@@ -242,7 +259,7 @@ export async function shipLiveSailings(
   let answered = false;
   for (const codes of pairs) {
     if (!shipSearchBody(trip, today, 1, codes, ship)) return null;
-    const key = [ship.line, ship.code, trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, codes.join(""), trip.solo ? "one" : "two"].join("|");
+    const key = [ship.line, ship.code, trip.destination, trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, codes.join(""), trip.solo ? "one" : "two"].join("|");
     const hit = shipCache.get(key);
     if (hit && now.getTime() - hit.at < TTL_MS) { rows.push(...hit.rows); answered = true; continue; }
     const got: CruiseApiItem[] = [];

@@ -59,7 +59,7 @@ test("a ship is found under any spelling of her name", () => {
   assert.equal(liveSailingsOf(answer, "Coral Princess"), null);
 });
 
-test("pages are read until the list ends, and a list longer than the cap is marked incomplete", async () => {
+test("pages are read until the list ends, and a list longer than the cap is not read: it is asked ship by ship", async () => {
   const pages: number[] = [];
   const two = await liveSailings({ ...trip, earliest: "2027-06-01", latest: "2027-06-30" }, async (b) => {
     pages.push(b.page!);
@@ -71,10 +71,13 @@ test("pages are read until the list ends, and a list longer than the cap is mark
   const wide = await liveSailings({ ...trip, earliest: "2027-07-01", latest: "2027-12-30" }, async (b) => {
     calls++; return { rows: [item({ ship: `Ship ${b.page}`, cruiseId: `c${b.page}` })], totalResults: 400, totalPages: 40 };
   }, new Date("2026-11-27T12:00:00Z"));
-  assert.equal(calls, LIVE_MAX_PAGES * ROOM_CODE_PAIRS.length); assert.equal(wide!.complete, false);
+  assert.equal(calls, 1, "the first page says how long the list is"); assert.equal(wide!.complete, false); assert.equal(wide!.tooWide, true); assert.equal(wide!.sailings, 0);
+  assert.ok(LIVE_MAX_PAGES < 40 && ROOM_CODE_PAIRS.length === 2);
 
   const again = await liveSailings({ ...trip, earliest: "2027-07-01", latest: "2027-12-30" }, async () => { calls++; return null; }, new Date("2026-11-27T13:00:00Z"));
-  assert.equal(calls, LIVE_MAX_PAGES * ROOM_CODE_PAIRS.length, "the same question an hour later is answered from memory"); assert.equal(again!.sailings, wide!.sailings);
+  assert.equal(calls, 1, "the same question an hour later is answered from memory"); assert.equal(again!.tooWide, true);
+  // her own sailings to that destination: the ship question carries the destination
+  assert.deepEqual(shipSearchBody({ ...trip, earliest: "2027-07-01", latest: "2027-12-30" }, "2026-11-27", 1, ["B", "S"], { code: "GW", line: "NO" })?.destinations, [DESTINATION_CODES[trip.destination]]);
 });
 
 test("when the service cannot answer the first page, the caller is told to use the table", async () => {
