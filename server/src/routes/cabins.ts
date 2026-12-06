@@ -33,6 +33,7 @@ import { join } from "node:path";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { getSupabase } from "../lib/persistence";
 import { obstructionLine, placementLines } from "../lib/cabin-placement.js";
+import { saysYouSaid, withoutYouSaid } from "../lib/no-you-said";
 import { logger } from "../lib/logger";
 import { llmJson, anthropicConfigured } from "../lib/llm";
 import { factsSentence, type CabinFacts } from "../lib/cabin-facts-sentence";
@@ -493,11 +494,13 @@ Cabins you'd steer them away from (same treatment):
 ${JSON.stringify(steerClear)}
 
 Write, for each shortlisted cabin, in rank order:
-- "hook": a 5-10 word headline naming the room type and tying it to what THIS traveler told you they want. Like "Boardwalk balcony to watch the action from your own roost" or "An ocean balcony for your quiet morning coffee". Never a spec line like "Ocean View Balcony on Deck 8". Every hook different in wording AND structure — no template reuse.
+- "hook": a 5-10 word headline naming the room type and tying it to what is important to THIS traveler. Like "Boardwalk balcony to watch the action from your own roost" or "An ocean balcony for your quiet morning coffee". Never a spec line like "Ocean View Balcony on Deck 8". Every hook different in wording AND structure — no template reuse.
 - "reason": 2-4 sentences in your voice, reasoned for this traveler's answers specifically. Differentiate every cabin; where two are nearly the same, say so and give the honest tie-breaker. Vary your openings — don't start each one the same way.
 And rewrite each steer-clear reason for this traveler (1-2 sentences).
 
 Every cabin in that list is one you are RECOMMENDING. Name its trade-offs honestly — "you trade the view for a steadier ride" is exactly right — but never end on a verdict against it: no "I'd pass", no "skip this one", no "book one of the quieter options". If a room is worth avoiding it belongs on the skip-list, not here.
+
+NEVER tell them what they said or asked for: no "you said", "you asked for", "you told me", "you wanted", "you mentioned", "what you asked for", "as you said". State the benefit, or talk about what is important to them ("if a quiet week is what's important to you").
 
 Speak ONLY to concerns they actually told you. REQUIRED, not optional: at least one genuinely funny dry line across the set, in your register (situational — buffets, conga lines, pool-chair hogs, pajamas at sea — never at the traveler). Final check before answering: if any sentence contains "best match", "perfect for", "exactly what you're after", "boasts", "offers", "features", or could run in a cruise brochure unchanged, rewrite it first.${lang === "es" ? `
 
@@ -544,6 +547,18 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
     logger.warn({ ship: shipName }, "cabin concierge: live reasoning returned no recommendations — serving stored archetype text");
     return null;
   }
+  // The copy rule the prompt states, checked on what came back (lib/no-you-said.ts): a sentence that tells the
+  // traveler what they said or asked for is taken out; a headline that does it is dropped, and a reason with
+  // nothing left falls back to the stored text for that cabin (the caller's `written.get(cabin) || stored`).
+  let cut = 0;
+  for (const r of out.recommendations as { hook?: string; reason?: string }[]) {
+    if (saysYouSaid(r.hook)) { r.hook = ""; cut++; }
+    if (saysYouSaid(r.reason)) { r.reason = withoutYouSaid(String(r.reason)); cut++; }
+  }
+  for (const r of (out.steerClear ?? []) as { reason?: string }[]) {
+    if (saysYouSaid(r.reason)) { r.reason = withoutYouSaid(String(r.reason)); cut++; }
+  }
+  if (cut) logger.warn({ ship: shipName, cut }, "cabin concierge: took out wording that told the traveler what they said");
   logger.info({ ship: shipName, cabins: out.recommendations.length }, "cabin concierge: live reasoning generated");
   if (liveCache.size >= LIVE_CACHE_MAX) {
     const oldest = liveCache.keys().next().value;
