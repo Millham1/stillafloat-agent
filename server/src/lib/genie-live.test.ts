@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { shipSearchBody, shipLiveSailings, pairOfRoom, liveSearchBody, liveSailingsFromRows, indexByShip, liveSailings, liveSailingsOf, shownPrice, DESTINATION_CODES, LIVE_MAX_PAGES, ROOM_CODE_PAIRS } from "./genie-live";
+import { SOLO_REFUSED_LINES, shipSearchBody, shipLiveSailings, pairOfRoom, liveSearchBody, liveSailingsFromRows, indexByShip, liveSailings, liveSailingsOf, shownPrice, DESTINATION_CODES, LIVE_MAX_PAGES, ROOM_CODE_PAIRS } from "./genie-live";
 import type { CruiseApiItem } from "./cruise-api-core";
 
 const trip = { earliest: "2027-05-01", latest: "2027-05-30", nightsMin: 6, nightsMax: 8, destination: "s_caribbean" };
@@ -166,4 +166,33 @@ test("a trip with no destination is asked ship by ship (Mark 2026-12-05: surpris
   assert.deepEqual(Object.keys(list?.[0]?.prices ?? {}).sort(), ["balcony", "inside", "suite"]);
   // the service gives no answer: null, and the table decides
   assert.equal(await shipLiveSailings({ ...trip, latest: "2027-01-30" }, { code: "RE", line: "CE" }, undefined, async () => null, now), null);
+});
+
+test("one guest alone: ship cards and sailing list carry the one-guest fare (Mark 2026-12-05: the cards showed the per-person fare)", async () => {
+  const trip = { earliest: "2027-01-07", latest: "2027-01-31", nightsMin: 3, nightsMax: 5, destination: "bahamas", solo: true };
+  assert.deepEqual(liveSearchBody(trip, "2026-12-05", 1, ["B", "S"])?.numberOfGuests, [1]);
+  const extra = liveSearchBody(trip, "2026-12-05", 1, ["B", "S"], SOLO_REFUSED_LINES);
+  assert.deepEqual([extra?.numberOfGuests, extra?.cruiseLineCodes], [[2], ["CO", "HA"]]);
+  assert.deepEqual(shipSearchBody(trip, "2026-12-05", 1, ["B", "S"], { code: "GW", line: "NO" })?.numberOfGuests, [1]);
+  assert.deepEqual(shipSearchBody(trip, "2026-12-05", 1, ["B", "S"], { code: "SE", line: "MS" })?.numberOfGuests, [2]);
+  const row = (ship: string, line: string, price: number) => ({
+    shipHydrated: { fullName: ship, cruiseLineCode: line }, cruiseLineCode: line, departureDate: "2027-01-25", duration: 4, cruiseType: "OCEAN",
+    roomTypeCategoryCode: "B", availabilityStatus: "available", roomPriceWithTaxesFees: price,
+  });
+  // Norwegian's one-guest fare stands; MSC's fare for two is doubled; Holland America comes from the separate question
+  const asks: unknown[] = [];
+  const live = await liveSailings(trip, async (b) => {
+    asks.push([b.numberOfGuests, b.cruiseLineCodes ?? null]);
+    const rows = b.cruiseLineCodes ? [row("Rotterdam", "HA", 500)] : [row("Norwegian Getaway", "NO", 468), row("MSC Seaside", "MS", 300)];
+    return { rows: (b.roomTypeCategoryCodes ?? []).includes("B") ? rows : [], totalResults: 2, totalPages: 1 } as never;
+  }, new Date("2026-12-05T12:00:00Z"));
+  assert.deepEqual(asks, [[[1], null], [[1], null], [[2], ["CO", "HA"]], [[2], ["CO", "HA"]]]);
+  const fare = (ship: string) => liveSailingsOf(live!, ship)?.[0]?.fares[0];
+  assert.deepEqual([fare("Norwegian Getaway")?.price, fare("Norwegian Getaway")?.forOne, fare("Norwegian Getaway")?.calculated], [468, true, undefined]);
+  assert.deepEqual([fare("MSC Seaside")?.price, fare("MSC Seaside")?.calculated], [600, true]);
+  assert.deepEqual([fare("Rotterdam")?.price, fare("Rotterdam")?.calculated], [1000, true]);
+  assert.equal(liveSailingsOf(live!, "MSC Seaside")?.[0]?.forOne, true);
+  // two guests: nothing changes
+  assert.deepEqual(liveSearchBody({ ...trip, solo: false }, "2026-12-05", 1)?.numberOfGuests, [2]);
+  assert.equal(liveSailingsFromRows([row("MSC Seaside", "MS", 300)] as never)[0]?.fares[0]?.forOne, undefined);
 });

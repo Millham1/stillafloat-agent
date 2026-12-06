@@ -44,7 +44,7 @@ export const PRICE_BASIS: Record<string, "per-person" | "room"> = {
  * from 30%; Holland America "can be a cost difference"; Princess "some sailings". Carnival, Celebrity, MSC, Virgin and
  * Norwegian print no amount on their own sites.
  */
-const DOUBLE_ONLY = new Set(["CO", "HA", "MS"]);
+export const DOUBLE_ONLY = new Set(["CO", "HA", "MS"]);
 
 /**
  * One guest alone in a room (Mark 2026-12-05: "we need to consider the single supplement when quoting one passenger").
@@ -75,6 +75,10 @@ export interface Fare {
   basis: "per-person" | "room" | "unconfirmed";
   /** When the line's figure was last refreshed, ISO, or null. */
   asOf: string | null;
+  /** A ship card or sailing list fare for ONE guest alone in the room (soloFare): `price` is what that guest pays. */
+  forOne?: boolean;
+  /** With forOne: the figure is the whole room for two, calculated, because the service has no one-guest fare for the line. */
+  calculated?: boolean;
   /**
    * One guest alone, on a line the fare service only prices for two in a room: what that guest pays, CALCULATED (Mark 2026-12-05:
    * "you have the data to calculate a single traveller"). It is the whole room for two: twice a per-person fare, or a room fare as it
@@ -119,6 +123,17 @@ export function betterFare(had: Fare | undefined, next: Fare): Fare {
   if (!had) return next;
   if (had.price !== null || next.price !== null) return had.price === null ? next : next.price === null ? had : next.price < had.price ? next : had;
   return SAID_RANK[next.status] > SAID_RANK[had.status] ? next : had;
+}
+
+/**
+ * A fare for one guest alone, for the ship cards and the sailing list (Mark 2026-12-05, on a solo test: "those prices
+ * cannot be close to right. that would be closer to the per person fare not calculating the single supplement").
+ * `f` is the service's ONE-guest fare, except on a line it only prices for two in a room (DOUBLE_ONLY), where `f` is
+ * the fare for two and the one-guest figure is the whole room: twice a per-person fare, a room fare as it stands.
+ */
+export function soloFare(f: Fare, lineCode: string): Fare {
+  if (!DOUBLE_ONLY.has(lineCode)) return { ...f, forOne: true };
+  return { ...f, forOne: true, calculated: true, price: f.price !== null && f.basis === "per-person" ? Math.round(f.price * 200) / 100 : f.price };
 }
 
 /**
