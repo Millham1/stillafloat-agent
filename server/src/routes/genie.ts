@@ -217,6 +217,9 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     const askShip = async (shipName: string, line: string) => {
       if (!byShip || !live || !carried || asked.has(shipName)) return;
       if (askedN >= SHIP_ASK_CAP || linesWithFare.size >= LINES_ENOUGH) return;
+      // One ship a line is shown, and the best-fitting one with a fare is already in hand: a sister ship
+      // further down the list cannot be offered, so no question is spent on her (39 seconds on dev before this).
+      if (linesWithFare.has(line)) return;
       const code = codeOf(shipName, carried);
       if (!code) return;
       asked.add(shipName);
