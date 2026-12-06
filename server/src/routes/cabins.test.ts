@@ -327,5 +327,6 @@ test("a list the room writer sends as text is still read as a list (half of dev'
   assert.deepEqual(listFrom(JSON.stringify(rows), "recommendations"), rows);
   assert.deepEqual(listFrom(JSON.stringify({ recommendations: rows }), "recommendations"), rows);
   assert.deepEqual(listFrom({ recommendations: rows }, "recommendations"), rows);
+  assert.deepEqual(listFrom(`${JSON.stringify(rows)}\n</recommendations>`, "recommendations"), rows);
   for (const junk of [undefined, null, "", "not a list", 7, {}]) assert.deepEqual(listFrom(junk, "recommendations"), []);
 });

@@ -457,7 +457,10 @@ const esWord = (map: Record<string, string>, v: unknown): string => {
 export function listFrom(v: unknown, name: string): unknown[] {
   if (Array.isArray(v)) return v;
   if (typeof v === "string") {
-    try { return listFrom(JSON.parse(v), name); } catch { return []; }
+    try { return listFrom(JSON.parse(v), name); } catch { /* text around the list: read from its first [ to its last ] */ }
+    const from = v.indexOf("["), to = v.lastIndexOf("]");
+    if (from < 0 || to <= from) return [];
+    try { return listFrom(JSON.parse(v.slice(from, to + 1)), name); } catch { return []; }
   }
   if (v && typeof v === "object" && name in (v as Record<string, unknown>)) return listFrom((v as Record<string, unknown>)[name], name);
   return [];
@@ -465,7 +468,7 @@ export function listFrom(v: unknown, name: string): unknown[] {
 /** What came back, by shape only (no copy), for the log. */
 const shapeOf = (out: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries((out ?? {}) as Record<string, unknown>).map(([k, v]) =>
-    [k, Array.isArray(v) ? `list of ${v.length}` : typeof v === "string" ? `text of ${v.length}: ${v.slice(0, 60)}` : typeof v]));
+    [k, Array.isArray(v) ? `list of ${v.length}` : typeof v === "string" ? `text of ${v.length}: ${v.slice(0, 90)} … ${v.slice(-90)}` : typeof v]));
 
 // Exported for cabins.test.ts only; nothing else imports it.
 export async function reasonLive(
@@ -564,12 +567,14 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
   // sends something else: every one of those visitors got the plain stored text with no headline. A list sent as
   // text is read as the list it is (listFrom); anything else is asked for once more, and what came back is logged
   // by shape so the next failure can be read.
+  let sent = shapeOf(out);   // as the model sent it, before it is read as lists
   out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
   out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
   if (!out.recommendations.length) {
-    logger.warn({ ship: shipName, got: shapeOf(out) }, "cabin concierge: live reasoning came back without a list — asking once more");
+    logger.warn({ ship: shipName, sent }, "cabin concierge: live reasoning came back without a list — asking once more");
     try {
       out = await attempt(20_000);
+      sent = shapeOf(out);
       out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
       out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
     } catch (err) {
@@ -578,7 +583,7 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
     }
   }
   if (!out.recommendations.length) {
-    logger.warn({ ship: shipName, got: shapeOf(out) }, "cabin concierge: live reasoning returned no recommendations — serving stored archetype text");
+    logger.warn({ ship: shipName, sent }, "cabin concierge: live reasoning returned no recommendations — serving stored archetype text");
     return null;
   }
   // The copy rule the prompt states, checked on what came back (lib/no-you-said.ts): a sentence that tells the
