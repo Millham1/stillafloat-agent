@@ -32,8 +32,39 @@ export const PRICE_BASIS: Record<string, "per-person" | "room"> = {
   CA: "per-person", RC: "per-person", DI: "room", PR: "per-person", CU: "per-person", CE: "per-person", HA: "per-person", CO: "per-person", VI: "room", MS: "per-person", NO: "per-person",
 };
 
-/** Lines whose fares the API only holds for two in a room. */
-const DOUBLE_ONLY = new Set(["CO", "HA"]);
+/**
+ * Lines whose fares the API only holds for two in a room. Measured 2026-12-05, one sailing a line, one guest against two:
+ *   HA, CO  the API refuses a one-guest search (HTTP 422)
+ *   MS      the API answers a one-guest search with the two-guest figure (MSC Seashore: 1401 both ways)
+ * Every other line answers for one guest, and the figure is what one guest alone in the room pays, the single supplement in it:
+ *   CA 1.88-1.95x one share of a room for two, RC 1.93-2.28x, PR 2.00x, CU 1.95-1.98x, CE 1.91-2.04x, NO 1.46-1.85x;
+ *   DI and VI are priced by the room: one guest pays 0.88-0.97 (VI interior 0.73) of the price for two.
+ * What the lines themselves say (their own pages, read 2026-12-05): Royal Caribbean "200% of the category rate"; Disney the
+ * same total as two guests; Cunard typically 175-200% of the per-person fare; Costa a supplement that varies by sailing,
+ * from 30%; Holland America "can be a cost difference"; Princess "some sailings". Carnival, Celebrity, MSC, Virgin and
+ * Norwegian print no amount on their own sites.
+ */
+const DOUBLE_ONLY = new Set(["CO", "HA", "MS"]);
+
+/**
+ * One guest alone in a room (Mark 2026-12-05: "we need to consider the single supplement when quoting one passenger").
+ *   "one-guest"      the figure shown is what one guest alone pays: the line's single supplement is already in it
+ *   "two-in-a-room"  the fare service only holds this line's fare for two in a room: what one guest alone pays is calculated
+ *                    from it (Fare.soloPrice, the whole room for two) and shown as that guest's fare.
+ * null when the room holds more than one guest.
+ */
+export type SoloPriced = "one-guest" | "two-in-a-room";
+export function soloPriced(perRoom: number, lineCode: string): SoloPriced | null {
+  if (perRoom !== 1) return null;
+  return DOUBLE_ONLY.has(lineCode) ? "two-in-a-room" : "one-guest";
+}
+/** The fares with each one's calculated one-guest price on it, for a line the fare service only prices for two in a room. */
+export function withSoloPrices(f: SailingFares): SailingFares {
+  return { ...f, fares: f.fares.map((x) => ({ ...x, soloPrice: x.price === null || x.basis === "unconfirmed" ? null : x.basis === "per-person" ? Math.round(x.price * 2 * 100) / 100 : x.price })) };
+}
+/** Norwegian sells Studio rooms built and priced for one guest, with no single supplement (ncl.com, read 2026-12-05). */
+export const STUDIO_LINE = "NO";
+export interface SoloFacts { priced: SoloPriced; studio: { rooms: number; decks: number[] } | null }
 const STATUSES = new Set(["available", "sold_out", "unavailable", "unknown"]);
 
 export interface Fare {
@@ -44,6 +75,13 @@ export interface Fare {
   basis: "per-person" | "room" | "unconfirmed";
   /** When the line's figure was last refreshed, ISO, or null. */
   asOf: string | null;
+  /**
+   * One guest alone, on a line the fare service only prices for two in a room: what that guest pays, CALCULATED (Mark 2026-12-05:
+   * "you have the data to calculate a single traveller"). It is the whole room for two: twice a per-person fare, or a room fare as it
+   * stands. That is the rule Royal Caribbean and Cunard print (200%) and Disney states (the same total as two guests), and what the
+   * service's own one-guest fares come to on Carnival, Princess, Cunard and Celebrity (1.9 to 2.0 times one share).
+   */
+  soloPrice?: number | null;
   /** What every card says when there is no figure (fareSaid); null when there is one. Set where the fare is read. */
   said?: string | null;
 }
@@ -143,14 +181,17 @@ export function faresFromRows(
 }
 
 /** A fare in words, for Mark's summary and the client's email. No dollar sign tricks: whole dollars, plain. */
-export function fareLine(f: Fare, guests: number): string {
+export function fareLine(f: Fare, guests: number, solo: SoloPriced | null = null): string {
   const name = { inside: "Interior", oceanview: "Ocean view", balcony: "Balcony", suite: "Suite" }[f.type];
   if (f.price === null) return `${name}: ${fareSaid(f)}${f.status === "sold_out" ? "" : ` (the fare service's word: ${f.status})`}`;
   const dollars = `$${f.price.toLocaleString("en-US")}`;
+  if (solo === "two-in-a-room" && typeof f.soloPrice === "number") {
+    return `${name}: $${f.soloPrice.toLocaleString("en-US")} for one guest alone in the room, taxes and fees included. CALCULATED as the whole room for two (${dollars} ${f.basis === "room" ? "for the room" : "per person, two in a room"}): the fare service has no one-guest fare for this line`;
+  }
   const covers = f.basis === "per-person" ? `per person, ${guests === 1 ? "one in the room" : "two in a room"}`
     : f.basis === "room" ? `for the room, ${guests === 1 ? "one guest" : "two guests"}`
     : "as the line advertises it";
-  return `${name}: ${dollars} ${covers}, taxes and fees included`;
+  return `${name}: ${dollars} ${covers}, taxes and fees included${solo === "one-guest" && f.basis !== "unconfirmed" ? " (the single supplement is in this figure)" : ""}`;
 }
 
 // ── sailings a ship offers inside the traveler's dates ───────────────────────
