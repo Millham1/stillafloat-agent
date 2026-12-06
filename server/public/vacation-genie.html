@@ -469,8 +469,6 @@ h2.q{font-size:clamp(28px,2.9vw,46px)!important}
 .vg-plan-zoom .vg-plan-wrap{width:min(100%,560px);margin:0 auto}
 .vg-plan-wrap{position:relative;display:inline-block}
 .vg-plan-zoom .vg-plan-wrap{display:block}
-.vg-ring{position:absolute;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:5px solid #f2b705;box-shadow:0 0 0 3px #07183f,inset 0 0 0 2px #07183f;pointer-events:none}
-.vg-plan-all .vg-ring{width:22px;height:22px;margin:-11px 0 0 -11px;border-width:4px;background:rgba(242,183,5,.45)}
 .vg-talk{color:#023e6e;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .vg-contact{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
 .vg-cbtn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 14px;border-radius:18px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#fff8e6;text-decoration:none;text-align:center;box-shadow:0 8px 22px rgba(2,62,110,.35)}
@@ -1586,21 +1584,18 @@ class VacationGenieFlow {
   async popDeck(cabin,deck,slugO,nameO){
     const s=this.shipPick||{}, slug=slugO||s.repSlug||s.slug, head=`Cabin ${cabin} on Deck ${deck} · ${esc(nameO||s.ship)}`;
     this.pop(`<h3>${head}</h3><p>Opening the deck plan…</p>`);
-    let cabins=[], url=""; try{ const r=await fetch(`/api/cabins/deckmap?ship=${encodeURIComponent(slug)}&deck=${deck}`); const d=await r.json(); cabins=d.cabins||[]; url=(d.plan&&d.plan.url)||""; }catch(e){}
-    const me=cabins.find(c=>String(c.cabin_num)===String(cabin));
+    /* The deck plan only (Mark, 2026-12-06: "the ring never hit close to the room number. remove that from the code
+       and just leave the deck plan"). No ring, and no words about where the room sits: both came from the same positions. */
+    let url=""; try{ const r=await fetch(`/api/cabins/deckmap?ship=${encodeURIComponent(slug)}&deck=${deck}`); const d=await r.json(); url=(d.plan&&d.plan.url)||""; }catch(e){}
     const ok=!!url&&await new Promise(res=>{ const im=new Image(); im.onload=()=>res(true); im.onerror=()=>res(false); im.src=url; });
     if(!ok){ return this.pop(`<h3>${head}</h3><p>I don't have this deck's plan to show you here. I'll point the room out when we talk.</p>`); }
-    const ring=me?`<span class="vg-ring" style="left:${(me.x*100).toFixed(2)}%;top:${(me.y*100).toFixed(2)}%"></span>`:"";
-    const side=me?(me.x<0.5?"left side facing forward (port)":"right side facing forward (starboard)"):"";
-    const part=me?(me.y<0.33?"toward the front":me.y>0.66?"toward the back":"in the middle"):"";
     this.pop(`<h3>${head}</h3>
       <div class="vg-plan">
-        <div class="vg-plan-all"><b>Whole deck</b><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck}, whole deck">${ring}</div><small>Front of the ship is at the top</small></div>
-        <div class="vg-plan-zoom" id="vgPlanZoom"><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck} plan around cabin ${cabin}">${ring}</div></div>
+        <div class="vg-plan-all"><b>Whole deck</b><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck}, whole deck"></div><small>Front of the ship is at the top</small></div>
+        <div class="vg-plan-zoom" id="vgPlanZoom"><div class="vg-plan-wrap"><img src="${url}" alt="Deck ${deck} plan"></div></div>
       </div>
-      <p style="margin-top:10px">${me?`<b>Cabin ${cabin} is inside the gold ring</b>: ${part} of the ship, on the ${side}. Scroll the big picture to walk the deck.`:`This is the whole of Deck ${deck}. Look for cabin ${cabin}.`}
+      <p style="margin-top:10px">This is the whole of Deck ${deck}. Scroll the big picture to find cabin ${cabin}.
       <a class="vg-link" href="${url}" target="_blank" rel="noopener">Open the full deck plan</a></p>`);
-    const z=document.getElementById("vgPlanZoom"); if(z&&me){ const w=z.querySelector(".vg-plan-wrap"); z.scrollTop=Math.max(0,me.y*w.offsetHeight-z.clientHeight/2); }
   }
   togglePick(c){ this.picked.has(c)?this.picked.delete(c):this.picked.add(c); this.drawRooms(); }
   /* "Show me more choices": back to the card of room types and their prices, each with its own rooms button. */
