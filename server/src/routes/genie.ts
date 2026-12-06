@@ -35,7 +35,7 @@ import {
   type TripFacts, type GenieProfile, ADD_ON_WORD, cleanAddOns } from "../lib/genie-interview";
 import { liveSailings, liveSailingsOf, shownPrice, type LiveAnswer } from "../lib/genie-live";
 import {
-  fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine, fareAcross,
+  fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine, fareAcross, soloPriced, withSoloPrices, STUDIO_LINE, type SoloFacts,
   type SailingFares, type SailingRow, type SailingChoice,
 } from "../lib/genie-pricing";
 
@@ -312,8 +312,14 @@ router.post("/genie/price", async (req: Request, res: Response) => {
         }
       }
     }
+    // One guest alone in the room (Mark 2026-12-05): say whether the single supplement is in the figure, and on Norwegian offer the
+    // Studio rooms, which are built and priced for one guest. Decided from the trip, so a cached fare serves a couple and a solo alike.
+    let solo: SoloFacts | null = null;
+    const priced = code ? soloPriced(guestsPerRoom(row.trip), code.line) : null;
+    if (priced && code) solo = { priced, studio: code.line === STUDIO_LINE ? await studiosOn(row.ship_slug) : null };
+    if (priced === "two-in-a-room" && fares) fares = withSoloPrices(fares);
     await patch(row.id, { sailing, fares, cabins: null });
-    return res.json({ sailing, fares, why });
+    return res.json({ sailing, fares, why, solo });
   } catch (err) {
     logger.error({ err }, "genie/price failed");
     return res.status(500).json({ error: "I could not get the fare just now. Try again in a minute." });
@@ -321,7 +327,7 @@ router.post("/genie/price", async (req: Request, res: Response) => {
 });
 
 // ── 5. Hand the file to Mark ─────────────────────────────────────────────────
-const ROOM_WORD: Record<string, string> = { inside: "Interior", oceanview: "Ocean view", balcony: "Balcony", suite: "Suite" };
+const ROOM_WORD: Record<string, string> = { inside: "Interior", oceanview: "Ocean view", balcony: "Balcony", suite: "Suite", studio: "Studio" };
 
 /** Why that room, and the four interior tests as they ran, for Mark's file. Nothing on a file from before the tree. */
 function roomRows(t: TripFacts): [string, string][] {
@@ -396,11 +402,15 @@ export function fileRows(row: Row): [string, string][] {
     out.push(["Sailing", `${row.sailing.start}${row.sailing.nights ? `, ${row.sailing.nights} nights` : ""}`]);
     if (row.sailing.ports.length) out.push(["Ports", row.sailing.ports.join(" · ")]);
   }
-  if (row.fares?.fares.length) for (const f of row.fares.fares) out.push(["Fare shown", fareLine(f, row.fares.guests)]);
+  const solo = t && row.fares ? soloPriced(guestsPerRoom(t), row.fares.lineCode) : null;
+  if (t && guestsPerRoom(t) === 1) out.push(["Sailing alone", solo === "one-guest" ? "One guest in the room. The fares shown are for one guest alone: the line's single supplement is in them."
+    : solo === "two-in-a-room" ? "One guest in the room. The fare service has no one-guest fare for this line, so the fares shown to them were calculated as the whole room for two. Check the line's own single supplement before you quote."
+    : "One guest in the room. No fare was shown: price the single supplement."]);
+  if (row.fares?.fares.length) for (const f of row.fares.fares) out.push(["Fare shown", fareLine(f, row.fares.guests, solo)]);
   else if (row.sailing) out.push(["Fare shown", "None: no fare came back for this sailing"]);
   if (row.room_asked && ROOM_WORD[row.room_asked]) {
     const f = row.fares?.fares.find((x) => x.type === row.room_asked);
-    out.push(["Room type they asked for", `${ROOM_WORD[row.room_asked]}${f?.status === "sold_out" ? " (showed as sold out at the public price: check what you can get)" : f && f.price === null ? " (showed as: This price is currently unavailable. Check what you can get)" : ""}`]);
+    out.push(["Room type they asked for", row.room_asked === "studio" ? `Studio: built and priced for one guest, no single supplement. ${((s) => typeof s?.price === "number" ? `Shown at $${s.price.toLocaleString("en-US")}: the fare service's one-guest interior fare for this sailing.` : "No price was shown: get it from the line.")(row.fares?.fares.find((x) => x.type === "inside"))}` : `${ROOM_WORD[row.room_asked]}${f?.status === "sold_out" ? " (showed as sold out at the public price: check what you can get)" : f && f.price === null ? " (showed as: This price is currently unavailable. Check what you can get)" : ""}`]);
   }
   if (row.cabins?.length) out.push(["Cabins they picked", row.cabins.join(", ")]);
   if (row.add_ons) out.push(["Price into the quote", row.add_ons.length ? row.add_ons.map((k) => ADD_ON_WORD[k] ?? k).join(", ") : "Nothing extra: just the cruise"]);
@@ -478,6 +488,16 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
     return res.status(500).json({ error: "Your answers did not send. Try the button again, or email mark@stillafloatcruising.com." });
   }
 });
+
+/** The Studio rooms on a ship, from our own room data: how many, and on which decks. null when the ship has none. */
+async function studiosOn(slug: string | null | undefined): Promise<{ rooms: number; decks: number[] } | null> {
+  if (!slug) return null;
+  const { data, error } = await db().from("cabins").select("deck").eq("ship_slug", slug).ilike("category", "studio%").limit(400);
+  if (error) { logger.warn({ err: error.message, slug }, "genie: studio rooms not read"); return null; }
+  const rows = (data ?? []) as Array<{ deck: number | null }>;
+  if (!rows.length) return null;
+  return { rooms: rows.length, decks: [...new Set(rows.map((r) => r.deck).filter((d): d is number => typeof d === "number"))].sort((a, b) => a - b) };
+}
 
 // ── Mark's side ──────────────────────────────────────────────────────────────
 router.get("/genie/leads", requireToken, async (_req: Request, res: Response) => {

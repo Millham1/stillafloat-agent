@@ -1,7 +1,7 @@
 // genie-pricing.test.ts — fares and sailing choices for the Vacation Genie.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { faresFromRows, fareLine, fareSearchBody, guestsToAsk, sailingChoices, regionsOfPorts, type SailingRow } from "./genie-pricing";
+import { faresFromRows, fareLine, fareSearchBody, guestsToAsk, soloPriced, withSoloPrices, sailingChoices, regionsOfPorts, type SailingRow } from "./genie-pricing";
 import type { CruiseApiItem } from "./cruise-api-core";
 
 const row = (o: Partial<CruiseApiItem>): CruiseApiItem => ({
@@ -122,4 +122,29 @@ test("with a destination named, only sailings that call there are offered", () =
   const south = sailingChoices(rows, { ...want, destination: "s_caribbean" });
   assert.deepEqual(south.map((c) => c.start), ["2027-05-09"]);
   assert.equal(sailingChoices(rows, { ...want, destination: "alaska" }).length, 0);
+});
+
+test("one guest alone: the figure either holds the single supplement or the page must say it does not (Mark 2026-12-05)", () => {
+  // lines the fare service answers for one guest: the supplement is in the figure
+  for (const line of ["CA", "RC", "DI", "PR", "CU", "CE", "VI", "NO"]) {
+    assert.equal(soloPriced(1, line), "one-guest", line);
+    assert.equal(guestsToAsk(1, line), 1, line);
+  }
+  // lines it only holds for two in a room (Holland America and Costa refuse one guest; MSC answers with the two-guest figure)
+  for (const line of ["HA", "CO", "MS"]) {
+    assert.equal(soloPriced(1, line), "two-in-a-room", line);
+    assert.equal(guestsToAsk(1, line), 2, line);
+  }
+  assert.equal(soloPriced(2, "HA"), null);
+  assert.equal(soloPriced(3, "CA"), null);
+  const f = { type: "inside" as const, price: 895, status: "available" as const, basis: "per-person" as const, asOf: null };
+  assert.equal(fareLine(f, 1, "one-guest"), "Interior: $895 per person, one in the room, taxes and fees included (the single supplement is in this figure)");
+  // a line priced only for two in a room: one guest's fare is calculated as the whole room for two
+  const two = withSoloPrices({ shipName: "Eurodam", lineCode: "HA", start: "2027-02-27", nights: 10, guests: 2, fetchedAt: "x", fares: [
+    { ...f, price: 1289 }, { type: "suite", price: 3232.33, status: "available", basis: "room", asOf: null }, { type: "balcony", price: null, status: "sold_out", basis: "per-person", asOf: null }] });
+  assert.deepEqual(two.fares.map((x) => x.soloPrice), [2578, 3232.33, null]);
+  assert.equal(fareLine(two.fares[0]!, 2, "two-in-a-room"),
+    "Interior: $2,578 for one guest alone in the room, taxes and fees included. CALCULATED as the whole room for two ($1,289 per person, two in a room): the fare service has no one-guest fare for this line");
+  // a room for two is worded as before
+  assert.equal(fareLine(f, 2), "Interior: $895 per person, two in a room, taxes and fees included");
 });

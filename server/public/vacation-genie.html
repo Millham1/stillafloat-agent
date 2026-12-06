@@ -815,10 +815,12 @@ const LENGTHS = [["A long weekend (3 to 5 nights)",3,5],["About a week (6 to 8 n
   ["A good long one (9 to 14 nights)",9,14],["Any length (3 to 14 nights)",3,14]];
 const REGION_NAMES = {e_caribbean:"Eastern Caribbean",w_caribbean:"Western Caribbean",s_caribbean:"Southern Caribbean",
   bahamas:"The Bahamas",alaska:"Alaska",mediterranean:"The Mediterranean",mexican_riviera:"Mexican Riviera"};
-const ROOM_WORD = {inside:"Interior",oceanview:"Ocean view",balcony:"Balcony",suite:"Suite"};
+const ROOM_WORD = {inside:"Interior",oceanview:"Ocean view",balcony:"Balcony",suite:"Suite",studio:"Studio"};
 /* Room-category explainers — new cruisers don't know an Infinite Veranda from a
    porthole. Text now; image slots come later (Mark, 8/14). Inside needs none. */
 const CATEGORY_INFO = [
+  { match:/studio/i, type:"studio", pic:"a Studio room for one guest", name:"What's a Studio?",
+    text:"Norwegian's room for one. It is small, it has a full-size bed and its own bathroom, and it is priced for one guest, so there is no single supplement on it. Studio guests also get the Studio Lounge, a keycard lounge with coffee and snacks, on most ships that have Studios. There are only so many on a ship and they go early." },
   { match:/infinite/i, type:"infinite_veranda", pic:"an Infinite Veranda room with the window lowered and the sea beyond", name:"What's an Infinite Veranda?",
     text:"Celebrity's twist on a balcony: the whole room IS the veranda. The window's top half slides down and your sitting area becomes open-air. You get more indoor space out of it — but there's no separate outdoor chair zone, and people either love that or miss a true balcony." },
   { match:/balcony|veranda/i, type:"balcony", pic:"a balcony room, showing the balcony and the view", name:"What's a balcony cabin?",
@@ -1366,10 +1368,19 @@ class VacationGenieFlow {
   }
   /* A fare in words: who the figure is for, and what the room comes to (Mark, 2026-11-27: "I need to show
      whether this price is per person or for both"). `lead` goes beside the dollars, `rest` under them. */
+  /* The figure a card shows: one guest's calculated fare when the line is only priced for two in a room. */
+  shownPrice(fa){ return fa&&typeof fa.soloPrice==="number"?fa.soloPrice:(fa?fa.price:null); }
   priceWords(fa){
     const g=(this.priced&&this.priced.fares&&this.priced.fares.guests)||2, t=this.trip;
     const extra=Math.ceil((t.adults+t.childAges.length)/t.rooms)>2?" (first two guests)":"";
     const tax="taxes and fees included";
+    /* One guest alone in the room (Mark, 2026-12-05). Either the figure is what one guest alone pays, the single
+       supplement in it, or the fare service only holds this line's fare for two in a room and the page says so. */
+    const solo=this.priced&&this.priced.solo;
+    if(solo&&fa.basis!=="unconfirmed"){
+      if(solo.priced==="one-guest") return {lead:"for one guest alone in the room", rest:`single supplement, ${tax}`};
+      return {lead:"for one guest alone in the room", rest:`single supplement, ${tax}. Figured as this line's whole room for two${fa.basis==="room"?"":` (${money(fa.price)} per person)`}.`};
+    }
     if(fa.basis==="per-person") return g===1
       ? {lead:"for one guest", rest:tax}
       : {lead:"per person", rest:`${money(fa.price*2)} for both of you${extra}, ${tax}`};
@@ -1410,25 +1421,54 @@ class VacationGenieFlow {
     const f=this.priced&&this.priced.fares;
     return (f&&f.fares||[]).find(fa=>fa.type===type)||null;
   }
+  /* One guest on Norwegian: the Studio rooms, built and priced for one, lead the price card (Mark, 2026-12-05:
+     "if a single sailing on Norwegian we need to present the studio rooms as an option"). The fare service has no
+     Studio price, so the row says the price is mine to get. */
+  studioRow(){
+    const st=this.priced&&this.priced.solo&&this.priced.solo.studio; if(!st) return "";
+    const decks=st.decks&&st.decks.length?` on deck${st.decks.length===1?"":"s"} ${st.decks.join(", ").replace(/, ([^,]*)$/," and $1")}`:"";
+    const sf=this.studioFare();
+    return `<div class="g-fare gf">
+      <div class="gf-txt"><span class="t">Studio <em class="gf-pick">a room for one</em></span>
+      <span class="n">${sf?"for one guest. No single supplement, taxes and fees included. ":"Built and priced for one guest, with no single supplement. I'll get today's price. "}This ship has ${st.rooms} Studios${decks}. ${categoryInfo("Studio")}</span></div>
+      <button class="re-btn no see" onclick="VG.push('drawPrice');VG.roomType='studio';VG.addOnsAsk()">${sf?"Send me a Studio":"Have me check on Studio rooms"} &rarr;</button>
+      <b>${sf?money(sf.price):"—"}</b></div>`;
+  }
+  /* The Studio's price (Mark, 2026-12-05: "if Norwegian's studio room already show a price, that is the price since they
+     are built for 1 person only"): Norwegian's interior fare for ONE guest on this sailing. The Studio is its interior
+     room built for one, and that fare runs well under two shares of a room for two. With a Studio on the card the plain
+     interior row gives way to it. null when the ship has no Studios or the fare did not come back. */
+  studioFare(){
+    const solo=this.priced&&this.priced.solo; if(!solo||!solo.studio||solo.priced!=="one-guest") return null;
+    const fa=this.fareFor("inside"); return fa&&fa.price!=null?fa:null;
+  }
+  soloNote(){
+    const solo=this.priced&&this.priced.solo; if(!solo) return "";
+    return solo.priced==="one-guest"
+      ?`<p class="re-intro" style="font-size:15.5px;text-align:left">These fares are for one guest alone in the room. Cruise lines price a room for two, so one guest pays a single supplement, and it is already in these figures.</p>`
+      :`<p class="re-intro" style="font-size:15.5px;text-align:left">These fares are for one guest alone in the room. Cruise lines price a room for two, so one guest pays a single supplement. This line publishes its fare for two only, so I figured each one as the whole room for two, and I check it against the line before I quote.</p>`;
+  }
   drawPrice(){
     const s=this.shipPick, x=this.sailing, f=this.priced&&this.priced.fares, t=this.trip;
     const people=t.adults+t.childAges.length;
     let body;
     if(f&&f.fares&&f.fares.length){
-      const rows=this.roomOrder(f.fares.map(fa=>fa.type)).map(ty=>f.fares.find(fa=>fa.type===ty)).map(fa=>`<div class="g-fare gf${fa.type===this.roomPointed()?" mine":""}">
+      const rows=this.roomOrder(f.fares.map(fa=>fa.type)).map(ty=>f.fares.find(fa=>fa.type===ty)).filter(fa=>!(fa.type==="inside"&&this.studioFare())).map(fa=>`<div class="g-fare gf${fa.type===this.roomPointed()?" mine":""}">
         <div class="gf-txt"><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span>
         <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):`${noFare(fa)} ${NO_FARE_NEXT}`}</span></div>
         ${fa.price==null?`<button class="re-btn no see" onclick="VG.roomType='${fa.type}';VG.addOnsAsk()">Have me check on ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;</button>`:"<span></span>"}
-        <b>${fa.price!=null?money(fa.price):"—"}</b></div>`).join("");
-      const partyNote=(Math.ceil(people/t.rooms)>2)
+        <b>${fa.price!=null?money(this.shownPrice(fa)):"—"}</b></div>`).join("");
+      const soloNote=this.soloNote();
+      const partyNote=soloNote?soloNote:(Math.ceil(people/t.rooms)>2)
         ?`<p class="re-intro" style="font-size:15.5px">These are the fares for two in a room. You have more than two in a room, so I'll price the extra guests for you. Third and fourth guests usually cost a good deal less.</p>`:"";
-      body=`<div class="vg-pricegrid"><div class="reveal-ship vg-room" style="padding:10px 18px;margin:0">${rows}</div><div><p class="vg-caveat" style="text-align:left">${PRICE_CAVEAT}</p>${partyNote}
+      body=`<div class="vg-pricegrid"><div class="reveal-ship vg-room" style="padding:10px 18px;margin:0">${this.studioRow()}${rows}</div><div><p class="vg-caveat" style="text-align:left">${PRICE_CAVEAT}</p>${partyNote}
         <p class="re-intro" style="font-size:15.5px;text-align:left">That is the cruise line's own advertised price today, and it moves. Before I quote you I check it
         against the group rates and extras I can get that the public price doesn't show.</p>
         <div class="re-choices" style="margin-top:12px;justify-content:flex-start">__NEXT__</div></div></div>`;
     } else {
       body=`<p class="re-intro">${noFare(null)} I'll price this sailing by hand and send it with your quote.
         You lose nothing by going on. Pick your room and send it over.</p>
+        ${this.studioRow()?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.studioRow()}</div>`:""}
         ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.roomOrder(["inside","oceanview","balcony","suite"]).map(ty=>`<div class="g-fare gf${ty===this.roomPointed()?" mine":""}">
           <div class="gf-txt"><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?` <em class="gf-pick">my pick for this trip</em>`:""}</span></div>
           <button class="re-btn no see" onclick="VG.rooms('${ty}')">Show me ${ROOM_WORD[ty].toLowerCase()} rooms &rarr;</button><b>—</b></div>`).join("")}</div>`:""}`;
@@ -1472,7 +1512,7 @@ class VacationGenieFlow {
     const types=d.picks.map(p=>roomTypeOf((p.facts||{}).category,this.roomType||this.roomPointed())), same=types.every(t=>t===types[0]);
     let sum="";
     if(same){ const fa=this.fareFor(types[0]), w=fa&&fa.price!=null?this.priceWords(fa):null;
-      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(fa.price)}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:`<span>${noFare(fa)} ${NO_FARE_NEXT}</span>`} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
+      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(this.shownPrice(fa))}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:`<span>${noFare(fa)} ${NO_FARE_NEXT}</span>`} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
     const picks=d.picks.map(p=>{
       const f=p.facts||{}, on=this.picked.has(p.cabin);
       const type=roomTypeOf(f.category,this.roomType||this.roomPointed()), fa=this.fareFor(type);
@@ -1572,7 +1612,8 @@ class VacationGenieFlow {
     const fareRows=this.roomOrder(fares.map(f=>f.type)).map(ty=>fares.find(f=>f.type===ty)).map(f=>{
       const w=f.price!=null?this.priceWords(f):null;
       return `<tr${f.type===room?' class="mine"':""}><th>${ROOM_WORD[f.type]}${f.type===room?" (the room for this trip)":""}</th>
-        <td>${w?`<b>${money(f.price)}</b> ${w.lead||""}${w.rest?`. ${w.rest}`:""}`:`${noFare(f)} ${NO_FARE_NEXT}`}</td></tr>`; }).join("");
+        <td>${w?`<b>${money(this.shownPrice(f))}</b> ${w.lead||""}${w.rest?`. ${w.rest}`:""}`:`${noFare(f)} ${NO_FARE_NEXT}`}</td></tr>`; }).join("")
+      +(room==="studio"?`<tr class="mine"><th>Studio (the room for this trip)</th><td>${((sf)=>sf?`<b>${money(sf.price)}</b> for one guest. `:"")(this.studioFare())}Built and priced for one guest, with no single supplement.${this.studioFare()?"":" Mark will get today's price."}</td></tr>`:"");
     const picks=((this.roomsData&&this.roomsData.picks)||[]).filter(p=>this.picked&&this.picked.has(p.cabin));
     const addOnWord={wifi:"Wi-Fi",drinks:"A drinks package",dining:"Specialty dinners",unsure:"Not sure yet. Mark will say what is worth it on this ship."};
     const addOns=this.addOns?[...this.addOns].map(k=>addOnWord[k]||k):null;
