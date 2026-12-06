@@ -465,6 +465,23 @@ export function listFrom(v: unknown, name: string): unknown[] {
   if (v && typeof v === "object" && name in (v as Record<string, unknown>)) return listFrom((v as Record<string, unknown>)[name], name);
   return [];
 }
+/**
+ * The room writer's answer as two lists. Read in dev's log on 2026-12-06: about half the time the model sends
+ * `recommendations` as ONE piece of text holding both lists, `[{…}],"steerClear":[{…}]`, which is the inside of
+ * the object it was asked for. Wrapped back in that object it reads cleanly. Exported for cabins.test.ts.
+ */
+export function readLive(out: unknown): { recommendations: unknown[]; steerClear: unknown[] } {
+  const o = (out ?? {}) as Record<string, unknown>;
+  let recs: unknown = o["recommendations"], steer: unknown = o["steerClear"];
+  if (typeof recs === "string") {
+    try {
+      const whole = JSON.parse(`{"recommendations":${recs}}`) as Record<string, unknown>;
+      recs = whole["recommendations"];
+      if (!Array.isArray(steer) || !steer.length) steer = whole["steerClear"] ?? steer;
+    } catch { /* not that shape: listFrom reads what it can */ }
+  }
+  return { recommendations: listFrom(recs, "recommendations"), steerClear: listFrom(steer, "steerClear") };
+}
 /** What came back, by shape only (no copy), for the log. */
 const shapeOf = (out: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries((out ?? {}) as Record<string, unknown>).map(([k, v]) =>
@@ -568,15 +585,13 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
   // text is read as the list it is (listFrom); anything else is asked for once more, and what came back is logged
   // by shape so the next failure can be read.
   let sent = shapeOf(out);   // as the model sent it, before it is read as lists
-  out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
-  out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
+  out = readLive(out) as LiveOut;
   if (!out.recommendations.length) {
     logger.warn({ ship: shipName, sent }, "cabin concierge: live reasoning came back without a list — asking once more");
     try {
       out = await attempt(20_000);
       sent = shapeOf(out);
-      out.recommendations = listFrom(out.recommendations, "recommendations") as LiveOut["recommendations"];
-      out.steerClear = listFrom(out.steerClear, "steerClear") as LiveOut["steerClear"];
+      out = readLive(out) as LiveOut;
     } catch (err) {
       logger.warn({ err }, "cabin concierge: live reasoning second ask failed — serving stored archetype text");
       return null;
