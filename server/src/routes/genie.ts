@@ -139,6 +139,8 @@ async function plannedRowsFor(shipName: string, trip: Pick<TripFacts, "earliest"
  * for) is asked ship by ship instead (Mark's test of 2026-12-05: every ship came back "price unavailable").
  */
 const askedByShip = (trip: Pick<TripFacts, "destination">) => !DESTINATION_CODES[trip.destination];
+/** So is a destination whose answer is too long to read (genie-live LIVE_MAX_PAGES): each ship is asked for her sailings there. */
+const shipByShip = (trip: Pick<TripFacts, "destination">, live: LiveAnswer | null) => live ? !!live.tooWide : askedByShip(trip);
 const SHIP_ASK_CAP = 12;          // ships asked about in one interview, best fit first
 const LINES_ENOUGH = 4;           // stop once this many lines have a fare to show: two picks, the third, one spare
 const codeOf = (shipName: string, carried: Map<string, { code: string; line: string }>) =>
@@ -150,7 +152,7 @@ const liveTrip = (trip: TripFacts) => ({ ...trip, solo: guestsPerRoom(trip) === 
 async function liveFor(trip: TripFacts, shipName?: string): Promise<{ live: LiveAnswer | null; carried: Map<string, { code: string; line: string }> | null }> {
   try {
     const live = await liveSailings(liveTrip(trip));
-    if (!live && shipName && askedByShip(trip)) {
+    if (shipName && shipByShip(trip, live)) {
       // one ship, every room type: her sailing list with a price on each
       const carried = await shipCodes();
       const code = codeOf(shipName, carried);
@@ -200,7 +202,7 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     // length. It answers for the eleven lines it carries; the table answers for the rest.
     let { live, carried } = await liveFor(trip);
     // No destination to ask by: the answer is built ship by ship, as the fit order reaches each one.
-    const byShip = !live && askedByShip(trip);
+    const byShip = shipByShip(trip, live);
     if (byShip) {
       try { carried = await shipCodes(); if (carried.size) live = { complete: false, byShip: new Map(), sailings: 0 }; }
       catch (err) { logger.warn({ err }, "genie: ship codes unavailable, using the table"); carried = null; }
