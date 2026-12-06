@@ -174,6 +174,66 @@ export async function liveSailings(
   return out;
 }
 
+/** Pages read for one ship's sailings in a trip, for each pair of room types: thirty rows covers a month of short sailings. */
+export const SHIP_MAX_PAGES = 3;
+/** The room type's own pair in ROOM_CODE_PAIRS: the one search that answers for the room we are suggesting. */
+export const pairOfRoom = (room: RoomType): readonly [string, string] =>
+  ROOM_CODE_PAIRS.find((p) => p.includes(({ inside: "I", oceanview: "O", balcony: "B", suite: "S" } as const)[room]))!;
+
+/**
+ * One page of ONE ship's sailings in the traveler's dates and length. This is the question for a trip the
+ * destination search cannot be asked ("surprise me" names no destination): Mark's test of 2026-12-05,
+ * anywhere in January for three to five nights, is about 500 rows fleet-wide and 4 to 12 for one ship.
+ */
+export function shipSearchBody(trip: LiveTrip, today: string, page: number, codes: readonly string[], ship: { code: string; line: string }): SearchBody | null {
+  const from = trip.earliest < today ? today : trip.earliest;
+  if (trip.latest < from) return null;
+  return {
+    cruiseLineCodes: [ship.line], shipCodes: [ship.code],
+    earliestStartDate: from, latestStartDate: trip.latest, durationMin: trip.nightsMin, durationMax: trip.nightsMax,
+    roomTypeCategoryCodes: [...codes], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
+  };
+}
+
+const shipCache = new Map<string, { at: number; rows: CruiseApiItem[] }>();
+
+/**
+ * One ship's sailings in the trip, with fares for the room-type pairs asked (all four types by default).
+ * null = the service could not be asked or its first page failed: use the table. Each pair is kept for
+ * six hours, so the pair asked for the ship card is not asked again for her sailing list.
+ */
+export async function shipLiveSailings(
+  trip: LiveTrip, ship: { code: string; line: string },
+  pairs: readonly (readonly [string, string])[] = ROOM_CODE_PAIRS,
+  search: (b: SearchBody) => Promise<{ rows: CruiseApiItem[]; totalResults: number; totalPages: number } | null> = (b) => searchCruiseRows(b),
+  now = new Date(),
+): Promise<LiveSailing[] | null> {
+  const today = now.toISOString().slice(0, 10);
+  const rows: CruiseApiItem[] = [];
+  let answered = false;
+  for (const codes of pairs) {
+    if (!shipSearchBody(trip, today, 1, codes, ship)) return null;
+    const key = [ship.line, ship.code, trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, codes.join("")].join("|");
+    const hit = shipCache.get(key);
+    if (hit && now.getTime() - hit.at < TTL_MS) { rows.push(...hit.rows); answered = true; continue; }
+    const got: CruiseApiItem[] = [];
+    let ok = false;
+    for (let page = 1; page <= SHIP_MAX_PAGES; page++) {
+      const r = await search(shipSearchBody(trip, today, page, codes, ship)!);
+      if (!r) break;
+      ok = true;
+      got.push(...r.rows);
+      if (page >= r.totalPages || r.rows.length === 0) break;
+    }
+    if (!ok) continue;
+    answered = true;
+    if (shipCache.size > 400) shipCache.clear();
+    shipCache.set(key, { at: now.getTime(), rows: got });
+    rows.push(...got);
+  }
+  return answered ? liveSailingsFromRows(rows) : null;
+}
+
 /** Her sailings in a live answer, by any spelling of her name. */
 export function liveSailingsOf(answer: LiveAnswer, shipName: string): LiveSailing[] | null {
   for (const k of shipNameKeys(shipName)) { const l = answer.byShip.get(k); if (l) return l; }

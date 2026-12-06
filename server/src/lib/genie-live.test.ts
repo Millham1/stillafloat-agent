@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { liveSearchBody, liveSailingsFromRows, indexByShip, liveSailings, liveSailingsOf, shownPrice, DESTINATION_CODES, LIVE_MAX_PAGES, ROOM_CODE_PAIRS } from "./genie-live";
+import { shipSearchBody, shipLiveSailings, pairOfRoom, liveSearchBody, liveSailingsFromRows, indexByShip, liveSailings, liveSailingsOf, shownPrice, DESTINATION_CODES, LIVE_MAX_PAGES, ROOM_CODE_PAIRS } from "./genie-live";
 import type { CruiseApiItem } from "./cruise-api-core";
 
 const trip = { earliest: "2027-05-01", latest: "2027-05-30", nightsMin: 6, nightsMax: 8, destination: "s_caribbean" };
@@ -135,4 +135,35 @@ test("one fare reader for every card: the ship card, the sailing list and the pr
   assert.equal(fareAcross([], "balcony").said, "This price is currently unavailable.");
   assert.equal(fareSaid({ price: 900, status: "available" }), null);
   assert.equal(fareAcross([live!.fares.find((f) => f.type === "suite")], "suite").price, 2499);
+});
+
+test("a trip with no destination is asked ship by ship (Mark 2026-12-05: surprise me showed no prices)", async () => {
+  const trip = { earliest: "2027-01-01", latest: "2027-01-31", nightsMin: 3, nightsMax: 5, destination: "surprise" };
+  assert.equal(liveSearchBody(trip, "2026-12-05", 1), null);
+  assert.deepEqual(pairOfRoom("balcony"), ["B", "S"]);
+  assert.deepEqual(pairOfRoom("inside"), ["I", "O"]);
+  assert.deepEqual(shipSearchBody(trip, "2026-12-05", 1, ["B", "S"], { code: "RE", line: "CE" }), {
+    cruiseLineCodes: ["CE"], shipCodes: ["RE"], earliestStartDate: "2027-01-01", latestStartDate: "2027-01-31", durationMin: 3, durationMax: 5,
+    roomTypeCategoryCodes: ["B", "S"], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page: 1, pageSize: 10,
+  });
+  const row = (date: string, code: string, price: number | null) => ({
+    shipHydrated: { fullName: "Celebrity Reflection", cruiseLineCode: "CE" }, cruiseLineCode: "CE", departureDate: date, duration: 4, cruiseType: "OCEAN",
+    roomTypeCategoryCode: code, availabilityStatus: price === null ? "sold_out" : "available", roomPriceWithTaxesFees: price,
+  });
+  let calls = 0;
+  const search = async (b: { roomTypeCategoryCodes?: string[] }) => {
+    calls++;
+    return { rows: (b.roomTypeCategoryCodes ?? []).map((c) => row("2027-01-04", c, c === "O" ? null : 300 + calls)), totalResults: 2, totalPages: 1 } as never;
+  };
+  const now = new Date("2026-12-05T12:00:00Z");
+  const card = await shipLiveSailings(trip, { code: "RE", line: "CE" }, [pairOfRoom("balcony")], search, now);
+  assert.equal(calls, 1);
+  assert.equal(card?.length, 1);
+  assert.equal(card?.[0]?.prices.balcony, 301);
+  // her sailing list asks the other pair only: the balcony pair is remembered
+  const list = await shipLiveSailings(trip, { code: "RE", line: "CE" }, undefined, search, now);
+  assert.equal(calls, 2);
+  assert.deepEqual(Object.keys(list?.[0]?.prices ?? {}).sort(), ["balcony", "inside", "suite"]);
+  // the service gives no answer: null, and the table decides
+  assert.equal(await shipLiveSailings({ ...trip, latest: "2027-01-30" }, { code: "RE", line: "CE" }, undefined, async () => null, now), null);
 });

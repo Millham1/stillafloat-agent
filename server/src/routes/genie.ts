@@ -33,7 +33,7 @@ import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
 import {
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor, shipFit, varyFits,
   type TripFacts, type GenieProfile, ADD_ON_WORD, cleanAddOns } from "../lib/genie-interview";
-import { liveSailings, liveSailingsOf, shownPrice, type LiveAnswer } from "../lib/genie-live";
+import { liveSailings, liveSailingsOf, shownPrice, shipLiveSailings, indexByShip, pairOfRoom, DESTINATION_CODES, type LiveAnswer } from "../lib/genie-live";
 import {
   fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine, fareAcross, soloPriced, withSoloPrices, STUDIO_LINE, type SoloFacts,
   type SailingFares, type SailingRow, type SailingChoice,
@@ -134,9 +134,26 @@ async function plannedRowsFor(shipName: string, trip: Pick<TripFacts, "earliest"
 }
 
 /** The fare service's answer for this trip, and the ships it carries. Either may be null: then the table decides. */
-async function liveFor(trip: TripFacts): Promise<{ live: LiveAnswer | null; carried: Map<string, { code: string; line: string }> | null }> {
+/**
+ * A trip the destination search cannot be asked ("surprise me", or a destination the service has no word
+ * for) is asked ship by ship instead (Mark's test of 2026-12-05: every ship came back "price unavailable").
+ */
+const askedByShip = (trip: Pick<TripFacts, "destination">) => !DESTINATION_CODES[trip.destination];
+const SHIP_ASK_CAP = 12;          // ships asked about in one interview, best fit first
+const LINES_ENOUGH = 4;           // stop once this many lines have a fare to show: two picks, the third, one spare
+const codeOf = (shipName: string, carried: Map<string, { code: string; line: string }>) =>
+  shipNameKeys(shipName).map((k) => carried.get(k)).find(Boolean) ?? null;
+
+async function liveFor(trip: TripFacts, shipName?: string): Promise<{ live: LiveAnswer | null; carried: Map<string, { code: string; line: string }> | null }> {
   try {
     const live = await liveSailings(trip);
+    if (!live && shipName && askedByShip(trip)) {
+      // one ship, every room type: her sailing list with a price on each
+      const carried = await shipCodes();
+      const code = codeOf(shipName, carried);
+      const hers = code ? await shipLiveSailings(trip, code) : null;
+      return hers ? { live: { complete: false, byShip: indexByShip(hers), sailings: hers.length }, carried } : { live: null, carried: null };
+    }
     return { live, carried: live ? await shipCodes() : null };
   } catch (err) {
     logger.warn({ err }, "genie: live sailing search failed, using the table");
@@ -178,7 +195,13 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
 
     // Destination first: ask the fare service for sailings to where they want to go, in their dates and
     // length. It answers for the eleven lines it carries; the table answers for the rest.
-    const { live, carried } = await liveFor(trip);
+    let { live, carried } = await liveFor(trip);
+    // No destination to ask by: the answer is built ship by ship, as the fit order reaches each one.
+    const byShip = !live && askedByShip(trip);
+    if (byShip) {
+      try { carried = await shipCodes(); if (carried.size) live = { complete: false, byShip: new Map(), sailings: 0 }; }
+      catch (err) { logger.warn({ err }, "genie: ship codes unavailable, using the table"); carried = null; }
+    }
 
     // The suggested room's fare across a ship's sailings in their dates: the same Fare the price card shows,
     // figure or not, with the same words when there is none (genie-pricing fareAcross / fareSaid). One
@@ -186,6 +209,24 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     const roomFare = (shipName: string) => {
       const hers = live ? liveSailingsOf(live, shipName) ?? [] : [];
       return fareAcross(hers.map((x) => x.fares.find((f) => f.type === verdict.room)), verdict.room, row.lang);
+    };
+    // Ship by ship: one question each (the suggested room's pair), best fit first, only for a ship our table
+    // says sails the trip, and no more once enough lines have a fare to show or the cap is reached.
+    const asked = new Set<string>(), linesWithFare = new Set<string>();
+    let askedN = 0;
+    const askShip = async (shipName: string, line: string) => {
+      if (!byShip || !live || !carried || asked.has(shipName)) return;
+      if (askedN >= SHIP_ASK_CAP || linesWithFare.size >= LINES_ENOUGH) return;
+      const code = codeOf(shipName, carried);
+      if (!code) return;
+      asked.add(shipName);
+      if (!sailingChoices(await plannedRowsFor(shipName, trip), trip, 1).length) return;
+      askedN++;
+      const hers = await shipLiveSailings(trip, code, [pairOfRoom(verdict.room)]);
+      if (!hers?.length) return;
+      for (const [k, v] of indexByShip(hers)) live.byShip.set(k, v);
+      live.sailings += hers.length;
+      if (roomFare(shipName).price !== null) linesWithFare.add(line);
     };
     // A ship is offered only when she has a sailing inside their dates, at their length, to where they
     // want to go (the same test the sailing list applies after they pick her), AND, Mark 2026-12-03, a
@@ -196,6 +237,7 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
       traits: { food: profile.target.dining, active: profile.target.activity }, profile,
       available: async (ships) => {
         const open = new Set<string>();
+        if (byShip) for (const sh of ships) await askShip(sh.ship, sh.line);
         await Promise.all(ships.map(async (sh) => {
           if (needFare && roomFare(sh.ship).price === null) return;
           if (await sailsTheTrip(sh.ship, trip, live, carried)) open.add(sh.slug);
@@ -256,7 +298,7 @@ router.post("/genie/sailings", async (req: Request, res: Response) => {
     if (!ship) return res.status(404).json({ error: "I do not know that ship." });
 
     // The same answer the ship was offered on: the fare service's sailings when it carries her, our table when not.
-    const { live, carried } = await liveFor(row.trip);
+    const { live, carried } = await liveFor(row.trip, ship.ship);
     const listed = live ? liveSailingsOf(live, ship.ship) : null;
     // Each sailing's price is the room their answers point to, not the interior (Mark, 2026-12-02).
     const sailings: SailingChoice[] = listed ? listed.slice(0, 12).map((x) => ({ ...x, ...shownPrice(x.prices, row.trip!.room, x.fares) }))
