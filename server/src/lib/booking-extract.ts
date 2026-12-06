@@ -13,6 +13,7 @@
 // is honest, a guess is not.
 
 import { llmJson } from "./llm";
+import { applyNclConfirmation, normalizeConfirmation, readNclConfirmation } from "./ncl-confirmation";
 import {
   WHOLE_DOCUMENT_CHARS, cutSections, isDoubleRateTable, joinNotes, rateRowCount, singleBookingMoney, verifyExtraction,
   type AllotmentReview, type CancellationRow, type Deadline,
@@ -49,6 +50,40 @@ export interface ItineraryStop {
 
 /** One guest's price lines as the cruise line's confirmation prints them (Mark 2026-11-09: "the agent was supposed to read the quote, not make assumptions"). */
 export interface GuestPrice { name: string; cruise: number; packaging: number; addons: number; insurance: number; taxes: number; total: number | null; items: string[] }
+/** One guest as a cruise line's individual confirmation prints them. Age is printed; a date of birth is not, and is never made up. */
+export interface ConfirmationGuest {
+  number: number | null; title: string | null; first_name: string | null; middle_name: string | null; last_name: string | null;
+  age: number | null; loyalty_program: string | null; loyalty_tier: string | null; loyalty_number: string | null; travel_protection: string | null;
+}
+/** One row of the confirmation's price table: its printed label, the Total column, and each guest's own figure in guest order. */
+export interface ConfirmationPriceLine { label: string; total: number; per_guest: number[] }
+/**
+ * What an individual confirmation prints in a fixed place and the booking record has no field of its own for, read by the program
+ * (lib/ncl-confirmation.ts), never by a model. Kept whole on the reading (group_intakes.extracted); the accept step files each fact.
+ * `payments_applied.method` is the card brand only ("VISA"): no digit of a card number is ever read into it.
+ */
+export interface PrintedConfirmation {
+  source: "ncl-confirmation";
+  invoice_date: string | null;
+  booking_date: string | null;
+  promo_codes: string[];
+  itinerary_title: string | null;
+  disembark_port: string | null;
+  vacation_start: string | null;
+  vacation_end: string | null;
+  guests: ConfirmationGuest[];
+  price_lines: ConfirmationPriceLine[];
+  payment_schedule: Array<{ label: string; due_date: string | null; due_time: string | null; amount: number | null }>;
+  payments_applied: Array<{ method: string | null; paid_on: string | null; amount: number }>;
+  total_payments_applied: number | null;
+  special_requests: string[];
+}
+/** A guest named on the document. The extras are filled only by a confirmation that prints them. */
+export interface ExtractedTraveler {
+  first_name: string | null; last_name: string | null;
+  middle_name?: string | null; title?: string | null; age?: number | null;
+  loyalty_number?: string | null; loyalty_tier?: string | null; loyalty_program?: string | null;
+}
 export interface BookingExtraction {
   cruise_line: string | null;
   ship_name: string | null;
@@ -84,7 +119,11 @@ export interface BookingExtraction {
   /** The discount printed against the cabin fare on a single booking's confirmation, per guest. */
   discount_per_person?: number | null;
   organizer_name: string | null;
-  travelers: Array<{ first_name: string | null; last_name: string | null }>;
+  travelers: ExtractedTraveler[];
+  /** The cruise line's own protection plan as the document prices it ("NorwegianCare: $75.00 per person"): the file's line_protection. */
+  line_protection?: string | null;
+  /** The printed facts of an individual confirmation read by the program (Norwegian's guest copy). */
+  confirmation?: PrintedConfirmation | null;
   total_price: number | null;
   notes: string | null;
   // Terms (2026-10-05). Dates in these come from code, not from a model.
@@ -270,7 +309,7 @@ const MONTHS: Record<string, number> = {
   enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
 };
 
-/** Accepts YYYY-MM-DD, MM/DD/YYYY, "March 1, 2027", "1 Mar 2027"; anything else → null. */
+/** Accepts YYYY-MM-DD, MM/DD/YYYY, "March 1, 2027", "1 Mar 2027", "24-Jan-2027"; anything else → null. */
 export function normalizeDate(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const s = v.trim();
@@ -288,6 +327,13 @@ export function normalizeDate(v: unknown): string | null {
     if (mo) return ymd(+m[3]!, mo, +m[2]!);
   }
   m = s.match(/^(\d{1,2})\s+(?:de\s+)?([a-záéíóú]+)\.?,?\s+(?:de\s+)?(\d{4})$/i);
+  if (m) {
+    const key = m[2]!.toLowerCase();
+    const mo = MONTHS[key] ?? MONTHS[key.slice(0, 3)];
+    if (mo) return ymd(+m[3]!, mo, +m[1]!);
+  }
+  // Norwegian's confirmation prints "24-Jan-2027" (Mark's own booking, 2026-12-05)
+  m = s.match(/^(\d{1,2})-([a-záéíóú]{3,10})\.?-(\d{4})$/i);
   if (m) {
     const key = m[2]!.toLowerCase();
     const mo = MONTHS[key] ?? MONTHS[key.slice(0, 3)];
@@ -376,8 +422,22 @@ export function normalizeExtraction(raw: unknown): BookingExtraction {
       : x));
   const travelers = list(r["travelers"])
     .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
-    .map((x) => ({ first_name: str(x["first_name"]), last_name: str(x["last_name"]) }))
+    .map((x): ExtractedTraveler => {
+      // what a confirmation read by the program added (a stored reading comes back through here on accept); a model's answer has none of these
+      const age = normalizeInt(x["age"]);
+      const extras: Array<[keyof ExtractedTraveler, string | null]> = [
+        ["middle_name", str(x["middle_name"])], ["title", str(x["title"])], ["loyalty_number", str(x["loyalty_number"])],
+        ["loyalty_tier", str(x["loyalty_tier"])], ["loyalty_program", str(x["loyalty_program"])],
+      ];
+      return {
+        first_name: str(x["first_name"]), last_name: str(x["last_name"]),
+        ...Object.fromEntries(extras.filter(([, v]) => v !== null)),
+        ...(age !== null && age <= 130 ? { age } : {}),
+      };
+    })
     .filter((x) => x.first_name || x.last_name);
+  const confirmation = normalizeConfirmation(r["confirmation"]);
+  const lineProtection = str(r["line_protection"]);
   // "Cruise Only" is the package type, not something the guest gets; "Group Dining: Early Dining" is a group setting,
   // not a perk — both go to the notes instead (Mark's MSC quotator, 2026-10-19). The quote's header block is no perk list
   // either: the box also wrote "Packages: Cruise Only" and "Group Classification: Affinity" as amenities, and could as well
@@ -489,6 +549,8 @@ export function normalizeExtraction(raw: unknown): BookingExtraction {
     amenities,
     organizer_name: str(r["organizer_name"]),
     travelers,
+    ...(lineProtection ? { line_protection: lineProtection } : {}),
+    ...(confirmation ? { confirmation } : {}),
     total_price: normalizeMoney(r["total_price"]),
     notes: joinNotes([str(r["notes"]), ...extraNotes]),
     deposit_timing: timing === "at_booking" || timing === "by_date" ? timing : null,
@@ -537,6 +599,28 @@ export function travelRowsFromExtraction(x: BookingExtraction): Array<Record<str
 /** The cabins to open on the group from the category lines (one row per cabin). */
 export function cabinRowsFromExtraction(x: BookingExtraction, kind: "group" | "individual"): Array<Record<string, unknown>> {
   const rows: Array<Record<string, unknown>> = [];
+  // A confirmation read by the program is ONE booked stateroom: its number, its category code, the reservation number, and the booking's printed
+  // Gross Total as the cabin's price (the guests pay different amounts, so it is never "one guest's price × 2"). No deposit is printed, so none is set.
+  // Every guest carrying the line's travel protection, with a Travel Protection amount printed, is insurance accepted.
+  if (kind === "individual" && x.confirmation) {
+    const c = x.confirmation, cat = x.cabin_categories[0];
+    const protection = c.price_lines.find((p) => /^travel protection$/i.test(p.label));
+    const insured = c.guests.length > 0 && c.guests.every((g) => !!g.travel_protection) && !!protection && protection.total > 0;
+    return [{
+      cabin_num: x.cabin_number ?? null,
+      category: cat?.category ?? null,
+      category_code: cat?.code ?? null,
+      price_total: x.total_price,
+      deposit_amount: null,
+      status: "booked",
+      booking_number: x.booking_number,
+      ...(insured ? { insurance: "accepted" } : {}),
+      notes: joinNotes([
+        c.special_requests.length ? `Special requests on the confirmation: ${c.special_requests.join("; ")}` : null,
+        c.promo_codes.length ? `Promo codes: ${c.promo_codes.join(", ")}` : null,
+      ]),
+    }];
+  }
   for (const c of x.cabin_categories) {
     const n = kind === "individual" ? 1 : c.count ?? 0;
     for (let i = 0; i < n; i++) {
@@ -746,6 +830,20 @@ async function readBySection(text: string, kind: "group" | "individual", ask: As
   return merged;
 }
 
+/**
+ * A raw read → the checked booking record. Pure: the tidy-up, the gate (booking-terms verifyExtraction), and then, for an INDIVIDUAL booking
+ * whose document is a Norwegian confirmation, the facts that confirmation prints in a fixed place laid over the read (lib/ncl-confirmation.ts).
+ * Any other document, and every group contract or quote, leaves here exactly as the gate left it.
+ */
+export function finishRead(raw: Record<string, unknown>, warnings: string[], text: string, kind: "group" | "individual"): BookingExtraction {
+  const checked = verifyExtraction(normalizeExtraction({ ...raw, warnings }), text);
+  const printed = kind === "individual" ? readNclConfirmation(text) : null;
+  return printed ? applyNclConfirmation(checked, printed) : checked;
+}
+
+/** Who read a document no AI was asked about. */
+export const READ_BY_PROGRAM = "the program, from the printed layout (no AI)";
+
 export async function extractBooking(
   text: string,
   kind: "group" | "individual",
@@ -754,10 +852,20 @@ export async function extractBooking(
   const providers: ReaderProvider[] = [];
   const warnings: string[] = [];
   let raw: Record<string, unknown>;
+  // An individual Norwegian confirmation prints every fact of the booking in a fixed place, and the program reads all of it (Mark's own booking,
+  // 2026-12-05: the AI read lost the travelers, the prices and the reservation number). When nothing the layout promises is missing, no AI is
+  // asked at all: the read is instant, costs nothing and is the same every time. When something IS missing (air or a hotel on the guest rows, a
+  // changed layout) the AI reads the document as before and the printed facts go over its answer; if the AI cannot answer, the printed facts stand.
+  const printed = kind === "individual" ? readNclConfirmation(text) : null;
+  if (printed && printed.missing.length === 0) {
+    onProviders?.(providers);
+    return finishRead({}, warnings, text, kind);
+  }
   // A GROUP quote is always read by section (2026-10-18/19: Mark's real MSC quotator — 2 pages, 3,433 characters, 12 rate
   // rows — asked whole produced a ~2,000-token answer that the AI box writes at ~10 tokens/s; our 240-second patience
   // cut it at 85% and the Claude fallback had no balance). Focused questions keep every answer short; only a short
   // INDIVIDUAL confirmation is read in one call.
+  try {
   if (kind !== "group" && text.length <= WHOLE_DOCUMENT_CHARS) {
     raw = await llmJson<Record<string, unknown>>({
       job: "groups.extract",
@@ -810,6 +918,12 @@ export async function extractBooking(
     };
     raw = await readBySection(text, kind, ask);
   }
+  } catch (err) {
+    // a Norwegian confirmation the AI could not read at all still has what the program read from its printed layout
+    if (!printed) throw err;
+    warnings.push(`The AI could not read this confirmation (${err instanceof Error ? err.message : String(err)}); only what the program read from the printed layout is filled in.`);
+    raw = {};
+  }
   onProviders?.(providers);
-  return verifyExtraction(normalizeExtraction({ ...raw, warnings }), text);
+  return finishRead(raw, warnings, text, kind);
 }

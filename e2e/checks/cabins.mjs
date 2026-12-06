@@ -932,4 +932,49 @@ export default [
       t.equal(t.success(await t.get("/api/genie/leads", { auth: true })).leads.length, list.leads.length, "the refused deletes changed the number of files");
     },
   },
+  {
+    id: "cabins.leads-are-marks-only",
+    basis: "ruling: Mark 2026-12-05 — 'we need to build a leads page in my dashboard' and 'we also need to store the info derived from the room concierge or cruise genie when they commit to talking to me'. code: server/src/routes/leads.ts — GET /leads, POST and DELETE /leads/:id answer only to Mark's token; every lead says who, which door they came through and where Mark is with them; a finished Cruise Genie file is a lead and carries its file.",
+    title: "The Leads page opens only with Mark's token, every lead says who it is and which door they came through, every Cruise Genie file sent to Mark is on it with what they told the Genie, and a bad change or delete is refused",
+    covers: ["GET /api/leads", "POST /api/leads/:id", "DELETE /api/leads/:id"],
+    modes: ["dev"],
+    devOnlyBecause: "the refusal probes on the change and delete routes are POSTs and DELETEs, and prod sweeps are read-only",
+    run: async (t) => {
+      t.status(await t.get("/api/leads"), 401);
+      const list = t.success(await t.get("/api/leads", { auth: true }));
+      t.ok(Array.isArray(list.leads), "the leads list is not a list");
+      const STATUSES = ["new", "contacted", "quoted", "booked", "closed"];
+      const DOORS = ["genie", "room-concierge", "contact-form", "group-page", "paperwork"];
+      for (const l of list.leads) {
+        t.fields(l, ["id", "status", "name", "email", "created_at", "source", "source_label", "ask"], "a lead");
+        t.ok(STATUSES.includes(l.status), `lead ${l.id}: unknown status "${l.status}"`);
+        t.ok(DOORS.includes(l.source), `lead ${l.id}: unknown door "${l.source}"`);
+        t.ok(Array.isArray(l.told), `lead ${l.id}: what they told us is not a list`);
+        if (l.genie_id) t.ok(l.told.some((x) => /Cruise Genie/.test(x.title) && x.rows.some(([k]) => k === "Travelers")), `lead ${l.id} is a Cruise Genie lead but does not carry the Genie's file`);
+        if (l.source === "genie" && !l.genie_id) t.ok(typeof l.missing === "string" && l.missing.length > 0, `lead ${l.id}: its Genie file is gone and the lead does not say so`);
+      }
+      // every Genie file that was sent to Mark is a lead
+      const files = t.success(await t.get("/api/genie/leads", { auth: true })).leads.filter((f) => f.status !== "started");
+      const onList = new Set(list.leads.map((l) => l.genie_id).filter(Boolean));
+      for (const f of files) t.ok(onList.has(f.id), `the Cruise Genie file of ${f.name} (${f.id}) was sent to Mark but is not on the Leads page`);
+      t.observe("leads", list.leads.length, "info");
+      t.observe("leads from the Cruise Genie", onList.size, "info");
+      t.status(await t.send("POST", "/api/leads/00000000-0000-4000-8000-000000000000", { body: { status: "booked" } }), 401);
+      const badId = await t.send("POST", "/api/leads/not-a-lead", { auth: true, body: { status: "booked" } });
+      t.ok(badId.status === 400 && badId.json?.success === false, `a change to a lead id that is not an id should be 400: ${badId.describe()}`);
+      const badStatus = await t.send("POST", "/api/leads/00000000-0000-4000-8000-000000000000", { auth: true, body: { status: "finished" } });
+      t.ok(badStatus.status === 400 && /status/i.test(badStatus.json?.error || ""), `an unknown status should be 400: ${badStatus.describe()}`);
+      const nothing = await t.send("POST", "/api/leads/00000000-0000-4000-8000-000000000000", { auth: true, body: {} });
+      t.ok(nothing.status === 400 && /nothing to change/i.test(nothing.json?.error || ""), `a change with nothing in it should be 400: ${nothing.describe()}`);
+      const noLead = await t.send("POST", "/api/leads/00000000-0000-4000-8000-000000000000", { auth: true, body: { status: "booked" } });
+      t.ok(noLead.status === 404, `a change to a lead that does not exist should be 404: ${noLead.describe()}`);
+      // No real lead is deleted here: the gate never invents a person to delete.
+      t.status(await t.send("DELETE", "/api/leads/00000000-0000-4000-8000-000000000000"), 401);
+      const delBadId = await t.send("DELETE", "/api/leads/not-a-lead", { auth: true });
+      t.ok(delBadId.status === 400 && delBadId.json?.success === false, `deleting a lead id that is not an id should be 400: ${delBadId.describe()}`);
+      const delGone = await t.send("DELETE", "/api/leads/00000000-0000-4000-8000-000000000000", { auth: true });
+      t.ok(delGone.status === 404, `deleting a lead that does not exist should be 404: ${delGone.describe()}`);
+      t.equal(t.success(await t.get("/api/leads", { auth: true })).leads.length, list.leads.length, "the refused changes and deletes changed the number of leads");
+    },
+  },
 ];

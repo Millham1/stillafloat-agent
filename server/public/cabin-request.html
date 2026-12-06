@@ -116,6 +116,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;
 const P = new URLSearchParams(location.search);
 const ship = (P.get("ship") || "").trim();
 const cabins = (P.get("cabins") || "").trim();
+/* the Room Concierge visit these picks came from, so Mark sees the answers that led to them */
+const visit = (P.get("s") || "").trim();
 
 const picksEl = document.getElementById("picks");
 // URL values are untrusted: escape before they touch innerHTML (e2e cabins.request-page-escapes-link-text, 2026-10-08).
@@ -176,6 +178,7 @@ document.getElementById("crForm").addEventListener("submit", async e => {
         first_name: firstName, last_name: lastName, email,
         num_travelers: parseInt(numTrav), travel_dates: dates,
         referral_source: "cabin-concierge",
+        concierge_session: visit || null,
         notes: (context + (notes ? "\n" + notes : "")).slice(0, 1000),
         "cf-turnstile-response": turnstileToken || null,
       }),

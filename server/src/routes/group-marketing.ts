@@ -470,7 +470,7 @@ router.post("/group-page/:code/interest", async (req: Request, res: Response) =>
         first_name: first, last_name: last, email, phone,
         destination: `${group.ship_name ?? "Group cruise"} — ${guestGroupName(group)}`,
         preferred_lang: lang, num_travelers: guests, cruise_line_pref: group.cruise_line ?? null,
-        referral_source: "group-page",
+        referral_source: "group-page", source: "group-page",
         notes: `Group: ${guestGroupName(group)}. ${text(body["note"], 800)}`.trim(),
         status: "new",
       }).select("id").maybeSingle();

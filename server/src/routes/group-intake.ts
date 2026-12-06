@@ -6,9 +6,10 @@ import { logger } from "../lib/logger";
 import { withDisplayNames } from "../lib/group-marketing";
 import { CHILDREN, GROUP_COLUMNS, groupDateProblem, missingSchedule, pickWritable, publicGroupRow, slugify, withGroupDeposit, withTravelUnit } from "../lib/group-file";
 import {
-  MAX_PDF_BYTES, cabinRowsFromExtraction, travelRowsFromExtraction, describeProviders, extractBooking, extractPdfText, foundFields, normalizeExtraction,
+  MAX_PDF_BYTES, READ_BY_PROGRAM, cabinRowsFromExtraction, travelRowsFromExtraction, describeProviders, extractBooking, extractPdfText, foundFields, normalizeExtraction,
   type BookingExtraction, type ReaderProvider,
 } from "../lib/booking-extract";
+import { confirmationTerms, paymentRowsFromConfirmation, travelerNote } from "../lib/ncl-confirmation";
 import { registerPdfReader } from "../lib/line-protection";
 import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusions";
 
@@ -91,7 +92,8 @@ async function processIntake(id: string): Promise<void> {
     let providers: ReaderProvider[] = [];
     const read = await extractBooking(text, intake.booking_kind, (ps) => { providers = ps; });
     const extracted = applyPackageInclusions(read, await packageRows(read));
-    const reader = describeProviders(providers);
+    // a confirmation the program read whole from its printed layout asked no AI at all
+    const reader = providers.length === 0 && extracted.confirmation ? READ_BY_PROGRAM : describeProviders(providers);
     await setStatus(id, { status: "ready", extracted, model: reader });
     logger.info({ intake: id, found: foundFields(extracted).length, warnings: extracted.warnings.length, chars: text.length, reader }, "booking intake read");
   } catch (err) {
@@ -252,11 +254,15 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
         cancellation_note: extracted.cancellation_note,
         deadlines: extracted.deadlines,
         ...(extracted.group_dining ? { dining: extracted.group_dining } : {}),
+        // An individual confirmation read by the program: what it prints that the file has no column for (booking and invoice dates, promo
+        // codes, special requests, each guest's price lines, the payment schedule and the payments applied). No guest names, ages or loyalty
+        // numbers here: those go on the traveler rows below.
+        ...(extracted.confirmation ? { confirmation: confirmationTerms(extracted.confirmation), total_price: extracted.total_price } : {}),
       },
     };
     // Anything the confirmation form left out but the document said still goes on the file.
     for (const k of ["cruise_line", "ship_name", "sail_date", "return_date", "nights", "embark_port", "group_number", "cabins_held",
-      "deposit_per_person", "deposit_due", "names_due", "final_payment_due", "recall_date", "organizer_name"] as const) {
+      "deposit_per_person", "deposit_due", "names_due", "final_payment_due", "recall_date", "organizer_name", "line_protection"] as const) {
       const v = (extracted as unknown as Row)[k];
       if ((groupRow[k] === undefined || groupRow[k] === null || groupRow[k] === "") && v !== null && v !== undefined) groupRow[k] = v;
     }
@@ -288,9 +294,12 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
 
     // Travelers named on an individual confirmation go straight onto the file.
     if (intake.booking_kind === "individual" && extracted.travelers.length) {
+      // A confirmation that prints them also gives the middle name and the loyalty number; the tier and the printed age go in the note.
+      // The age is printed, a date of birth is not: dob stays empty for the traveler to give.
       const rows = extracted.travelers.map((t, i) => ({
         group_id: group.id, cabin_id: cabinRows[0]?.id ?? null, is_lead: i === 0,
         first_name: t.first_name, last_name: t.last_name, lang: intake.lang === "es" ? "es" : "en",
+        middle_name: t.middle_name ?? null, loyalty_number: t.loyalty_number ?? null, notes: travelerNote(t, extracted.confirmation),
       }));
       const { error: te } = await db().from("group_travelers").insert(rows);
       if (te) throw new Error(`group_travelers: ${te.message}`);
@@ -309,7 +318,8 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     }
 
     // Payment schedule from the dates we now have.
-    const schedule = missingSchedule({ group, cabins: cabinRows, payments: [] });
+    // A confirmation's PAYMENTS APPLIED lines are marked on it: a payment for a scheduled amount pays that line, any other is its own paid line.
+    const schedule = paymentRowsFromConfirmation(extracted, missingSchedule({ group, cabins: cabinRows, payments: [] }), { group_id: group.id, cabin_id: cabinRows[0]?.id ?? null });
     if (schedule.length) {
       const { error: pe } = await db().from("group_payments").insert(schedule);
       if (pe) throw new Error(`group_payments: ${pe.message}`);

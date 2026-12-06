@@ -42,6 +42,7 @@ import groupJourneyRouter from "./group-journey";
 import groupAnalyticsRouter from "./group-analytics";
 import myCruiseRouter from "./my-cruise";
 import genieRouter from "./genie";
+import leadsRouter from "./leads";
 
 const router: IRouter = Router();
 
@@ -87,6 +88,7 @@ router.use(groupJourneyRouter); // likewise: its DELETE /groups/:id/journey/simu
 router.use(groupAnalyticsRouter); // before groupsRouter: its GET /groups/:id would read "analytics" as a group id
 router.use(myCruiseRouter);
 router.use(genieRouter); // the Vacation Genie: the single-booking interview (public, by the interview's own key) and Mark's list of files
+router.use(leadsRouter); // the Leads page: everyone who asked to hear from Mark, from any front door (Mark's token only)
 router.use(groupsRouter);
 
 export default router;

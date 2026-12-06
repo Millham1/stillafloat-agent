@@ -783,7 +783,7 @@ class RoomConciergeFlow {
         <p>Send them over and I'll check the pick, the price, and the itinerary before you book a thing.</p>
         <a class="re-btn yes" style="text-decoration:none;display:inline-block"
           onclick="RC.captureSent()"
-          href="/cabin-request.html?ship=${encodeURIComponent(this.roomsShip)}&cabins=${encodeURIComponent([...this.picked].join(","))}">Send my picks</a></div>`
+          href="/cabin-request.html?ship=${encodeURIComponent(this.roomsShip)}&cabins=${encodeURIComponent([...this.picked].join(","))}&s=${encodeURIComponent(this.sessionId||"")}">Send my picks</a></div>`
       : this.cta();
     /* When we could not serve the room TYPE that was asked for, the API says so in
        `note` — the ship genuinely has none, we have not researched that type there
@@ -904,7 +904,7 @@ class RoomConciergeFlow {
       <h3>Want a second set of eyes before you book?</h3>
       <p>Send over what you told me and I'll give the pick, the price, and the itinerary a proper
       read — before money, vacation time, and patience get wasted. No fee, no pressure.</p>
-      <a class="re-btn yes" style="text-decoration:none;display:inline-block" href="/cabin-request.html">Send it over — I'll take a look</a>
+      <a class="re-btn yes" style="text-decoration:none;display:inline-block" href="/cabin-request.html?s=${encodeURIComponent(this.sessionId||"")}">Send it over — I'll take a look</a>
     </div>`;
   }
 }

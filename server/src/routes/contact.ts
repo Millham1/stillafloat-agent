@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { getSupabase } from "../lib/persistence";
 import { logger } from "../lib/logger";
 import { sendMail } from "../lib/mailer";
+import { conciergeRef } from "../lib/leads";
 import { verifyTurnstile } from "../lib/turnstile";
 import { clientIp } from "../lib/client-ip";
 
@@ -195,9 +196,16 @@ router.post("/contact", async (req: Request, res: Response) => {
 
     // ── Insert into Supabase ──────────────────────────────────────
     const supabase = getSupabase();
+    const fromConcierge = (prospect.referral_source ?? "").startsWith("cabin-concierge");   // the English and the Spanish lead form
     const { error: insertErr } = await supabase
       .from("prospects")
-      .insert(prospect);
+      // which front door (0082): the Room Concierge's lead form says so and sends the id of the visit, so the Leads page can
+      // show what they told the Concierge. The visit row itself still holds no name; the link is kept here, on the lead.
+      .insert({
+        ...prospect,
+        source: fromConcierge ? "room-concierge" : "contact-form",
+        source_ref: fromConcierge ? conciergeRef(body.concierge_session) : null,
+      });
 
     if (insertErr) {
       logger.error({ err: insertErr }, "Prospect insert failed");

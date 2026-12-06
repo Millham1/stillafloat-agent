@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -132,7 +132,10 @@ const usd = (n: unknown) => (typeof n === "number" ? `$${n.toLocaleString("en-US
 export default function GroupIntake() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const [kind, setKind] = useState<"group" | "individual">("group");
+  // Opened from a lead (?lead=…, Mark 2026-12-05): the cruise line's confirmation for that person. It is an individual booking, and once
+  // saved the lead points at the booking file.
+  const leadId = useMemo(() => new URLSearchParams(window.location.search).get("lead"), []);
+  const [kind, setKind] = useState<"group" | "individual">(leadId ? "individual" : "group");
   const [lang, setLang] = useState<"en" | "es" | "both">("en");
   const [uploading, setUploading] = useState(false);
   // The read is kept in the address (?intake=…) so leaving the page, or a reload,
@@ -170,6 +173,8 @@ export default function GroupIntake() {
   });
   const intake = data?.intake;
   const found = new Set(data?.found ?? []);
+  // the cruise line's own printed facts on a single booking's confirmation (lib/ncl-confirmation.ts), when the read has them
+  const confirmation = (form.confirmation && typeof form.confirmation === "object" ? form.confirmation : null) as Row | null;
   const shownKeys = [...FIELDS.map((f) => f.key), "cabin_categories", "amenities", "guest_inclusions", "itinerary", "allotment_reviews", "cancellation_schedule", "travel_package"];
   const foundShown = shownKeys.filter((k) => found.has(k)).length;
 
@@ -234,6 +239,7 @@ export default function GroupIntake() {
       // The group exists from here on. Keep a link to it on the page, then go there; if the jump does not happen the link is what is left.
       setSaved(String(r.group.id));
       toast({ title: "Group file opened", description: `${r.cabins} cabin${r.cabins === 1 ? "" : "s"} and ${r.payments} payment line${r.payments === 1 ? "" : "s"} created.` });
+      if (leadId) await api(`/leads/${leadId}`, "POST", { booking_id: r.group.id }).catch((e: Error) => toast({ title: "The booking is saved, but the lead was not linked to it", description: e.message }));
       navigate(`/groups/${r.group.id}`);
     } catch (e) {
       const already = (e as ApiError).body?.group_id;
@@ -575,7 +581,38 @@ export default function GroupIntake() {
                 {Array.isArray(form.travelers) && form.travelers.length > 0 && (
                   <div>
                     <div className="text-xs text-muted-foreground mb-1">Travelers named</div>
-                    <ul className="list-disc pl-5">{(form.travelers as Row[]).map((t, i) => <li key={i}>{[t.first_name, t.last_name].filter(Boolean).join(" ")}</li>)}</ul>
+                    <ul className="list-disc pl-5">{(form.travelers as Row[]).map((t, i) => <li key={i}>{[
+                      [t.first_name, t.middle_name, t.last_name].filter(Boolean).join(" "),
+                      typeof t.age === "number" ? `age ${t.age}` : null,
+                      t.loyalty_number ? `${t.loyalty_program ?? "loyalty"} ${t.loyalty_number}${t.loyalty_tier ? ` (${String(t.loyalty_tier).toLowerCase()})` : ""}` : null,
+                    ].filter(Boolean).join(" · ")}</li>)}</ul>
+                  </div>
+                )}
+                {/* A single booking's confirmation (Mark 2026-12-05): the facts the cruise line printed that the fields above have no box for.
+                    Shown for checking; they are saved onto the booking file from the read itself. */}
+                {(form.booking_number || form.cabin_number || typeof form.total_price === "number" || confirmation) && (
+                  <div data-testid="intake-confirmation">
+                    <div className="text-xs text-muted-foreground mb-1">From the confirmation</div>
+                    <ul className="list-disc pl-5">
+                      {form.booking_number && <li>Reservation {String(form.booking_number)}</li>}
+                      {form.cabin_number && <li>Stateroom {String(form.cabin_number)}{(form.cabin_categories as Row[] | undefined)?.[0]?.code ? ` · category ${(form.cabin_categories as Row[])[0]!.code}` : ""}</li>}
+                      {typeof form.total_price === "number" && <li>Total for the booking {usd(form.total_price)}</li>}
+                      {confirmation?.booking_date && <li>Booked {String(confirmation.booking_date)}</li>}
+                      {(confirmation?.payment_schedule as Row[] | undefined)?.map((p, i) => <li key={`s${i}`}>{String(p.label ?? "Payment").toLowerCase().replace(/^./, (c) => c.toUpperCase())} due {String(p.due_date ?? "")}: {usd(p.amount)}</li>)}
+                      {(confirmation?.payments_applied as Row[] | undefined)?.map((p, i) => <li key={`p${i}`}>Paid {usd(p.amount)} on {String(p.paid_on ?? "")}{p.method ? ` by ${p.method}` : ""}</li>)}
+                      {Array.isArray(confirmation?.promo_codes) && confirmation.promo_codes.length > 0 && <li>Promo codes: {(confirmation.promo_codes as string[]).join(", ")}</li>}
+                      {Array.isArray(confirmation?.special_requests) && confirmation.special_requests.length > 0 && <li>Special requests: {(confirmation.special_requests as string[]).join("; ")}</li>}
+                    </ul>
+                    {Array.isArray(confirmation?.price_lines) && confirmation.price_lines.length > 0 && (
+                      <table className="mt-2 text-sm">
+                        <thead><tr><th className="text-left pr-4 font-medium">Price line</th><th className="text-right pr-4 font-medium">Total</th>
+                          {((confirmation.price_lines as Row[])[0]!.per_guest as number[] | undefined ?? []).map((_, i) => <th key={i} className="text-right pr-4 font-medium">Guest {i + 1}</th>)}</tr></thead>
+                        <tbody>{(confirmation.price_lines as Row[]).map((l, i) => (
+                          <tr key={i}><td className="pr-4">{String(l.label)}</td><td className="text-right pr-4">{usd(l.total)}</td>
+                            {((l.per_guest as number[] | undefined) ?? []).map((n, j) => <td key={j} className="text-right pr-4">{usd(n)}</td>)}</tr>
+                        ))}</tbody>
+                      </table>
+                    )}
                   </div>
                 )}
               </CardContent>
