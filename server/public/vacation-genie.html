@@ -862,6 +862,10 @@ function longDate(iso){
    words for it (lib/genie-pricing.ts fareSaid: "Sold Out." or "This price is currently unavailable."),
    then what happens next. Nothing else on this page words a missing fare. */
 const NO_FARE_NEXT="I'll check what I can get.";
+/* What a ship card or sailing list figure covers. forOne (lib/genie-pricing soloFare): one guest alone in the room,
+   the single supplement in it (Mark, 2026-12-05: a solo traveler was shown the per-person fare for two). */
+function basisWords(f){ return f&&f.forOne?"for one guest":(f&&f.basis==="room"?"for two":"per person"); }
+function taxWords(f){ return f&&f.forOne?"single supplement, taxes and fees included":"taxes and fees included"; }
 function noFare(fa){ return (fa&&fa.said)||"This price is currently unavailable."; }
 function money(n){ return "$"+Number(n).toLocaleString("en-US"); }
 function todayIso(){ return new Date().toISOString().slice(0,10); }
@@ -1348,7 +1352,7 @@ class VacationGenieFlow {
     const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
       <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} nights`:""}</b>
       ${x.ports.length?`<span class="p">${x.ports.map(esc).join(" · ")}</span>`:""}</span>
-      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${x.basis==="room"?"for two":"per person"}</span><span class="ft">taxes and fees included</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">${ROOM_WORD[x.wantedMissing]}: ${x.wantedSaid||noFare(null)}</span>`:""}</span>`:""}</button>`).join("");
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} from</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${basisWords(x)}</span><span class="ft">${taxWords(x)}</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">${ROOM_WORD[x.wantedMissing]}: ${x.wantedSaid||noFare(null)}</span>`:""}</span>`:""}</button>`).join("");
     this.stageEl.innerHTML=`
       <div class="stage-head"><p class="re-progress">Your sailing · ${esc(s.ship)}</p>
       <h2 class="q">Pick the one that fits your calendar.</h2></div>
@@ -1395,7 +1399,7 @@ class VacationGenieFlow {
      in their dates when the fare service lists one (Mark, 2026-12-02). */
   roomLine(s){
     const ty=this.roomPointed(), f=s.roomFrom;
-    const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${f.basis==="room"?"for two":"per person"}</b>, taxes and fees included.`:"";
+    const price=f&&f.type===ty?` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${basisWords(f)}</b>, ${taxWords(f)}.`:"";
     return `<p class="vg-roomline"><b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b> ${esc(this.roomWhy)}${price}</p>`;
   }
   /* Her itinerary on the ship card: the sailing the card's price belongs to, port by port. */
@@ -1408,7 +1412,7 @@ class VacationGenieFlow {
   }
   roomPrice(s){
     const ty=this.roomPointed(), f=s.roomFrom, w=ROOM_WORD[ty];
-    if(f&&f.type===ty&&f.price!=null) return `<p class="vg-roomprice"><span>${w} from</span><b>${money(f.price)}</b><em>${f.basis==="room"?"for two":"per person"}, taxes and fees included</em></p>`;
+    if(f&&f.type===ty&&f.price!=null) return `<p class="vg-roomprice"><span>${w} from</span><b>${money(f.price)}</b><em>${basisWords(f)}, ${taxWords(f)}</em></p>`;
     return `<p class="vg-roomprice"><span>${w}</span><b class="vg-nofare">${noFare(f&&f.type===ty?f:null)}</b><em>${NO_FARE_NEXT}</em></p>`;
   }
   roomTop(){ const ty=this.roomPointed(), w=ROOM_WORD[ty];

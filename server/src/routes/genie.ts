@@ -144,14 +144,17 @@ const LINES_ENOUGH = 4;           // stop once this many lines have a fare to sh
 const codeOf = (shipName: string, carried: Map<string, { code: string; line: string }>) =>
   shipNameKeys(shipName).map((k) => carried.get(k)).find(Boolean) ?? null;
 
+/** The trip as the fare service is asked it: one guest alone in the room is asked, and shown, for one guest. */
+const liveTrip = (trip: TripFacts) => ({ ...trip, solo: guestsPerRoom(trip) === 1 });
+
 async function liveFor(trip: TripFacts, shipName?: string): Promise<{ live: LiveAnswer | null; carried: Map<string, { code: string; line: string }> | null }> {
   try {
-    const live = await liveSailings(trip);
+    const live = await liveSailings(liveTrip(trip));
     if (!live && shipName && askedByShip(trip)) {
       // one ship, every room type: her sailing list with a price on each
       const carried = await shipCodes();
       const code = codeOf(shipName, carried);
-      const hers = code ? await shipLiveSailings(trip, code) : null;
+      const hers = code ? await shipLiveSailings(liveTrip(trip), code) : null;
       return hers ? { live: { complete: false, byShip: indexByShip(hers), sailings: hers.length }, carried } : { live: null, carried: null };
     }
     return { live, carried: live ? await shipCodes() : null };
@@ -225,7 +228,7 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
       asked.add(shipName);
       if (!sailingChoices(await plannedRowsFor(shipName, trip), trip, 1).length) return;
       askedN++;
-      const hers = await shipLiveSailings(trip, code, [pairOfRoom(verdict.room)]);
+      const hers = await shipLiveSailings(liveTrip(trip), code, [pairOfRoom(verdict.room)]);
       if (!hers?.length) return;
       for (const [k, v] of indexByShip(hers)) live.byShip.set(k, v);
       live.sailings += hers.length;

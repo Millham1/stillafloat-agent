@@ -15,7 +15,7 @@
 
 import { searchCruiseRows, type SearchBody } from "./cruise-api";
 import { shipNameKeys, type CruiseApiItem } from "./cruise-api-core";
-import { PRICE_BASIS, fareOfRow, betterFare, fareSaid, ROOM_TYPE_ORDER, type Fare, type SailingChoice, type RoomType } from "./genie-pricing";
+import { PRICE_BASIS, DOUBLE_ONLY, soloFare, fareOfRow, betterFare, fareSaid, ROOM_TYPE_ORDER, type Fare, type SailingChoice, type RoomType } from "./genie-pricing";
 
 /** The Genie's destination words in the fare service's own codes (GET /destinations, read 2026-11-27). */
 export const DESTINATION_CODES: Record<string, string> = {
@@ -46,7 +46,21 @@ const TYPE_ORDER: readonly RoomType[] = ["inside", "oceanview", "balcony", "suit
  */
 export const ROOM_CODE_PAIRS: readonly (readonly [string, string])[] = [["I", "O"], ["B", "S"]];
 
-export interface LiveTrip { earliest: string; latest: string; nightsMin: number; nightsMax: number; destination: string }
+export interface LiveTrip {
+  earliest: string; latest: string; nightsMin: number; nightsMax: number; destination: string;
+  /** One guest alone in the room: every fare is asked and shown for one guest (genie-pricing soloFare). */
+  solo?: boolean;
+}
+
+/**
+ * The lines the service refuses a one-guest question for (HTTP 422, read 2026-12-05). Its one-guest answer to
+ * a destination simply leaves them out (233 rows for two, 195 for one, the 38 missing all theirs), so a solo
+ * trip asks for them separately, for two; the service takes at most two line codes in one search. MSC, the
+ * third line with no one-guest fare, comes back in the one-guest answer with its fare for two.
+ */
+export const SOLO_REFUSED_LINES: readonly string[] = ["CO", "HA"];
+/** Pages read for those two lines, for each pair of room types. */
+export const SOLO_EXTRA_PAGES = 3;
 
 /** A sailing as the fare service lists it: the choice the page shows, plus whose it is and the interior fare. */
 export interface LiveSailing extends SailingChoice {
@@ -64,6 +78,8 @@ export interface LiveSailing extends SailingChoice {
   fares: Fare[];
   /** What that figure covers for this line. */
   basis: "per-person" | "room" | "unconfirmed";
+  /** Every fare here is for one guest alone in the room: the page says "for one guest", not "per person". */
+  forOne?: boolean;
 }
 
 /**
@@ -71,21 +87,22 @@ export interface LiveSailing extends SailingChoice {
  * "surprise me" names no destination, and a window that is already over has nothing to search.
  * The service refuses a start date before today (HTTP 422), so the window is pulled up to today.
  */
-export function liveSearchBody(trip: LiveTrip, today: string, page: number, codes: readonly string[] = ROOM_CODE_PAIRS[0]!): SearchBody | null {
+export function liveSearchBody(trip: LiveTrip, today: string, page: number, codes: readonly string[] = ROOM_CODE_PAIRS[0]!, lines?: readonly string[]): SearchBody | null {
   const code = DESTINATION_CODES[trip.destination];
   if (!code) return null;
   const from = trip.earliest < today ? today : trip.earliest;
   if (trip.latest < from) return null;
   return {
     earliestStartDate: from, latestStartDate: trip.latest, durationMin: trip.nightsMin, durationMax: trip.nightsMax,
-    destinations: [code], roomTypeCategoryCodes: [...codes], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
+    ...(lines ? { cruiseLineCodes: [...lines] } : {}),
+    destinations: [code], roomTypeCategoryCodes: [...codes], numberOfGuests: [trip.solo && !lines ? 1 : 2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
   };
 }
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Search rows -> sailings, one per departure of a ship, soonest first, each with every fare the rows gave. Days at sea are not ports. */
-export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailing[] {
+export function liveSailingsFromRows(rows: readonly CruiseApiItem[], solo = false): LiveSailing[] {
   const seen = new Map<string, LiveSailing>();
   const byType = new Map<string, Map<RoomType, Fare>>();
   for (const r of rows) {
@@ -102,7 +119,8 @@ export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailin
     }
     const lineCode = r.cruiseLineCode ?? r.shipHydrated?.cruiseLineCode ?? "";
     const key = `${ship}|${start}|${nights ?? "?"}`;
-    const fare = fareOfRow(r, lineCode);
+    const read = fareOfRow(r, lineCode);
+    const fare = read && solo ? soloFare(read, lineCode) : read;
     const had = seen.get(key);
     if (had) { if (fare) byType.get(key)!.set(fare.type, betterFare(byType.get(key)!.get(fare.type), fare)); continue; }
     byType.set(key, new Map(fare ? [[fare.type, fare]] : []));
@@ -110,7 +128,7 @@ export function liveSailingsFromRows(rows: readonly CruiseApiItem[]): LiveSailin
       start, end: nights !== null ? addDays(start, nights) : null, nights, ports: [...new Set(ports)], from: ports[0] ?? null,
       ship, lineCode, name: r.cruiseName ?? null,
       destinations: (r.itineraryDestinationsHydrated ?? []).map((d) => d.name ?? "").filter(Boolean),
-      prices: {}, fares: [], basis: PRICE_BASIS[lineCode] ?? "unconfirmed",
+      prices: {}, fares: [], basis: PRICE_BASIS[lineCode] ?? "unconfirmed", ...(solo ? { forOne: true } : {}),
     });
   }
   for (const [key, s] of seen) {
@@ -151,7 +169,7 @@ export async function liveSailings(
 ): Promise<LiveAnswer | null> {
   const today = now.toISOString().slice(0, 10);
   if (!liveSearchBody(trip, today, 1)) return null;
-  const key = [trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, trip.destination].join("|");
+  const key = [trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, trip.destination, trip.solo ? "one" : "two"].join("|");
   const hit = cache.get(key);
   if (hit && now.getTime() - hit.at < TTL_MS) return hit.out;
 
@@ -167,7 +185,18 @@ export async function liveSailings(
     }
     if (!done) complete = false;
   }
-  const sailings = liveSailingsFromRows(rows);
+  // One guest: the two lines the one-guest answer leaves out, asked for two (their fare for one is calculated).
+  if (trip.solo) for (const codes of ROOM_CODE_PAIRS) {
+    let done = false;
+    for (let page = 1; page <= SOLO_EXTRA_PAGES; page++) {
+      const r = await search(liveSearchBody(trip, today, page, codes, SOLO_REFUSED_LINES)!);
+      if (!r) break;
+      rows.push(...r.rows);
+      if (page >= r.totalPages || r.rows.length === 0) { done = true; break; }
+    }
+    if (!done) complete = false;
+  }
+  const sailings = liveSailingsFromRows(rows, !!trip.solo);
   const out: LiveAnswer = { complete, byShip: indexByShip(sailings), sailings: sailings.length };
   if (cache.size > 200) cache.clear();
   cache.set(key, { at: now.getTime(), out });
@@ -191,7 +220,7 @@ export function shipSearchBody(trip: LiveTrip, today: string, page: number, code
   return {
     cruiseLineCodes: [ship.line], shipCodes: [ship.code],
     earliestStartDate: from, latestStartDate: trip.latest, durationMin: trip.nightsMin, durationMax: trip.nightsMax,
-    roomTypeCategoryCodes: [...codes], numberOfGuests: [2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
+    roomTypeCategoryCodes: [...codes], numberOfGuests: [trip.solo && !DOUBLE_ONLY.has(ship.line) ? 1 : 2], cruiseTypes: ["OCEAN"], page, pageSize: 10,
   };
 }
 
@@ -213,7 +242,7 @@ export async function shipLiveSailings(
   let answered = false;
   for (const codes of pairs) {
     if (!shipSearchBody(trip, today, 1, codes, ship)) return null;
-    const key = [ship.line, ship.code, trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, codes.join("")].join("|");
+    const key = [ship.line, ship.code, trip.earliest, trip.latest, trip.nightsMin, trip.nightsMax, codes.join(""), trip.solo ? "one" : "two"].join("|");
     const hit = shipCache.get(key);
     if (hit && now.getTime() - hit.at < TTL_MS) { rows.push(...hit.rows); answered = true; continue; }
     const got: CruiseApiItem[] = [];
@@ -231,7 +260,7 @@ export async function shipLiveSailings(
     shipCache.set(key, { at: now.getTime(), rows: got });
     rows.push(...got);
   }
-  return answered ? liveSailingsFromRows(rows) : null;
+  return answered ? liveSailingsFromRows(rows, !!trip.solo) : null;
 }
 
 /** Her sailings in a live answer, by any spelling of her name. */
