@@ -250,7 +250,7 @@ function render(){
         ? `<select class="cf-select" id="shipSel"><option value="">Choose your ship…</option>
              ${ships.map(x=>`<option value="${x.slug}">${x.ship} — ${x.line}</option>`).join("")}</select>`
         : (shipsLoaded
-            ? `<div class="cf-err">I can't reach the ship list right now. Refresh in a moment — nothing you've answered is lost.</div>`
+            ? `<div class="cf-err">I can't reach the ship list right now. Refresh in a moment — nothing is lost.</div>`
             : `<select class="cf-select" disabled><option>Loading ships…</option></select>`))
     : `<div class="cf-opts">
          ${s.opts.map(o=>`<button class="cf-opt" data-v="${o.v}">

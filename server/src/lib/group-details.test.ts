@@ -101,11 +101,11 @@ test("why is assembled only from what they said: each clause appears for its ans
   assert.ok(!why({ priority: "ocean" }).includes("quiet"));
   assert.ok(why({ room: "suite" }).includes("a balcony for that coffee"));
   // an inside request: the group's cabins are all balconies, so they get one anyway
-  assert.ok(why({ room: "inside" }).includes("the group's cabins are all balconies, so you get one anyway"));
+  assert.ok(why({ room: "inside" }).includes("the group's cabins are all balconies, so a balcony comes with it anyway"));
   assert.ok(!why({ room: "inside" }).includes("for that coffee"));
   assert.equal(why({ motion: "no", priority: "quiet", room: "oceanview" }), "Quiet away from the pool deck.");
   assert.equal(why({ motion: "yes", priority: "ocean", room: "balcony" }), "Steady for whoever feels the motion and a balcony for that coffee.");
-  assert.equal(why({ motion: "no", priority: "action", room: "oceanview" }), "Our best fit for what you told us.");
+  assert.equal(why({ motion: "no", priority: "action", room: "oceanview" }), "It is the room this trip calls for.");
 });
 
 test("a balcony is never promised for a cabin that is not one", () => {
@@ -327,7 +327,7 @@ test("Road A's email says the approved words, built from the facts passed in, wi
   assert.equal(m.subject, "Good call… literally! Friends and Family 2027");
   assert.deepEqual(m.text.trim().split("\n\n"), [
     "Hi Mark,",
-    "Smart move… the best cruise decisions happen over a phone call, not a scroll bar! Mark will ring you within a day from 919-346-6127… evenings, like you said. Save the number now, or you'll send him to voicemail like everyone does… twice.",
+    "Smart move… the best cruise decisions happen over a phone call, not a scroll bar! Mark will ring you within a day from 919-346-6127… evenings, as planned. Save the number now, or you'll send him to voicemail like everyone does… twice.",
     "No homework. Bring your questions and your maybes. He'll go over your choices, jot down the names and birthdays, and hold your spot before you hang up. Nothing is charged until you say the word. The only thing to decide tonight: coffee on the balcony, or coffee on the balcony.",
     "One smart-cruiser move while you wait: dig out everyone's passport and check the expiry date. Renewals take weeks, and your paperwork page will ask for the number later.",
     "Can't wait? Call or text him first… he'll pretend he wasn't sitting by the phone.",
@@ -335,13 +335,13 @@ test("Road A's email says the approved words, built from the facts passed in, wi
     "Mark & Ceci",
     "Still Afloat LLC dba Still Afloat Cruising\nYou got this email because you saved your spot on our Friends and Family 2027 page and asked Mark to talk you into it. Not you? Reply and we'll take you off.",
   ]);
-  assert.match(m.html, /Mark will ring you within a day from <b>919-346-6127<\/b>… evenings, like you said\./);
+  assert.match(m.html, /Mark will ring you within a day from <b>919-346-6127<\/b>… evenings, as planned\./);
   assert.match(m.html, /<h1[^>]*>Good call… literally!<\/h1>/);
   assert.match(m.html, /FRIENDS AND FAMILY 2027|>Friends and Family 2027</i);
 });
 
 test("Road A's email repeats each answer in its own words, and names neither a cabin nor a price", () => {
-  const says = (when: CallInput["when"]) => callEmail({ ...CALL, when }).text.match(/from 919-346-6127… (.*?), like you said/)![1];
+  const says = (when: CallInput["when"]) => callEmail({ ...CALL, when }).text.match(/from 919-346-6127… (.*?), as planned/)![1];
   assert.deepEqual(CALL_WHENS.map(says), ["mornings", "afternoons", "evenings", "whenever works"]);
   const m = callEmail(CALL);
   assert.ok(!/\$|\bBalcony\b|\bBella\b|\bAurea\b|\bInterior\b|per person|deposit/.test(m.text + m.html), "no cabin names or prices (the lower-case 'coffee on the balcony' is the joke, not a cabin)");
@@ -368,11 +368,11 @@ test("Road A's email in Spanish is Spanish all the way down, in usted", () => {
   const m = callEmail({ ...CALL, lang: "es", groupLabel: "Amigos y Familia 2027", firstName: "Ana", hostNames: "Mark y Ceci" });
   assert.equal(m.subject, "Buena decisión… ¡la llamada va en camino! Amigos y Familia 2027");
   assert.match(m.text, /^Hola Ana:/);
-  assert.match(m.text, /Mark le llamará en un día desde el 919-346-6127… por la noche, como usted dijo\./);
+  assert.match(m.text, /Mark le llamará en un día desde el 919-346-6127… por la noche, como quedamos\./);
   assert.match(m.text, /¡y conteste cuando suene el número 919!/);
   assert.match(m.text, /Recibió este correo porque apartó su lugar en nuestra página de Amigos y Familia 2027 y pidió que Mark lo convenciera\. ¿No fue usted\? Responda y le quitamos de la lista\./);
   assert.ok(!/\b(You|your|Reply|Hi|Smart|Mark will)\b/.test(m.text.replace(/Still Afloat LLC dba Still Afloat Cruising/, "")), "English words in the Spanish email");
-  assert.deepEqual(CALL_WHENS.map((when) => callEmail({ ...CALL, lang: "es", when }).text.match(/desde el 919-346-6127… (.*?), como usted dijo/)![1]), ["por la mañana", "por la tarde", "por la noche", "cuando le quede bien"]);
+  assert.deepEqual(CALL_WHENS.map((when) => callEmail({ ...CALL, lang: "es", when }).text.match(/desde el 919-346-6127… (.*?), como quedamos/)![1]), ["por la mañana", "por la tarde", "por la noche", "cuando le quede bien"]);
 });
 
 // ── Road B's email ────────────────────────────────────────────────────────────
