@@ -23,6 +23,7 @@
 //   * no cabin name and no price in Road A's email, no price in Road B before the quote step (whose every figure comes from the group file).
 
 import { BUSINESS } from "./group-secure";
+import { ROOM_CLAUSE, ROOM_SENTENCE } from "./room-reasons";
 import { buildFacts, cabinPrices, formatDate, formatMoney, normalizeAnswers, pageLook, type Lang } from "./group-marketing";
 import { US_STATES } from "./address-lookup";
 
@@ -220,13 +221,8 @@ const WHERE: Record<"lowerMid" | "mid" | "high", Record<Lang, string>> = {
   high: { en: "a higher deck", es: "en una cubierta alta" },
 };
 
-const CLAUSE = {
-  steady: { en: "Steady for whoever feels the motion", es: "Estable para quien sienta el movimiento" },
-  quiet: { en: "quiet away from the pool deck", es: "alejada de la cubierta de la piscina" },
-  balcony: { en: "a balcony for that coffee", es: "un balcón para ese café" },
-  allBalconies: { en: "the group's cabins are all balconies, so you get one anyway", es: "todas las cabinas del grupo tienen balcón, así que usted tendrá uno de todos modos" },
-  fallback: { en: "Our best fit for what you told us", es: "Lo que mejor se ajusta a lo que nos contó" },
-} as const;
+// The words for why a cabin is suggested live in lib/room-reasons.ts, shared with the Cruise Genie and the Room Concierge.
+const CLAUSE = { ...ROOM_CLAUSE, fallback: ROOM_SENTENCE.fits } as const;
 
 /**
  * The name the upgrade goes by: the higher category without the words it shares at the front with the pick ("Balcony Aurea" over "Balcony Bella" is
@@ -617,7 +613,7 @@ const DECISION = {
     title: "I have your decision!",
     hi: (first: string) => `Hi ${first},`,
     p1: "Thank you! I have your decision to book.",
-    protect: (pick: string) => `Travel protection you picked: ${pick}.`,
+    protect: (pick: string) => `The travel protection that's the best fit: ${pick}.`,
     p2: "Your paperwork will arrive by email within 24 hours.",
     p3: (phone: string) => `Questions before then? Call or text me at ${phone}.`,
     close: "Cruise smarter, laugh more… see you at the muster drill!",
@@ -628,7 +624,7 @@ const DECISION = {
     title: "¡Ya tengo su decisión!",
     hi: (first: string) => `Hola ${first}:`,
     p1: "¡Gracias! Ya tengo su decisión de reservar.",
-    protect: (pick: string) => `Protección de viaje que eligió: ${pick}.`,
+    protect: (pick: string) => `La protección de viaje que mejor se ajusta: ${pick}.`,
     p2: "Sus documentos le llegarán por correo dentro de 24 horas.",
     p3: (phone: string) => `¿Preguntas antes de eso? Llámeme o escríbame al ${phone}.`,
     close: "Navegue con inteligencia, ría más… ¡nos vemos en el simulacro de seguridad!",
@@ -728,7 +724,7 @@ export interface CallInput extends MailBase {
   phone: string;
 }
 
-/** "mornings" … "whenever works": how the email repeats the guest's answer back ("… {this}, like you said."). */
+/** "mornings" … "whenever works": how the email repeats the guest's answer back ("… {this}, as planned."). */
 const WHEN_PHRASE: Record<CallWhen, Record<Lang, string>> = {
   morning: { en: "mornings", es: "por la mañana" },
   afternoon: { en: "afternoons", es: "por la tarde" },
@@ -743,7 +739,7 @@ const CALL = {
     subject: (label: string) => `Good call… literally! ${label}`,
     title: "Good call… literally!",
     hi: (first: string) => `Hi ${first},`,
-    p1: (phone: string, when: string) => `Smart move… the best cruise decisions happen over a phone call, not a scroll bar! Mark will ring you within a day from [[${phone}]]… ${when}, like you said. Save the number now, or you'll send him to voicemail like everyone does… twice.`,
+    p1: (phone: string, when: string) => `Smart move… the best cruise decisions happen over a phone call, not a scroll bar! Mark will ring you within a day from [[${phone}]]… ${when}, as planned. Save the number now, or you'll send him to voicemail like everyone does… twice.`,
     p2: "No homework. Bring your questions and your maybes. He'll go over your choices, jot down the names and birthdays, and hold your spot before you hang up. Nothing is charged until you say the word. The only thing to decide tonight: coffee on the balcony, or coffee on the balcony.",
     p3: "One smart-cruiser move while you wait: dig out everyone's passport and check the expiry date. Renewals take weeks, and your paperwork page will ask for the number later.",
     p4: "Can't wait? Call or text him first… he'll pretend he wasn't sitting by the phone.",
@@ -754,7 +750,7 @@ const CALL = {
     subject: (label: string) => `Buena decisión… ¡la llamada va en camino! ${label}`,
     title: "Buena decisión… ¡y la llamada va en camino!",
     hi: (first: string) => `Hola ${first}:`,
-    p1: (phone: string, when: string) => `Qué buena idea… ¡las mejores decisiones de un crucero se toman por teléfono, no con el dedo en la pantalla! Mark le llamará en un día desde el [[${phone}]]… ${when}, como usted dijo. Guarde el número ahora, o lo mandará al buzón de voz como todo el mundo… dos veces.`,
+    p1: (phone: string, when: string) => `Qué buena idea… ¡las mejores decisiones de un crucero se toman por teléfono, no con el dedo en la pantalla! Mark le llamará en un día desde el [[${phone}]]… ${when}, como quedamos. Guarde el número ahora, o lo mandará al buzón de voz como todo el mundo… dos veces.`,
     p2: "Nada de tarea. Traiga sus preguntas y sus dudas. Mark repasará con usted sus opciones, anotará los nombres y las fechas de nacimiento, y apartará su lugar antes de colgar. No se cobra nada hasta que usted diga la palabra. Lo único que hay que decidir esta noche: café en el balcón, o café en el balcón.",
     p3: "Una jugada inteligente mientras espera: saque el pasaporte de cada quien y revise la fecha de vencimiento. Las renovaciones tardan semanas, y su página de documentos le pedirá el número más adelante.",
     p4: "¿No puede esperar? Llámelo o escríbale primero… él hará como que no estaba sentado junto al teléfono.",

@@ -28,6 +28,8 @@
 // genie-interview.test.ts parses the page and asserts the two are identical.
 
 /** What makes ships differ: the columns of cabin-advisor/matrix.json, each 0 to 2. */
+import { ROOM_SENTENCE } from "./room-reasons";
+
 export const VIRTUES = ["energy", "price", "family", "dining", "activity", "structure", "scale", "warmth"] as const;
 export type Virtue = (typeof VIRTUES)[number];
 
@@ -438,12 +440,12 @@ export interface RoomVerdict {
 /** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
 export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
   const scene = trip.roomScene;
-  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: "It is the room this trip calls for." };
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: `${ROOM_SENTENCE.fits.en}.` };
   const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
   if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
-    const toThem = scene === "oceanview" ? "Waking up to daylight and water is important to you."
-      : scene === "balcony" ? "Coffee outside in your pajamas is important to you."
-      : "The room is part of the vacation for you.";
+    const toThem = scene === "oceanview" ? `${ROOM_SENTENCE.oceanview.en}.`
+      : scene === "balcony" ? `${ROOM_SENTENCE.balcony.en}.`
+      : `${ROOM_SENTENCE.suite.en}.`;
     return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [], toThem };
   }
   const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);

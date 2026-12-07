@@ -338,7 +338,7 @@ test("Road A: the time is saved, the guest's item on Mark's list becomes 'Ring �
   assert.equal(mails[0]!["subject"], "Good call… literally! Friends and Family 2027");
   assert.equal(mails[0]!["from_name"], "Mark Millham");
   assert.equal(mails[0]!["reply_to"], "mark@stillafloatcruising.com");
-  assert.match(String(mails[0]!["text"]), /Mark will ring you within a day from 919-346-6127… evenings, like you said\./);
+  assert.match(String(mails[0]!["text"]), /Mark will ring you within a day from 919-346-6127… evenings, as planned\./);
   assert.match(String(mails[0]!["text"]), /^Hi Mark,/);
   assert.ok(!/\$|Bella|Aurea|per person/.test(String(mails[0]!["text"]) + String(mails[0]!["html"])), "no cabin names or prices");
   await wait(() => replyRow()["ack_email_status"] === "sent");
@@ -357,7 +357,7 @@ test("Road A: each answer is worded for Mark's list and for the email; a missing
     assert.equal((await choose(when)).status, 200, when);
     assert.equal(tables["actions"]![0]!["title"], when === "anytime" ? `Ring Mark Millham · ${listWord}` : `Ring Mark Millham · party of 2 · ${listWord}`);
     await wait(() => mails.length > 0);
-    assert.match(String(mails[0]!["text"]), new RegExp(`… ${mailWord}, like you said\\.`), when);
+    assert.match(String(mails[0]!["text"]), new RegExp(`… ${mailWord}, as planned\\.`), when);
   }
 });
 
@@ -456,7 +456,7 @@ test("Road A's email goes only to an address this box may email; a phone-only re
   assert.equal((await choose("morning")).status, 200);
   await wait(() => mails.length === 1);
   assert.equal(mails[0]!["subject"], "Buena decisión… ¡la llamada va en camino! Friends and Family 2027");
-  assert.match(String(mails[0]!["text"]), /Mark le llamará en un día desde el 919-346-6127… por la mañana, como usted dijo\./);
+  assert.match(String(mails[0]!["text"]), /Mark le llamará en un día desde el 919-346-6127… por la mañana, como quedamos\./);
   await wait(() => writes("group_messages").some((w) => w.body.status === "sent"));   // nothing of this test is left to land in the next
 });
 
@@ -1225,7 +1225,7 @@ test("Booking confirmation (Mark 2026-11-04): Mark enters the suppliers' confirm
   assert.equal(mails.length, 3, "one email to the guest for their Book It");
   assert.deepEqual([mails[2]!["to"], mails[2]!["subject"]], ["mmillham1@gmail.com", "I have your decision… Friends and Family 2027"]);
   const decided = String(mails[2]!["html"]);
-  for (const piece of ["I have your decision to book.", "Your paperwork will arrive by email within 24 hours.", "Travel protection you picked: OneTrip Prime (Allianz), $129.50 per person.", "Seller of Travel: CA #2158353-50", "cornerstone-white.png"]) assert.ok(decided.includes(piece), `the Book It email says ${piece}`);
+  for (const piece of ["I have your decision to book.", "Your paperwork will arrive by email within 24 hours.", "The travel protection that's the best fit: OneTrip Prime (Allianz), $129.50 per person.", "Seller of Travel: CA #2158353-50", "cornerstone-white.png"]) assert.ok(decided.includes(piece), `the Book It email says ${piece}`);
   assert.ok(!/Mark (and|&amp;|y) /.test(decided), "signed by Mark alone");
   assert.equal((await call("GET", pricePage)).json["protection"], "p1", "the page shows the pick afterwards");
   for (const t of tables["group_travelers"]!) assert.deepEqual([t["form_data"]["insurance"]["choice"], t["form_data"]["insurance"]["plan"]], ["quote", "OneTrip Prime (Allianz): $129.50 per person"], "the pick is on every traveler of the cabin, in the paperwork's own words");
