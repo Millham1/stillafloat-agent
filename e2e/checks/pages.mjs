@@ -624,7 +624,7 @@ const CRAWL_BASIS = {
   "group-cruise": "ruling: stillafloat-group-bookings.md — a group cruise page is shared by private link and must never be indexed (noindex), in English and Spanish, with its scripts and links working",
   "paperwork": "ruling: stillafloat-group-bookings.md — Mark 2026-10-03: a traveler signs on their own private link, so the paperwork page must never be indexed and must open with its scripts, stylesheets and pictures working",
   "my-cruise": "ruling: stillafloat-group-bookings.md — Mark 2026-10-16: 'simulate the entire process ... a customer CTA/ adding info ... embarkation what to know': every journey email's one button opens the traveler's private cruise page, which must never be indexed and must open with its scripts, stylesheets and pictures working (Spanish is first-class: stillafloat-es-first-class.md)",
-  "anniversary-flyer": "ruling: stillafloat-ncl-aqua-anniversary-flyer-2026-12-06.md — Mark 2026-12-06: 'it is not supposed to be a photo. It is supposed to be a flyer with active links to the room concierge ( find your cabin) and work with Mark ( Book with Mark)'; the flyer is shared by link on Facebook and by email, so it must open with its pictures working, its two buttons must be links that open those two pages, and it must never be indexed",
+  "anniversary-flyer": "ruling: stillafloat-ncl-aqua-anniversary-flyer-2026-12-06.md — Mark 2026-12-06: 'it is not supposed to be a photo. It is supposed to be a flyer with active links to the room concierge ( find your cabin) and work with Mark ( Book with Mark)'; the flyer is shared by link on Facebook and by email, so it must open with its pictures working, its two buttons must be links that open those two pages, and it must never be indexed; Mark 2026-12-06, looking at it on dev: 'the book with mark link opens the wrong page. it should open https://dev.stillafloatcruising.com/work-with-mark.html#contact'",
 };
 
 const crawlCheck = (id, label, title, paths, extra = {}) => ({
@@ -689,7 +689,7 @@ export default [
   {
     id: "pages.anniversary-flyer-buttons",
     basis: CRAWL_BASIS["anniversary-flyer"],
-    title: "On the anniversary cruise flyer, the Find your cabin button opens Room Concierge and the Book with Mark button opens Work with Mark",
+    title: "On the anniversary cruise flyer, the Find your cabin button opens Room Concierge and the Book with Mark button opens the contact section of Work with Mark",
     covers: ["page /anniversary-cruise.html", "page /room-concierge.html", "page /work-with-mark.html"],
     modes: ["dev", "prod"],
     run: async (t) => {
@@ -698,17 +698,20 @@ export default [
       const home = await t.get("/");
       const homeTitle = H.title(home.text);
       const anchors = [...flyer.text.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((m) => m[0]);
-      for (const [words, target] of [["Find your cabin", "/room-concierge.html"], ["Book with Mark", "/work-with-mark.html"]]) {
+      // section = the part of the page the button must land on (Mark 2026-12-06: Book with Mark opens the contact section, not the top of the page)
+      for (const [words, target, section] of [["Find your cabin", "/room-concierge.html", ""], ["Book with Mark", "/work-with-mark.html", "contact"]]) {
         // the link whose own text holds the button's words
         const anchor = anchors.find((a) => a.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes(words)) || "";
         t.ok(Boolean(anchor), `the flyer has no link around the words "${words}" — the button is only a picture of a button`);
         const href = H.links(anchor)[0] || "";
         const url = href ? H.resolve(href, flyer.url) : "";
-        t.equal(url ? new URL(url).pathname : "", target, `the page the "${words}" button opens`);
+        const opened = url ? new URL(url) : null;
+        t.equal(opened ? opened.pathname + opened.hash : "", target + (section ? `#${section}` : ""), `the page the "${words}" button opens`);
         const dest = await t.get(target);
         t.ok(isRealPage(dest), `the "${words}" button's page ${target} does not open (${dest.describe()})`);
         const destTitle = H.title(dest.text);
         t.ok(Boolean(destTitle) && destTitle !== homeTitle, `the "${words}" button's page ${target} answers with the home page's title — it is the home page under another address`);
+        if (section) t.ok(new RegExp(`<[a-z][^>]*\\bid=["']${section}["']`, "i").test(dest.text), `the "${words}" button points at the #${section} part of ${target}, and that page has no part with that name — the button would open the top of the page instead`);
         t.observe(`the "${words}" button's link`, href);
       }
     },
