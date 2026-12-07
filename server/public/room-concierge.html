@@ -666,7 +666,7 @@ class RoomConciergeFlow {
       this.stageEl.innerHTML = `<p class="re-progress">The reveal</p>
         <h2 class="q">I'd rather get this right than guess.</h2>
         <p class="re-intro">Something didn't line up on my end — my fault, not yours. Send over
-        what you told me and I'll finish the job by hand.</p>${this.cta()}`;
+        what's important to you and I'll finish the job by hand.</p>${this.cta()}`;
       return;
     }
     const settled=await Promise.allSettled(shipsToShow.map(s=>this.shipCard(s)));
@@ -729,7 +729,7 @@ class RoomConciergeFlow {
   }
   async rooms(repSlug, shipName){
     this.snapshot('reveal');
-    this.stageEl.innerHTML = `<p class="re-progress">Your rooms</p><h2 class="q">Reading the deck plans for ${shipName}…</h2><div class="thinking"><div class="spinner"></div><p class="re-intro" style="margin:0">Checking every cabin on that hull against what you told me.</p></div>`;
+    this.stageEl.innerHTML = `<p class="re-progress">Your rooms</p><h2 class="q">Reading the deck plans for ${shipName}…</h2><div class="thinking"><div class="spinner"></div><p class="re-intro" style="margin:0">Checking every cabin on that hull against what's important to you.</p></div>`;
     let d=null;
     try{
       const r=await fetch("/api/cabins/recommend",{method:"POST",
@@ -745,7 +745,7 @@ class RoomConciergeFlow {
       this.stageEl.innerHTML = `<p class="re-progress">Your rooms</p>
         <h2 class="q">This one needs the human touch.</h2>
         <p class="re-intro">${d?.note || `I don't have room-level picks for ${shipName} yet — send
-        over what you told me and I'll work yours up by hand.`}</p>${this.cta()}`;
+        over what's important to you and I'll work yours up by hand.`}</p>${this.cta()}`;
       return;
     }
     this.picked=new Set(); this.roomsData=d; this.roomsShip=shipName; this.roomsRep=repSlug; this.moreData=null;
@@ -902,7 +902,7 @@ class RoomConciergeFlow {
   cta(){
     return `<div class="re-cta">
       <h3>Want a second set of eyes before you book?</h3>
-      <p>Send over what you told me and I'll give the pick, the price, and the itinerary a proper
+      <p>Send over what's important to you and I'll give the pick, the price, and the itinerary a proper
       read — before money, vacation time, and patience get wasted. No fee, no pressure.</p>
       <a class="re-btn yes" style="text-decoration:none;display:inline-block" href="/cabin-request.html?s=${encodeURIComponent(this.sessionId||"")}">Send it over — I'll take a look</a>
     </div>`;
