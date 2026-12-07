@@ -1,0 +1,155 @@
+/* The anniversary cruise flyer (anniversary-cruise.html), Mark 2026-12-06.
+   The flyer is drawn on a 1080-wide grid, exactly like the picture version. Every measure below is a
+   multiple of --u, which is 1px on a screen 1080 or wider and (screen width / 1080) on a narrower one,
+   so a phone shows the whole flyer shrunk to its screen and a computer shows it at full size. No script.
+   The two buttons, the phone number, the email address and the logo are real links. */
+:root{--u:min(1px,calc(100vw / 1080));--navy:#07183f;--blue:#0077b6;--sea:#5dff9a;--gold:#ffca4f;--cloud:#f7fbff;--sand:#fff4d6;--coral:#e8467c}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--navy);overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-family:'Baloo 2',sans-serif;color:var(--navy);background:var(--navy)}
+a{color:inherit;text-decoration:none}
+.page{position:relative;width:calc(1080 * var(--u));height:calc(2322 * var(--u));margin:0 auto;overflow:hidden;
+  background:linear-gradient(180deg,#bfe9f7 0%,#e6f7fc 18%,var(--sand) 46%,#ffe9b8 72%,#bfe9f7 100%)}
+
+/* ---------- header: Norwegian Aqua passing Tortola ---------- */
+.hero{position:relative;height:calc(312 * var(--u));overflow:hidden;background:linear-gradient(180deg,#6f9bc8 0%,#3a6ea3 55%,#173f6b 100%)}
+.hero .heroimg{position:absolute;right:0;top:0;width:calc(700 * var(--u));height:auto;display:block}
+.hero::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(0,96,150,.95) 0%,rgba(0,110,170,.9) 44%,rgba(0,119,182,0) 66%)}
+.hero .txt{position:absolute;z-index:2;left:calc(46 * var(--u));top:calc(26 * var(--u));width:calc(610 * var(--u))}
+.kicker{display:inline-block;background:var(--gold);color:var(--navy);font-weight:800;font-size:calc(25 * var(--u));letter-spacing:.07em;border-radius:calc(40 * var(--u));padding:calc(3 * var(--u)) calc(20 * var(--u)) 0;line-height:1.5}
+h1{font-family:'Bree Serif',serif;font-weight:400;font-size:calc(64 * var(--u));line-height:1.02;color:#fff;margin-top:calc(12 * var(--u));text-shadow:0 calc(3 * var(--u)) 0 rgba(0,60,100,.35)}
+.invite{font-family:'Pacifico',cursive;font-size:calc(50 * var(--u));color:var(--gold);line-height:1.3;margin-top:calc(2 * var(--u));text-shadow:0 calc(3 * var(--u)) 0 rgba(0,60,100,.4)}
+
+/* ---------- polaroids ---------- */
+.pol{position:absolute;background:#fff;padding:calc(12 * var(--u)) calc(12 * var(--u)) 0;box-shadow:0 calc(8 * var(--u)) calc(20 * var(--u)) rgba(7,24,63,.32);border-radius:calc(3 * var(--u))}
+.pol img{display:block;width:100%;height:auto}
+.pol .cap{font-family:'Baloo 2',sans-serif;font-weight:600;color:var(--navy);text-align:center;line-height:1.15}
+.pol::before{content:"";position:absolute;left:50%;top:calc(-14 * var(--u));width:calc(96 * var(--u));height:calc(28 * var(--u));margin-left:calc(-48 * var(--u));background:rgba(255,202,79,.82);transform:rotate(-3deg);box-shadow:0 calc(1 * var(--u)) calc(3 * var(--u)) rgba(0,0,0,.2)}
+#couple{right:calc(20 * var(--u));top:calc(272 * var(--u));width:calc(356 * var(--u));transform:rotate(2.5deg);z-index:5}
+#couple img{aspect-ratio:1875/1350;object-fit:cover}
+#couple .cap{font-family:'Pacifico',cursive;font-weight:400;font-size:calc(25 * var(--u));padding:calc(10 * var(--u)) 0 calc(12 * var(--u));line-height:1.25}
+
+/* ---------- the note ---------- */
+.heart{position:relative;margin:calc(26 * var(--u)) 0 0 calc(46 * var(--u));width:calc(640 * var(--u));height:calc(338 * var(--u));font-size:calc(28 * var(--u));line-height:1.26;font-weight:500}
+.heart p+p{margin-top:calc(14 * var(--u))}
+.heart i{font-weight:600;display:block;font-size:calc(25 * var(--u));margin-top:calc(2 * var(--u))}
+.heart p.closing{font-size:calc(23.33 * var(--u));margin-top:0}
+
+/* ---------- photo wall ---------- */
+.wall{position:relative;height:calc(732 * var(--u));margin-top:calc(6 * var(--u))}
+.wall .pol{width:calc(318 * var(--u));padding:calc(11 * var(--u)) calc(11 * var(--u)) 0}
+.wall .cap{font-size:calc(20 * var(--u));padding:calc(7 * var(--u)) calc(4 * var(--u)) calc(11 * var(--u));min-height:calc(87 * var(--u))}
+.wall .pol img{aspect-ratio:4/3;object-fit:cover}
+.wall .cap b{font-weight:800}
+#p1{left:calc(38 * var(--u));top:calc(26 * var(--u));transform:rotate(-2.2deg)}
+#p2{left:calc(381 * var(--u));top:calc(38 * var(--u));transform:rotate(1.6deg)}
+#p3{left:calc(724 * var(--u));top:calc(26 * var(--u));transform:rotate(-1.4deg)}
+#p4{left:calc(38 * var(--u));top:calc(392 * var(--u));transform:rotate(1.8deg)}
+#p5{left:calc(381 * var(--u));top:calc(380 * var(--u));transform:rotate(-1.6deg)}
+#p6{left:calc(724 * var(--u));top:calc(392 * var(--u));transform:rotate(2.2deg)}
+.wallhead{position:absolute;left:0;right:0;top:calc(-30 * var(--u));text-align:center;font-family:'Pacifico',cursive;font-size:calc(36 * var(--u));color:var(--blue);line-height:1}
+
+/* ---------- route ---------- */
+.route{position:relative;display:flex;gap:calc(26 * var(--u));padding:0 calc(40 * var(--u));margin-top:calc(6 * var(--u))}
+.route .map{width:calc(470 * var(--u));flex:none;border:calc(7 * var(--u)) solid #fff;border-radius:calc(12 * var(--u));box-shadow:0 calc(6 * var(--u)) calc(16 * var(--u)) rgba(7,24,63,.28);transform:rotate(-1.2deg);overflow:hidden;background:#fff}
+.mapbox{position:relative;width:100%}
+.mapimg{display:block;width:100%;height:auto}
+.mapsvg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.days{flex:1}
+.days h2{font-family:'Bree Serif',serif;font-weight:400;font-size:calc(34 * var(--u));line-height:1.05;margin:0 0 calc(6 * var(--u))}
+.days h2 em{font-family:'Pacifico',cursive;font-style:normal;color:var(--coral);font-size:calc(31 * var(--u));display:block;line-height:1.25}
+.days ul{list-style:none}
+.days li{display:flex;gap:calc(12 * var(--u));font-size:calc(22 * var(--u));line-height:1.12;padding:calc(4.5 * var(--u)) 0;border-bottom:calc(2 * var(--u)) dashed rgba(7,24,63,.22);font-weight:500}
+.days li b{flex:none;width:calc(76 * var(--u));font-weight:800;color:#023e6e}
+.days li .sub{font-weight:500;font-size:calc(19 * var(--u));font-style:italic;opacity:.9}
+.days li.sea{color:#02497f}
+
+/* ---------- prices + the two buttons ---------- */
+.price{position:relative;margin:calc(26 * var(--u)) calc(40 * var(--u)) 0}
+.priceline{display:flex;align-items:center;gap:calc(18 * var(--u))}
+.tag{flex:1;background:#fff;border:calc(4 * var(--u)) solid var(--gold);border-radius:calc(18 * var(--u));padding:calc(5 * var(--u)) calc(16 * var(--u)) calc(6 * var(--u));text-align:center;transform:rotate(-.8deg);box-shadow:0 calc(4 * var(--u)) 0 rgba(7,24,63,.14)}
+.tag:nth-child(2){transform:rotate(.8deg)}
+.tag .c{font-weight:800;font-size:calc(23 * var(--u));letter-spacing:.12em;color:#023e6e;line-height:1.1}
+.tag .n{font-family:'Bree Serif',serif;font-size:calc(56 * var(--u));line-height:1.02}
+.tag .n small{font-family:'Baloo 2',sans-serif;font-size:calc(23 * var(--u));font-weight:600;margin-right:calc(6 * var(--u))}
+.tag .p{font-size:calc(20 * var(--u));font-weight:600;line-height:1.1}
+.pricenote{font-size:calc(21 * var(--u));font-weight:600;text-align:center;margin-top:calc(8 * var(--u));line-height:1.2}
+.btns{display:flex;gap:calc(18 * var(--u));margin-top:calc(11 * var(--u))}
+.btn{flex:1;display:block;border-radius:calc(60 * var(--u));text-align:center;padding:calc(7 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u));border:calc(4 * var(--u)) solid var(--navy);box-shadow:0 calc(6 * var(--u)) 0 var(--navy);line-height:1.1;cursor:pointer;transition:transform .08s ease,box-shadow .08s ease}
+.btn .big{display:block;font-family:'Pacifico',cursive;font-size:calc(34 * var(--u));line-height:1.35;color:var(--navy)}
+.btn .url{display:block;font-weight:800;font-size:calc(19 * var(--u));letter-spacing:.01em;color:var(--navy)}
+.btn:hover{transform:translateY(calc(-2 * var(--u)));box-shadow:0 calc(8 * var(--u)) 0 var(--navy)}
+.btn:active{transform:translateY(calc(4 * var(--u)));box-shadow:0 calc(2 * var(--u)) 0 var(--navy)}
+.btn:focus-visible{outline:calc(4 * var(--u)) solid var(--blue);outline-offset:calc(4 * var(--u))}
+.b1{background:var(--gold)}
+.b2{background:var(--sea)}
+
+/* ---------- footer ---------- */
+.foot{position:absolute;left:0;right:0;bottom:0;height:calc(232 * var(--u));background:linear-gradient(180deg,rgba(0,119,182,0) 0%,rgba(0,119,182,.92) 22%,#006aa3 100%)}
+.foot .who{position:absolute;left:calc(128 * var(--u));top:calc(34 * var(--u));color:#fff}
+.foot .lab{font-size:calc(23 * var(--u));font-weight:700;color:var(--gold);line-height:1.1}
+.foot .ph{display:block;font-family:'Bree Serif',serif;font-size:calc(46 * var(--u));line-height:1.02;color:#fff}
+.foot .em{display:block;font-size:calc(21 * var(--u));font-weight:600;line-height:1.1;color:#fff}
+.foot .logolink{position:absolute;right:calc(30 * var(--u));top:calc(14 * var(--u));width:calc(206 * var(--u));display:block}
+.foot .logo{display:block;width:100%;height:auto;filter:drop-shadow(0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(0,40,80,.5))}
+.foot .cs{position:absolute;left:calc(30 * var(--u));top:calc(44 * var(--u));width:calc(80 * var(--u))}
+.foot .fine{position:absolute;left:calc(40 * var(--u));right:calc(270 * var(--u));bottom:calc(10 * var(--u));font-size:calc(15 * var(--u));line-height:1.18;color:#e6f3fa}
+
+/* ---------- phones: the same flyer in the same order, one column, at reading size ----------
+   Shrunk whole, the flyer's words are too small to read on a phone and its two buttons too small to tap.
+   Up to 700 wide the grid is 540 units instead of 1080, so everything is twice the size, and the sections
+   stack: header, the two of us, the note, the photos, the map, the days, the prices, the two buttons, contact. */
+@media (max-width:700px){
+  :root{--u:min(1px,calc(100vw / 540))}
+  .page{width:calc(540 * var(--u));height:auto}
+
+  .hero{height:calc(470 * var(--u))}
+  .hero .heroimg{right:auto;left:calc(-45 * var(--u));top:auto;bottom:0;width:calc(700 * var(--u))}
+  .hero::before{background:linear-gradient(180deg,rgb(0,92,146) 0%,rgb(0,104,162) 36%,rgba(0,119,182,0) 56%)}
+  .hero .txt{left:calc(26 * var(--u));top:calc(22 * var(--u));width:calc(488 * var(--u))}
+  .kicker{font-size:calc(23 * var(--u))}
+  h1{font-size:calc(56 * var(--u))}
+  .invite{font-size:calc(46 * var(--u))}
+
+  #couple{position:relative;right:auto;top:auto;display:block;width:calc(404 * var(--u));margin:calc(-40 * var(--u)) auto 0}
+
+  .heart{margin:calc(30 * var(--u)) calc(26 * var(--u)) 0;width:auto;height:auto;font-size:calc(27 * var(--u))}
+  .heart i{font-size:calc(24 * var(--u))}
+  .heart p.closing{font-size:calc(27 * var(--u));margin-top:calc(14 * var(--u))}
+
+  .wall{height:auto;margin-top:calc(36 * var(--u));padding:calc(70 * var(--u)) calc(24 * var(--u)) 0;display:grid;grid-template-columns:1fr 1fr;gap:calc(36 * var(--u)) calc(22 * var(--u))}
+  .wallhead{top:calc(8 * var(--u));font-size:calc(38 * var(--u))}
+  .wall .pol{position:relative;width:auto}
+  #p1,#p2,#p3,#p4,#p5,#p6{left:auto;top:auto}
+  .wall .cap{min-height:0;font-size:calc(20 * var(--u));padding:calc(8 * var(--u)) calc(2 * var(--u)) calc(12 * var(--u))}
+
+  .route{flex-direction:column;gap:calc(26 * var(--u));padding:0 calc(26 * var(--u));margin-top:calc(44 * var(--u))}
+  .route .map{width:100%}
+  .days h2{font-size:calc(36 * var(--u))}
+  .days h2 em{font-size:calc(33 * var(--u))}
+  .days li{font-size:calc(24 * var(--u));padding:calc(7 * var(--u)) 0}
+  .days li b{width:calc(84 * var(--u))}
+  .days li .sub{font-size:calc(21 * var(--u))}
+
+  .price{margin:calc(34 * var(--u)) calc(26 * var(--u)) 0}
+  .priceline{gap:calc(14 * var(--u));align-items:stretch}
+  .tag{padding:calc(8 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u))}
+  .tag .c{font-size:calc(22 * var(--u))}
+  .tag .n{font-size:calc(52 * var(--u))}
+  .tag .n small{display:block;margin:calc(4 * var(--u)) 0 0;font-size:calc(21 * var(--u));line-height:1.1}
+  .tag .p{font-size:calc(19 * var(--u));margin-top:calc(2 * var(--u))}
+  .pricenote{font-size:calc(21 * var(--u));margin-top:calc(14 * var(--u))}
+  .btns{flex-direction:column;gap:calc(24 * var(--u));margin-top:calc(20 * var(--u))}
+  .btn{padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u))}
+  .btn .big{font-size:calc(42 * var(--u))}
+  .btn .url{font-size:calc(21 * var(--u))}
+
+  .foot{position:relative;height:auto;margin-top:calc(40 * var(--u));padding:calc(84 * var(--u)) calc(26 * var(--u)) calc(24 * var(--u));display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:calc(18 * var(--u));background:linear-gradient(180deg,rgba(0,119,182,0) 0%,rgba(0,119,182,.92) 12%,#006aa3 100%)}
+  .foot .who{position:relative;left:auto;top:auto;grid-column:1 / -1}
+  .foot .lab{font-size:calc(23 * var(--u))}
+  .foot .ph{font-size:calc(52 * var(--u))}
+  .foot .em{font-size:calc(23 * var(--u))}
+  .foot .cs{position:relative;left:auto;top:auto;grid-column:1;justify-self:start;width:calc(104 * var(--u))}
+  .foot .logolink{position:relative;right:auto;top:auto;grid-column:2;width:calc(236 * var(--u))}
+  .foot .fine{position:relative;left:auto;right:auto;bottom:auto;grid-column:1 / -1;font-size:calc(15 * var(--u))}
+}

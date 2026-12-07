@@ -156,6 +156,8 @@ const PAGES = [
   { path: "/forms.html", lang: "en", kind: "utility", noTwin: "a private paperwork page opened from a link emailed to one traveler; English only until Cornerstone has Spanish templates (the page's strings are structured for an es twin)" },
   // the traveler's cruise page — NEW IN THE RELEASE THAT ADDS THE GROUP JOURNEY: one page for both languages (the traveler's own, or ?lang=es), every word from the API
   { path: "/my-cruise.html", lang: "en", kind: "utility", noTwin: "a private cruise page opened from a link emailed to one traveler; ONE page for both languages: the server writes every word in the traveler's language (or ?lang=es) and the page's script only lays it out, so there is no separate /es/ copy to drift" },
+  // the anniversary cruise flyer (Mark 2026-12-06): "it is not supposed to be a photo. It is supposed to be a flyer with active links to the room concierge ( find your cabin) and work with Mark ( Book with Mark)". A picture cannot hold a working button, so the flyer is a page; menu-free, the flyer is the whole page.
+  { path: "/anniversary-cruise.html", lang: "en", kind: "utility", noTwin: "Mark and Ceci's own invitation to friends and family, asked for in English and shared by link on Facebook and by email; it is not a search page" },
 ];
 const BY_PATH = new Map(PAGES.map((p) => [p.path, p]));
 
@@ -621,7 +623,8 @@ const CRAWL_BASIS = {
   "policies-and-owner": "ruling: stillafloat-es-first-class.md — privacy and terms ship in both languages; Mark's own review pages and placeholders stay out of search; Search Console's ownership file stays in place",
   "group-cruise": "ruling: stillafloat-group-bookings.md — a group cruise page is shared by private link and must never be indexed (noindex), in English and Spanish, with its scripts and links working",
   "paperwork": "ruling: stillafloat-group-bookings.md — Mark 2026-10-03: a traveler signs on their own private link, so the paperwork page must never be indexed and must open with its scripts, stylesheets and pictures working",
-  "my-cruise": "ruling: stillafloat-group-bookings.md — Mark 2026-10-16: 'simulate the entire process ... a customer CTA/ adding info ... embarkation what to know': every journey email's one button opens the traveler's private cruise page, which must never be indexed and must open with its scripts, stylesheets and pictures working (Spanish is first-class: stillafloat-es-first-class.md)"
+  "my-cruise": "ruling: stillafloat-group-bookings.md — Mark 2026-10-16: 'simulate the entire process ... a customer CTA/ adding info ... embarkation what to know': every journey email's one button opens the traveler's private cruise page, which must never be indexed and must open with its scripts, stylesheets and pictures working (Spanish is first-class: stillafloat-es-first-class.md)",
+  "anniversary-flyer": "ruling: stillafloat-ncl-aqua-anniversary-flyer-2026-12-06.md — Mark 2026-12-06: 'it is not supposed to be a photo. It is supposed to be a flyer with active links to the room concierge ( find your cabin) and work with Mark ( Book with Mark)'; the flyer is shared by link on Facebook and by email, so it must open with its pictures working, its two buttons must be links that open those two pages, and it must never be indexed",
 };
 
 const crawlCheck = (id, label, title, paths, extra = {}) => ({
@@ -677,6 +680,39 @@ export default [
   crawlCheck("my-cruise", "the traveler's cruise page",
     "The private cruise page every journey email links to opens with its pictures and scripts working, calls its own address for the traveler's page, and stays out of search results",
     ["/my-cruise.html"]),
+  // New in the release that adds the anniversary cruise flyer (server/public/anniversary-cruise.html): prod has no such page until the promotion.
+  crawlCheck("anniversary-flyer", "the anniversary cruise flyer",
+    "The anniversary cruise flyer opens with its pictures, its share picture and its links working, and stays out of search results",
+    ["/anniversary-cruise.html"]),
+  // The crawl above proves that whatever links the flyer holds open a page. This check proves the two buttons ARE links, to the two pages
+  // Mark named: a flyer whose buttons were turned back into a picture of a button, or pointed somewhere else, would still pass the crawl.
+  {
+    id: "pages.anniversary-flyer-buttons",
+    basis: CRAWL_BASIS["anniversary-flyer"],
+    title: "On the anniversary cruise flyer, the Find your cabin button opens Room Concierge and the Book with Mark button opens Work with Mark",
+    covers: ["page /anniversary-cruise.html", "page /room-concierge.html", "page /work-with-mark.html"],
+    modes: ["dev", "prod"],
+    run: async (t) => {
+      const flyer = await t.get("/anniversary-cruise.html");
+      t.equal(flyer.status, 200, "/anniversary-cruise.html HTTP status");
+      const home = await t.get("/");
+      const homeTitle = H.title(home.text);
+      const anchors = [...flyer.text.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/gi)].map((m) => m[0]);
+      for (const [words, target] of [["Find your cabin", "/room-concierge.html"], ["Book with Mark", "/work-with-mark.html"]]) {
+        // the link whose own text holds the button's words
+        const anchor = anchors.find((a) => a.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes(words)) || "";
+        t.ok(Boolean(anchor), `the flyer has no link around the words "${words}" — the button is only a picture of a button`);
+        const href = H.links(anchor)[0] || "";
+        const url = href ? H.resolve(href, flyer.url) : "";
+        t.equal(url ? new URL(url).pathname : "", target, `the page the "${words}" button opens`);
+        const dest = await t.get(target);
+        t.ok(isRealPage(dest), `the "${words}" button's page ${target} does not open (${dest.describe()})`);
+        const destTitle = H.title(dest.text);
+        t.ok(Boolean(destTitle) && destTitle !== homeTitle, `the "${words}" button's page ${target} answers with the home page's title — it is the home page under another address`);
+        t.observe(`the "${words}" button's link`, href);
+      }
+    },
+  },
 
   {
     id: "pages.sitemap",
