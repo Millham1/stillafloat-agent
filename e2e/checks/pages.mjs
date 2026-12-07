@@ -309,6 +309,13 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif|ico)$/i;
 // Public CDNs the pages load code and styles from (fetched as plain files; see the crawl, step 3).
 const CDN_HOSTS = new Set(["unpkg.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com"]);
 const cdnUrl = (ref, pageUrl) => { const u = H.resolve(ref, pageUrl); try { return u && CDN_HOSTS.has(new URL(u).host) ? u : null; } catch { return null; } };
+// Mark 2026-12-06: "build the CTA card on the home page... On all the other pages the Genie needs to be added to the nav bar."
+const GENIE_PAGE = "/vacation-genie.html";
+// English menu pages allowed to have no Spanish twin YET. The Cruise Genie went live in English on 2026-12-06 and
+// its Spanish page is not built; a Spanish menu may not open an English page, so the Spanish menu and the Spanish
+// home page wait for it. pages.navbar-menu fails by itself the day the Spanish page exists and the menu still
+// leaves it out. Adding a page here is Mark's decision, never a way to get a check to pass.
+const EN_ONLY_MENU = [GENIE_PAGE];
 const readEsPages = (js) => {
   const m = /const\s+ES_PAGES\s*=\s*new\s+Set\(\s*\[([^\]]*)\]/.exec(String(js));
   return m ? new Set([...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1])) : null;
@@ -884,7 +891,7 @@ export default [
 
   {
     id: "pages.navbar-menu",
-    basis: "ruling: stillafloat-home-pills-rule.md — navbar.js is the one source of the site menu (Concierge and Gear pills on the homepage only, EN and ES); every menu link opens a real page in the menu's language on computers and phones",
+    basis: "ruling: stillafloat-home-pills-rule.md — navbar.js is the one source of the site menu (Concierge and Gear cards on the homepage only, EN and ES; Mark 2026-12-06: the Cruise Genie card on the home page and the Cruise Genie in the menu of every other page); every menu link opens a real page in the menu's language on computers and phones",
     title: "Every link in the site menu opens a real page in the menu's language, in English and in Spanish, on computers and phones",
     covers: ["ext:file /components/navbar.js", "flow:language-switch"],
     modes: ["dev", "prod"],
@@ -917,9 +924,41 @@ export default [
         const pills = (h.desktop.match(/<a\b[^>]*class\s*=\s*["'][^"']*\bsa-quick-pill\b[^>]*>/gi) || []).map((a) => /\bhref\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
         if (pills.length < 2) problems.push(`the ${word} home page shows ${pills.length} quick pills (Room Concierge and Gear expected)`);
         if (/\bsa-quick-pill\b/.test(r.desktop)) problems.push(`the ${word} quick pills show on ${inner} — they belong on the home page only (2026-09-05)`);
+        // the figure on a card (the butler, the genie) is a picture file: it must load as a picture
+        const figs = (h.desktop.match(/<img\b[^>]*\bsa-quick-fig\b[^>]*>/gi) || []).map((a) => /\bsrc\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
+        for (const fig of figs) {
+          const img = await get(fig);
+          if (img.status !== 200 || !/^image\//i.test(ctype(img))) problems.push(`the ${word} home page: a card picture does not load as a picture: ${fig} (${img.describe()})`);
+        }
+        t.observe(`card pictures ${lang}`, figs.join(", ") || "none");
+        // Mark 2026-12-06: the Cruise Genie has a card on the home page and a place in the menu of every other page
+        if (lang === "en") {
+          if (!pills.includes(GENIE_PAGE)) problems.push(`the English home page has no Cruise Genie card (cards there: ${pills.join(", ") || "none"})`);
+          if (!desk.includes(GENIE_PAGE)) problems.push(`the English menu on ${inner} has no Cruise Genie link`);
+        }
         menus[lang] = [...new Set([...desk, ...mob, ...pills])];
       }
-      t.equal(menuLinks(run("/es/weather.html").desktop).length, menuLinks(run("/weather.html").desktop).length, "the Spanish and English desktop menus have the same number of links");
+      // The Spanish menu is the English menu in Spanish. Until 2026-12-06 this compared the two COUNTS; it now
+      // compares the menus page by page, which also catches a swapped link the count could not see:
+      //   · an English menu page whose Spanish page exists must be in the Spanish menu;
+      //   · the Spanish menu links nothing the English menu lacks;
+      //   · a page with no Spanish version may sit in the English menu alone ONLY if it is named in
+      //     EN_ONLY_MENU, and only until its Spanish page exists: the day /es/<page> opens as a Spanish
+      //     page, this fails until the Spanish menu (and the Spanish home card) carries it.
+      const enDesk = menuLinks(run("/weather.html").desktop);
+      const esDesk = new Set(menuLinks(run("/es/weather.html").desktop));
+      const twinOf = (en) => (en === "/index.html" ? "/es/index.html" : `/es${en}`);
+      const enOnly = [];
+      for (const en of enDesk) {
+        const twin = twinOf(en);
+        if (esDesk.has(twin)) continue;
+        const r = await get(twin);
+        if (isRealPage(r) && H.htmlLang(r.text).toLowerCase().startsWith("es")) { problems.push(`the English menu links ${en} and its Spanish page ${twin} exists, but the Spanish menu does not link it`); continue; }
+        enOnly.push(en);
+        if (!EN_ONLY_MENU.includes(en)) problems.push(`the English menu links ${en}, which has no Spanish page, and nothing allows it to be English-only — build ${twin} or get Mark's ruling`);
+      }
+      for (const es of esDesk) if (!enDesk.some((en) => twinOf(en) === es)) problems.push(`the Spanish menu links ${es}, which is not the Spanish page of anything in the English menu`);
+      t.observe("in the English menu only (no Spanish page yet)", enOnly.join(" ") || "none");
       for (const lang of ["en", "es"]) {
         for (const href of menus[lang]) {
           const r = await get(href);
