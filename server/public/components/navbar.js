@@ -82,6 +82,7 @@
     { href: '/webcams.html',       label: 'Live Streams' },
     { href: '/wheres-my-ship.html',label: "Where's My Ship?" },
     { href: '/room-concierge.html',label: 'Room Concierge' },
+    { href: '/vacation-genie.html',label: 'Cruise Genie' },
     { href: '/favorites.html',     label: 'Favorites'    },
     { href: '/commentary.html',    label: 'Commentary'  },
     { href: '/affiliate.html',     label: 'Gear'        },
@@ -93,31 +94,46 @@
   const subscribeLabel     = isSpanish ? '✉ Suscríbete'       : '✉ Subscribe';
   const subscribeLabelFull = isSpanish ? '✉ Suscríbete gratis' : '✉ Subscribe Free';
 
-  // ── Homepage quick-action pills (Mark, 2026-08-31) ──
-  // Two standout pills flanking the nav block, HOME ONLY: Room Concierge left,
-  // Cruise Gear right. Home is the only page without the corner logo, so the
-  // left slot is free there and nowhere else — hence the isHome gate.
+  // ── Homepage quick-action cards (Mark, 2026-08-31; third card, figures and sizes 2026-12-06) ──
+  // Standout cards above the nav block, HOME ONLY: Room Concierge left, Cruise
+  // Gear right, and (English) the Cruise Genie between them. Home is the only
+  // page without the corner logo, so the top of the strip is free there and
+  // nowhere else — hence the isHome gate.
   // Hierarchy per Mark's 2026-08-31 review: recognition (title) → benefit
   // (pale descriptive line) → action (brand-yellow button, navy text). The
-  // whole pill is one <a>, so the button is a visual cue, not the only target.
+  // whole card is one <a>, so the button is a visual cue, not the only target.
+  // Mark 2026-12-06: "the CTA's are really small, and I want to add the genie and the butler icons from
+  // their respective pages to the CTA's." Each card carries its own page's figure on its right side: the
+  // butler cut from the Room Concierge art, Mark as the genie cut from the Cruise Genie art (bust crops of
+  // the art already on those pages; nothing new was drawn). Cruise Gear has no figure of its own, so its
+  // suitcase sits in the same place.
+  const BUTLER = { fig: '/assets/concierge/butler-icon.webp', figW: 330, figH: 418 };
+  const GENIE  = { fig: '/assets/genie/genie-icon.webp',      figW: 330, figH: 519 };
   const conciergePill = isSpanish
-    ? { href: '/es/room-concierge.html', label: 'Concierge de Camarotes', desc: '¿Qué camarote me conviene más?', btn: 'ENCUENTRA MI CAMAROTE →', title: 'Concierge de Camarotes — gratis' }
-    : { href: '/room-concierge.html', label: 'Room Concierge', desc: 'Which cabin works best for me?', btn: 'FIND MY CABIN →', title: 'Room Concierge — free cabin match' };
+    ? { href: '/es/room-concierge.html', label: 'Concierge de Camarotes', desc: '¿Qué camarote me conviene más?', btn: 'ENCUENTRA MI CAMAROTE →', title: 'Concierge de Camarotes — gratis', ...BUTLER }
+    : { href: '/room-concierge.html', label: 'Room Concierge', desc: 'Which cabin works best for me?', btn: 'FIND MY CABIN →', title: 'Room Concierge — free cabin match', ...BUTLER };
   const gearPill = isSpanish
-    ? { href: '/es/affiliate.html', label: 'Equipo de Crucero', desc: 'Empaca más inteligente. Lleva lo que funciona.', btn: 'VER EL EQUIPO →', title: 'Equipo probado en el mar' }
-    : { href: '/affiliate.html', label: 'Cruise Gear', desc: 'Pack smarter. Bring what works.', btn: 'SEE THE GEAR →', title: 'Gear tested at sea' };
+    ? { href: '/es/affiliate.html', label: 'Equipo de Crucero', desc: 'Empaca más inteligente. Lleva lo que funciona.', btn: 'VER EL EQUIPO →', title: 'Equipo probado en el mar', glyph: 'fa-solid fa-suitcase-rolling' }
+    : { href: '/affiliate.html', label: 'Cruise Gear', desc: 'Pack smarter. Bring what works.', btn: 'SEE THE GEAR →', title: 'Gear tested at sea', glyph: 'fa-solid fa-suitcase-rolling' };
+  // Cruise Genie card (Mark, 2026-12-06: "build the CTA card on the home page, then center the three").
+  // English home only for now: there is no Spanish Genie page yet, and a Spanish card may not open an
+  // English page. When /es/vacation-genie.html exists, give this a Spanish branch like the two above.
+  const geniePill = isSpanish
+    ? null
+    : { href: '/vacation-genie.html', label: 'Cruise Genie', desc: 'Which cruise works best for me?', btn: 'FIND MY CRUISE →', title: 'Cruise Genie — the ship, the room and the price', ...GENIE };
+  const quickCards = [conciergePill, geniePill, gearPill].filter(Boolean);
+  const quickCount = quickCards.length;
+  const quickCardHTML = (c) => `
+      <a class="sa-quick-pill" href="${c.href}" title="${c.title}">
+        <span class="sa-quick-title">${c.label}</span>
+        <span class="sa-quick-desc">${c.desc}</span>
+        <span class="sa-quick-btn">${c.btn}</span>
+        ${c.fig
+          ? `<img class="sa-quick-fig" src="${c.fig}" alt="" width="${c.figW}" height="${c.figH}" decoding="async">`
+          : `<i class="sa-quick-fig sa-quick-glyph ${c.glyph}" aria-hidden="true"></i>`}
+      </a>`;
   const homePillsHTML = isHome ? `
-    <div class="sa-quick-row">
-      <a class="sa-quick-pill" href="${conciergePill.href}" title="${conciergePill.title}">
-        <span class="sa-quick-title"><i class="fa-solid fa-bed"></i>${conciergePill.label}</span>
-        <span class="sa-quick-desc">${conciergePill.desc}</span>
-        <span class="sa-quick-btn">${conciergePill.btn}</span>
-      </a>
-      <a class="sa-quick-pill" href="${gearPill.href}" title="${gearPill.title}">
-        <span class="sa-quick-title"><i class="fa-solid fa-suitcase-rolling"></i>${gearPill.label}</span>
-        <span class="sa-quick-desc">${gearPill.desc}</span>
-        <span class="sa-quick-btn">${gearPill.btn}</span>
-      </a>
+    <div class="sa-quick-row">${quickCards.map(quickCardHTML).join('')}
     </div>` : '';
 
   const navHTML = `
@@ -287,7 +303,15 @@
       color: #5dff9a !important;
     }
 
-    /* ── Homepage quick-action pills (flank the nav block; home only) ── */
+    /* ── Homepage quick-action cards (above the nav block; home only) ──
+       Sized for the page Mark actually sees: his Chrome shows the live site at 150%, a 980px-wide page
+       (measured 2026-12-06). Three tiers, each measured in English (three cards) and Spanish (two):
+       · 961 to 1239px  three cards of 296px in one row (at 980px the row is 920px of the 941px allowed);
+       · 1240px and up  larger cards (340px) and larger type;
+       · 960px and down the menu is the hamburger in the top-right corner: the cards stack, full width,
+                        starting just below it (a card beside the hamburger ran under it on phones).
+       The menu's place under the cards and the strip's height are measured by fitQuick() in injectNav;
+       the numbers here are only the first paint. */
     .sa-quick-row {
       position: absolute;
       top: 18px;
@@ -300,15 +324,19 @@
       width: max-content;
       max-width: 96vw;
     }
-    /* Cards above the nav (Mark, 2026-08-31): the pair is the FIRST thing in
-       the strip; the nav drops below them (see .sa-has-quick overrides). */
     .sa-quick-pill {
+      position: relative;
+      overflow: hidden;
+      box-sizing: border-box;
+      flex: 0 0 auto;
       display: flex;
       flex-direction: column;
       gap: 7px;
-      padding: 16px 22px 16px;
+      min-width: 296px;
+      min-height: 154px;
+      /* the right 112px belongs to the figure */
+      padding: 16px 112px 16px 20px;
       border-radius: 22px;
-      max-width: 260px;
       text-decoration: none;
       cursor: pointer;
       background: linear-gradient(180deg, rgba(9,72,117,.96), rgba(4,33,66,.96));
@@ -316,21 +344,22 @@
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       box-shadow: 0 16px 36px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.16);
-      transition: all .22s ease;
+      /* never "all": a size that animates is measured wrong by fitQuick() while it moves */
+      transition: transform .22s ease, border-color .22s ease, background .22s ease, box-shadow .22s ease;
     }
     .sa-quick-title {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
       white-space: nowrap;
       color: #ffffff;
       font-size: 19px;
+      line-height: 1.2;
       font-weight: 900;
       letter-spacing: .02em;
       text-shadow: 0 1px 6px rgba(0,0,0,.35);
     }
-    .sa-quick-title i { font-size: 22px; color: #5dff9a; filter: drop-shadow(0 0 8px rgba(93,255,154,.35)); }
     .sa-quick-desc {
+      /* takes the width the title and the button set, and wraps inside it (never widens the card) */
+      width: 0;
+      min-width: 100%;
       color: rgba(222,240,255,.92);
       line-height: 1.35;
       font-size: 14.5px;
@@ -339,7 +368,7 @@
     }
     .sa-quick-btn {
       align-self: flex-start;
-      margin-top: 2px;
+      margin-top: auto;
       padding: 9px 16px;
       border-radius: 12px;
       background: linear-gradient(180deg, #ffca4f, #ffb703);
@@ -349,7 +378,33 @@
       letter-spacing: .05em;
       white-space: nowrap;
       box-shadow: 0 6px 16px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.45);
-      transition: all .22s ease;
+      transition: background .22s ease, box-shadow .22s ease;
+    }
+    /* The figure: stands on the card's bottom edge, right side. The pale glow lifts the butler's black
+       jacket off the navy card. */
+    .sa-quick-fig {
+      position: absolute;
+      right: 8px;
+      bottom: 0;
+      height: calc(100% - 8px);
+      width: auto;
+      max-width: 98px;
+      object-fit: contain;
+      object-position: right bottom;
+      pointer-events: none;
+      filter: drop-shadow(0 0 5px rgba(170,230,255,.55)) drop-shadow(0 3px 5px rgba(0,0,0,.35));
+    }
+    /* Cruise Gear has no figure: its suitcase takes the figure's place */
+    .sa-quick-glyph {
+      height: auto;
+      max-width: none;
+      bottom: auto;
+      top: 50%;
+      right: 24px;
+      transform: translateY(-50%);
+      font-size: 64px;
+      color: #5dff9a;
+      filter: drop-shadow(0 0 10px rgba(93,255,154,.35));
     }
     .sa-quick-pill:hover {
       transform: translateY(-4px);
@@ -362,19 +417,39 @@
       box-shadow: 0 8px 20px rgba(0,0,0,.36), 0 0 14px rgba(255,202,79,.35), inset 0 1px 0 rgba(255,255,255,.5);
     }
     /* When the quick cards are present (home), the nav slides down below them
-       and the host reserves the extra height. */
-    #navbar-container.sa-has-quick .sa-site-nav { top: 188px; }
-    .sa-navbar-host.sa-host-quick { padding-top: 312px; }
-    /* Mobile: the pair stacks, centered; the nav is a hamburger (top-right)
-       so only the host height changes. */
-    @media (max-width: 768px) {
-      .sa-quick-row { flex-direction: column; gap: 12px; top: 12px; align-items: center; }
-      .sa-quick-pill { padding: 12px 18px 12px; gap: 4px; max-width: 250px; }
-      .sa-quick-title { font-size: 16px; }
-      .sa-quick-title i { font-size: 18px; }
-      .sa-quick-desc { font-size: 13px; }
-      .sa-quick-btn { font-size: 12px; padding: 7px 13px; }
-      .sa-navbar-host.sa-host-quick { padding-top: 300px; }
+       and the host reserves the extra height (first paint; fitQuick() then measures). */
+    #navbar-container.sa-has-quick .sa-site-nav { top: 192px; }
+    .sa-navbar-host.sa-host-quick { padding-top: 316px; }
+    @media (min-width: 961px) and (max-width: 1099px) {
+      .sa-quick-row { gap: 16px; }
+    }
+    @media (min-width: 1240px) {
+      .sa-quick-row { gap: 24px; }
+      .sa-quick-pill { min-width: 340px; min-height: 174px; padding: 20px 128px 20px 24px; gap: 8px; }
+      .sa-quick-title { font-size: 22px; }
+      .sa-quick-desc { font-size: 16px; }
+      .sa-quick-btn { font-size: 14.5px; padding: 10px 18px; }
+      .sa-quick-fig { max-width: 112px; right: 10px; }
+      .sa-quick-glyph { font-size: 74px; right: 28px; }
+      #navbar-container.sa-has-quick .sa-site-nav { top: 212px; }
+      .sa-navbar-host.sa-host-quick { padding-top: 336px; }
+    }
+    @media (max-width: 960px) {
+      .sa-quick-row { flex-direction: column; align-items: center; gap: 10px; top: 70px; width: min(92vw, 400px); max-width: none; }
+      .sa-quick-pill { width: 100%; min-width: 0; min-height: 108px; padding: 12px 100px 12px 18px; gap: 4px; }
+      .sa-quick-title { font-size: 17px; white-space: normal; }
+      .sa-quick-desc { font-size: 13.5px; }
+      .sa-quick-btn { font-size: 12.5px; padding: 7px 13px; }
+      .sa-quick-fig { max-width: 84px; height: calc(100% - 6px); }
+      .sa-quick-glyph { height: auto; font-size: 52px; right: 22px; }
+      .sa-navbar-host.sa-host-quick { padding-top: 322px; }
+      .sa-navbar-host.sa-host-quick.sa-host-quick-3 { padding-top: 440px; }
+    }
+    /* Smallest phones: the longest button (Spanish) must stay clear of the figure. */
+    @media (max-width: 360px) {
+      .sa-quick-pill { padding-right: 84px; }
+      .sa-quick-btn { font-size: 11.5px; padding: 7px 11px; }
+      .sa-quick-fig { max-width: 70px; }
     }
 
     /* ── Hamburger button ── */
@@ -533,15 +608,24 @@
     /* Mark 2026-10-20: "The header is not centered and is cutting off the logo" — the page-centred pill grew into the
        corner logo on mid-size windows (at 960px it covered 24px of it). The pill stays centred on the page with the
        logo's width reserved on BOTH sides; between 961 and 1079px it uses compact buttons (585px wide instead of 678);
-       at 960px and below the hamburger takes over instead of letting the pill wrap into the logo. */
+       at 960px and below the hamburger takes over instead of letting the pill wrap into the logo.
+       (Widths as of 2026-12-06 are in the note below.) */
     @media (min-width: 769px) {
       .sa-site-nav { max-width: min(1100px, calc(100vw - 352px)); }
     }
     /* Mark 2026-12-02: "make the still afloat logo bigger and center the navigation bar vertically in the header."
        On wide windows the strip is 144px, the logo 120px tall, and the menu sits in the middle of the strip whatever
-       its height. Home keeps its own layout (no corner logo, quick pills above the menu). Below 1180px the larger
-       logo would run into the menu, so those widths keep the 90px logo. */
-    @media (min-width: 1180px) {
+       its height. Home keeps its own layout (no corner logo, quick cards above the menu). Below that width the larger
+       logo would run into the menu, so narrower windows keep the 90px logo.
+       2026-12-06: the English menu gained "Cruise Genie" and is 763px wide (was 678). So that it still never wraps
+       and never touches the logo:
+       · the large logo starts at 1240px (was 1180);
+       · full-size buttons start at 1150px (was 1080);
+       · 961 to 1149px uses compact buttons, a little tighter than before (see the widths there). This tier holds
+         980px, the page Mark sees with his Chrome at 150%, so the menu must fit beside the 90px logo there;
+       · the hamburger still takes over at 960px and below (unchanged).
+       The Spanish menu is narrower and fits inside the same tiers. */
+    @media (min-width: 1240px) {
       .sa-navbar-host:not(.sa-host-quick) { padding-top: 144px; }
       .sa-logo-home { top: 12px; }
       .sa-logo-img { height: 120px; }
@@ -550,10 +634,10 @@
         max-width: min(1100px, calc(100vw - 440px));
       }
     }
-    @media (min-width: 961px) and (max-width: 1079px) {
-      .sa-site-nav { padding: 8px 10px; }
-      .sa-nav-row { gap: 5px; }
-      .sa-nav-link { font-size: 12px; padding: 7px 10px; }
+    @media (min-width: 961px) and (max-width: 1149px) {
+      .sa-site-nav { padding: 8px 8px; max-width: calc(100vw - 338px); }
+      .sa-nav-row { gap: 4px; }
+      .sa-nav-link { font-size: 12px; padding: 7px 8px; }
     }
     @media (max-width: 960px) {
       .sa-navbar-host { padding-top: 90px; }
@@ -588,8 +672,37 @@
     if (isHome) {
       container.classList.add('sa-has-quick');
       if (container.parentElement) container.parentElement.classList.add('sa-host-quick');
+      if (quickCount === 3) {
+        container.classList.add('sa-quick-3');
+        if (container.parentElement) container.parentElement.classList.add('sa-host-quick-3');
+      }
     }
     container.innerHTML = navHTML;
+
+    // Home: how tall the cards are depends on the language and the window (Spanish labels are longer and
+    // wrap sooner), so the menu's place under them and the strip's height are measured, never assumed.
+    if (isHome && typeof window.addEventListener === 'function') {
+      const fitQuick = () => {
+        const row  = container.querySelector('.sa-quick-row');
+        const nav  = container.querySelector('.sa-site-nav');
+        const host = container.parentElement;
+        if (!row || !host || !row.offsetHeight) return;
+        const under = row.offsetTop + row.offsetHeight;
+        if (nav && getComputedStyle(nav).display !== 'none') {
+          nav.style.top = (under + 20) + 'px';
+          host.style.paddingTop = (under + 20 + nav.offsetHeight + 13) + 'px';
+        } else {
+          host.style.paddingTop = (under + 26) + 'px';
+        }
+      };
+      let fitTimer = null;
+      // the menu buttons animate when the window crosses a width tier: measure now and again once they settle
+      const fitSoon = () => { fitQuick(); clearTimeout(fitTimer); fitTimer = setTimeout(fitQuick, 320); };
+      fitQuick();
+      window.addEventListener('resize', fitSoon);
+      window.addEventListener('load', fitQuick);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitQuick);
+    }
 
     // Active page highlight — normalize both sides so /index.html, /, and '' all match
     function normPath(p) {
