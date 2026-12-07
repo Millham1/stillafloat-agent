@@ -323,7 +323,7 @@ export function parseTrip(raw: unknown, today: string): { trip: TripFacts } | { 
   const people = adults + childAges.length;
   const rooms = int(r["rooms"]);
   if (rooms === null || rooms < 1 || rooms > 8) return { error: "Tell me how many rooms you need (1 to 8)." };
-  if (rooms > people) return { error: "You asked for more rooms than there are travelers. Lower the rooms or add the travelers." };
+  if (rooms > people) return { error: "There are more rooms than there are travelers. Lower the rooms or add the travelers." };
   if (rooms > adults) return { error: "Every room needs at least one adult in it. Lower the rooms or add an adult." };
   if (people > rooms * 5) return { error: "That is more than five people to a room. Add a room." };
 

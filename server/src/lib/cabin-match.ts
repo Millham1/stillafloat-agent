@@ -150,6 +150,16 @@ export function classifyCategory(category: string | null | undefined): CabinType
   return null;
 }
 
+/** A Studio: Norwegian's room built and sold for one guest. */
+export function isStudio(category: string | null | undefined): boolean {
+  return /\bstudio\b/i.test(category ?? "");
+}
+
+/** One guest in the room: travelling solo, or solo alongside friends who have their own rooms. */
+export function travelsAlone(party: string | null | undefined): boolean {
+  return party === "solo" || party === "solo-group";
+}
+
 /** What types this ship actually HAS, from its stored category counts. */
 export function shipTypeInventory(
   categoryCounts: Record<string, number> | null | undefined,
@@ -364,9 +374,13 @@ export function selectCabins(opts: {
   const zones = opts.zones ?? [];
 
   const dropped: string[] = [];
-  const pool = knownCabins
+  const real = knownCabins
     ? opts.pool.filter((c) => knownCabins.has(c.cabin) || (dropped.push(c.cabin), false))
     : opts.pool;
+  // Studio rooms are built and sold for ONE guest (Mark, 2026-12-06: "studio rooms should not be
+  // shown to anyone except singles"). They count as interior rooms, so without this a couple who
+  // asked for an interior on a Norwegian ship was handed a room that sleeps one.
+  const pool = travelsAlone(answers.party) ? real : real.filter((c) => !isStudio(c.category));
 
   /**
    * How much this room will move, for someone who told us motion is a problem.

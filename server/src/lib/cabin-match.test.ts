@@ -40,7 +40,7 @@ import { join } from "node:path";
 import {
   normalizeAnswers, pickArchetype, selectCabins, selectionNote, classifyCategory,
   shipTypeInventory, zonesForCabin, viewVerdict, ARCHETYPE_TAGS, satisfies, cabinAttributes,
-  buildSteerClear, validateSteerProse, plainSteerLine, steerPromptFacts,
+  buildSteerClear, isStudio, validateSteerProse, plainSteerLine, steerPromptFacts,
   type CabinType, type PoolCabin, type Zone, type SteerCandidate, type SteerFacts,
 } from "./cabin-match";
 import {
@@ -1007,4 +1007,18 @@ test("zonesForCabin: a zone about particular views skips cabins with another or 
   assert.equal(zonesForCabin(unknown, [inward]).length, 0, "unknown view: silence beats a guess");
   const anyView = { ...inward, views: [] };
   assert.equal(zonesForCabin(sea, [anyView]).length, 1, "a zone with no views applies to every view, as before");
+});
+
+test("Studio rooms are offered only to one guest travelling alone", () => {
+  const pool: PoolCabin[] = [
+    { cabin: "10501", archetypeId: "a", rank: 1, category: "Studio", deck: 10, section: "mid", side: "port" },
+    { cabin: "10601", archetypeId: "a", rank: 2, category: "Inside", deck: 10, section: "mid", side: "port" },
+  ];
+  const inventory = shipTypeInventory({ Studio: 1, Inside: 1 });
+  const shown = (party: string) => selectCabins({ pool, chosenArchetypeId: null, inventory,
+    answers: normalizeAnswers({ party, room: "inside" }) }).picks.map((c) => c.cabin);
+  for (const party of ["couple", "family", "group"]) assert.deepEqual(shown(party), ["10601"], party);
+  for (const party of ["solo", "solo-group"]) assert.ok(shown(party).includes("10501"), party);
+  assert.equal(isStudio("Studio with Balcony View"), true);
+  assert.equal(isStudio("Inside"), false);
 });

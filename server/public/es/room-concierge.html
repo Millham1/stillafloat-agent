@@ -666,8 +666,8 @@ class RoomConciergeFlow {
     if(!shipsToShow.length){
       this.stageEl.innerHTML = `<p class="re-progress">El veredicto</p>
         <h2 class="q">Prefiero hacerlo bien que adivinar.</h2>
-        <p class="re-intro">Algo no cuadró de mi lado — culpa mía, no tuya. Mándame lo que me
-        contaste y yo termino el trabajo a mano.</p>${this.cta()}`;
+        <p class="re-intro">Algo no cuadró de mi lado — culpa mía, no tuya. Mándame lo que es
+        importante para ti y yo termino el trabajo a mano.</p>${this.cta()}`;
       return;
     }
     const settled=await Promise.allSettled(shipsToShow.map(s=>this.shipCard(s)));
@@ -746,7 +746,7 @@ class RoomConciergeFlow {
       this.stageEl.innerHTML = `<p class="re-progress">Tus habitaciones</p>
         <h2 class="q">Este necesita el toque humano.</h2>
         <p class="re-intro">${d?.note || `Todavía no tengo recomendaciones habitación por habitación
-        para ${shipName} — mándame lo que me contaste y las tuyas las trabajo a mano.`}</p>${this.cta()}`;
+        para ${shipName} — mándame lo que es importante para ti y las tuyas las trabajo a mano.`}</p>${this.cta()}`;
       return;
     }
     this.picked=new Set(); this.roomsData=d; this.roomsShip=shipName; this.roomsRep=repSlug; this.moreData=null;
@@ -902,7 +902,7 @@ class RoomConciergeFlow {
   cta(){
     return `<div class="re-cta">
       <h3>¿Quieres un segundo par de ojos antes de reservar?</h3>
-      <p>Mándame lo que me contaste y le doy a la elección, el precio y el itinerario una revisada
+      <p>Mándame lo que es importante para ti y le doy a la elección, el precio y el itinerario una revisada
       como debe ser — antes de que se gasten el dinero, las vacaciones y la paciencia. Sin costo, sin presión.</p>
       <a class="re-btn yes" style="text-decoration:none;display:inline-block" href="/es/cabin-request.html?s=${encodeURIComponent(this.sessionId||"")}">Mándamelo — yo le echo un ojo</a>
     </div>`;
