@@ -5,10 +5,11 @@
 // is pointed at by (source, source_ref): the Cruise Genie's interview (genie_sessions) or the Room Concierge's visit
 // (concierge_sessions). Pure functions here; the reads and writes are in lib/lead-store.ts and routes/leads.ts.
 
-export type LeadSource = "genie" | "room-concierge" | "contact-form" | "group-page" | "paperwork";
-export const LEAD_SOURCES: readonly LeadSource[] = ["genie", "room-concierge", "contact-form", "group-page", "paperwork"];
+// "booking" (Mark 2026-12-09): a client Mark entered himself, from the cruise line's confirmation or quote, with no front door before it.
+export type LeadSource = "genie" | "room-concierge" | "contact-form" | "group-page" | "paperwork" | "booking";
+export const LEAD_SOURCES: readonly LeadSource[] = ["genie", "room-concierge", "contact-form", "group-page", "paperwork", "booking"];
 export const SOURCE_LABEL: Record<LeadSource, string> = {
-  "genie": "Cruise Genie", "room-concierge": "Room Concierge", "contact-form": "Contact form", "group-page": "Group page", "paperwork": "Group paperwork",
+  "genie": "Cruise Genie", "room-concierge": "Room Concierge", "contact-form": "Contact form", "group-page": "Group page", "paperwork": "Group paperwork", "booking": "Entered by you",
 };
 
 /** Where Mark is with a lead, in order. */

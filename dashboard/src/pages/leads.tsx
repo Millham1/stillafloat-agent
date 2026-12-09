@@ -126,7 +126,7 @@ export default function Leads() {
                 {lead.booking ? (
                   <p className="text-base mt-1">
                     {[lead.booking.ship, lead.booking.sail_date ? `sails ${lead.booking.sail_date}` : null].filter(Boolean).join(" · ") || lead.booking.name}.{" "}
-                    <Link href={`/groups/${lead.booking.id}`}><span className="underline cursor-pointer">Open the booking file</span></Link>
+                    <Link href={`/bookings?open=${lead.booking.id}`}><span className="underline cursor-pointer">Open the booking</span></Link>
                   </p>
                 ) : (
                   <p className="text-base mt-1">

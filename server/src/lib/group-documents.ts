@@ -571,11 +571,39 @@ export function cabinLead(travelers: Row[], traveler: Row | null | undefined, gr
   return lead && !isAdultOn(traveler?.dob, group?.sail_date) ? lead : null;
 }
 
+/** Mark 2026-12-09 ("send the documentation to the client, with choices of which documents to send"): every document Mark may
+ *  choose for a traveler to sign, in packet order. "insurance" is the ONE insurance document the traveler's choice calls for. The
+ *  traveler information form (15) is always in a chosen packet: the documents after it are filled from its answers. */
+export const CHOOSABLE_DOCUMENTS = [
+  "15-emergency-contact-form", "01-terms-and-conditions", ...FEE_DOCUMENTS, "04-cancellation-policy", "insurance",
+  BOOKING_DOCUMENT, "05-liability-waiver", CARD_DOCUMENT,
+] as const;
+export const ALWAYS_CHOSEN = "15-emergency-contact-form";
+
+/** A chosen list as stored (group_travelers.packet_keys): only choosable keys, in packet order, the information form always first. null = none chosen. */
+export function normalizePacketKeys(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const picked = new Set(v.filter((x): x is string => typeof x === "string"));
+  if (!picked.size) return null;
+  picked.add(ALWAYS_CHOSEN);
+  return CHOOSABLE_DOCUMENTS.filter((k) => picked.has(k));
+}
+
 export function packetFor(input: { group: Row; cabin?: Row | null; traveler?: Row | null; organizer?: boolean; cardholder?: boolean; travelers?: Row[] }): string[] {
   if (input.organizer) return [ORGANIZER_DOCUMENT];
   if (input.cardholder) return [CARD_DOCUMENT];
   const hasFees = normalizeFees(input.group?.fees).length > 0;
   const lead = input.travelers ? leadOfCabin(input.travelers, input.traveler) : null;
+  // Mark chose the documents for this traveler: those, as far as they apply to them (the booking agreement is a cabin lead's; the
+  // card authorization is the card owner's when the card is someone else's; a minor's lead signs for them).
+  const chosen = normalizePacketKeys(input.traveler?.packet_keys);
+  if (chosen) {
+    if (lead && !isAdultOn(input.traveler?.dob, input.group?.sail_date)) return [];
+    const isLead = !lead && !!input.traveler?.is_lead && !!input.cabin;
+    return chosen
+      .map((k) => (k === "insurance" ? insuranceDocFor(lead ?? input.traveler) : k))
+      .filter((k) => (k === BOOKING_DOCUMENT ? isLead : k === CARD_DOCUMENT ? isLead && cardHolderOf(input.traveler) !== "other" : true));
+  }
   if (lead) {
     // a minor: the cabin's lead signs for them, and they owe no documents of their own
     if (!isAdultOn(input.traveler?.dob, input.group?.sail_date)) return [];

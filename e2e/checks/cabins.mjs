@@ -944,7 +944,7 @@ export default [
       const list = t.success(await t.get("/api/leads", { auth: true }));
       t.ok(Array.isArray(list.leads), "the leads list is not a list");
       const STATUSES = ["new", "contacted", "quoted", "booked", "closed"];
-      const DOORS = ["genie", "room-concierge", "contact-form", "group-page", "paperwork"];
+      const DOORS = ["genie", "room-concierge", "contact-form", "group-page", "paperwork", "booking"];
       for (const l of list.leads) {
         t.fields(l, ["id", "status", "name", "email", "created_at", "source", "source_label", "ask"], "a lead");
         t.ok(STATUSES.includes(l.status), `lead ${l.id}: unknown status "${l.status}"`);
@@ -975,6 +975,63 @@ export default [
       const delGone = await t.send("DELETE", "/api/leads/00000000-0000-4000-8000-000000000000", { auth: true });
       t.ok(delGone.status === 404, `deleting a lead that does not exist should be 404: ${delGone.describe()}`);
       t.equal(t.success(await t.get("/api/leads", { auth: true })).leads.length, list.leads.length, "the refused changes and deletes changed the number of leads");
+    },
+  },
+  {
+    id: "cabins.bookings-are-marks-only",
+    basis: "ruling: Mark 2026-12-09 — 'I need to be able to add individual bookings now ... mark it as a sale or prospect ... something on the dashboard to review my bookings and be able to send the documentation to the client, with choices of which documents to send'. code: server/src/routes/bookings.ts — every route answers only to Mark's token; each booking is a sale or a prospect; each traveler's choices name the documents to sign (the information form always in) and to keep; a send with nothing ticked, an unknown booking, an unknown stage, a close without yes or no and a made-up client link are refused (Mark 2026-12-09: 'I also need a way to close the booking when it has completed travel', then 'add not booking for prospects'). Real sends are walked by hand: the gate never emails a client.",
+    title: "My Bookings opens only with Mark's token, every individual booking is a sale or a prospect with its client, every traveler's document choices are complete, and bad changes, empty sends and made-up client links are refused",
+    covers: ["GET /api/bookings", "GET /api/bookings/:id", "POST /api/bookings/:id/stage", "POST /api/bookings/:id/close", "POST /api/bookings/:id/lead", "POST /api/bookings/:id/send", "GET /api/bookings/:id/documents/:did", "GET /api/forms/docs/:token/:did"],
+    modes: ["dev"],
+    devOnlyBecause: "the refusal probes on the stage and send routes are POSTs, and prod sweeps are read-only",
+    run: async (t) => {
+      const ZERO = "00000000-0000-4000-8000-000000000000";
+      t.status(await t.get("/api/bookings"), 401);
+      t.status(await t.get(`/api/bookings/${ZERO}`), 401);
+      const list = t.success(await t.get("/api/bookings", { auth: true }));
+      t.ok(Array.isArray(list.bookings), "the bookings list is not a list");
+      for (const b of list.bookings) {
+        t.fields(b, ["id", "name", "stage", "paperwork", "created_at", "closed"], "a booking");
+        t.ok(["sale", "prospect"].includes(b.stage), `booking ${b.id}: "${b.stage}" is neither a sale nor a prospect`);
+        const one = t.success(await t.get(`/api/bookings/${b.id}`, { auth: true }));
+        t.ok(Array.isArray(one.travelers), `booking ${b.id}: its travelers are not a list`);
+        for (const tr of one.travelers) {
+          t.ok(Array.isArray(tr.sign) && tr.sign.length > 0, `booking ${b.id}, traveler ${tr.id}: no documents to choose from`);
+          t.ok(Array.isArray(tr.read) && tr.read.some((r) => r.id === "checklist"), `booking ${b.id}, traveler ${tr.id}: the passport checklist is not offered`);
+          const info = tr.sign.find((c) => c.key === "15-emergency-contact-form");
+          t.ok(info && (info.locked || info.not_for), `booking ${b.id}, traveler ${tr.id}: the information form is not always in`);
+          t.ok(tr.chosen.every((k) => tr.sign.some((c) => c.key === k && !c.not_for)), `booking ${b.id}, traveler ${tr.id}: a ticked document does not apply to them`);
+        }
+        for (const d of one.documents) t.ok(typeof t.success(await t.get(`/api/bookings/${b.id}/documents/${d.id}`, { auth: true })).url === "string", `booking ${b.id}: the filed PDF ${d.id} does not open`);
+        // an empty send is refused before anything is written or emailed
+        if (one.travelers[0]) {
+          const empty = await t.send("POST", `/api/bookings/${b.id}/send`, { auth: true, body: { traveler_id: one.travelers[0].id, sign: [], read: [] } });
+          t.ok(empty.status === 400 && empty.json?.success === false, `a send with nothing ticked should be 400: ${empty.describe()}`);
+        }
+      }
+      t.observe("individual bookings", list.bookings.length, "info");
+      t.observe("sales", list.bookings.filter((b) => b.stage === "sale").length, "info");
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/stage`, { body: { stage: "sale" } }), 401);
+      const badStage = await t.send("POST", `/api/bookings/${ZERO}/stage`, { auth: true, body: { stage: "maybe" } });
+      t.ok(badStage.status === 400, `an unknown stage should be 400: ${badStage.describe()}`);
+      const noBooking = await t.send("POST", `/api/bookings/${ZERO}/stage`, { auth: true, body: { stage: "sale" } });
+      t.ok(noBooking.status === 404, `a stage change on a booking that does not exist should be 404: ${noBooking.describe()}`);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/close`, { body: { closed: true } }), 401);
+      const badClose = await t.send("POST", `/api/bookings/${ZERO}/close`, { auth: true, body: { closed: "yes" } });
+      t.ok(badClose.status === 400, `a close that is neither true nor false should be 400: ${badClose.describe()}`);
+      const closeGone = await t.send("POST", `/api/bookings/${ZERO}/close`, { auth: true, body: { closed: true } });
+      t.ok(closeGone.status === 404, `closing a booking that does not exist should be 404: ${closeGone.describe()}`);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/lead`, { body: {} }), 401);
+      const leadGone = await t.send("POST", `/api/bookings/${ZERO}/lead`, { auth: true, body: {} });
+      t.ok(leadGone.status === 404, `a lead for a booking that does not exist should be 404: ${leadGone.describe()}`);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/send`, { body: {} }), 401);
+      const sendGone = await t.send("POST", `/api/bookings/${ZERO}/send`, { auth: true, body: { traveler_id: ZERO, sign: [], read: ["checklist"] } });
+      t.ok(sendGone.status === 404, `a send on a booking that does not exist should be 404: ${sendGone.describe()}`);
+      t.status(await t.get(`/api/bookings/${ZERO}/documents/${ZERO}`), 401);
+      const docGone = await t.get(`/api/bookings/${ZERO}/documents/${ZERO}`, { auth: true });
+      t.ok(docGone.status === 404, `a document on a booking that does not exist should be 404: ${docGone.describe()}`);
+      const madeUp = await t.get(`/api/forms/docs/${"A".repeat(43)}/${ZERO}.pdf`);
+      t.ok(madeUp.status === 404 || madeUp.status === 429, `a made-up client link to a booking's PDF should be refused: ${madeUp.describe()}`);
     },
   },
 ];

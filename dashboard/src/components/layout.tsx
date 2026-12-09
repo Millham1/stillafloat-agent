@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, ListTodo, CheckCircle2, Rss, AlertTriangle, ExternalLink, RefreshCw, ShoppingBag, Heart, MessageSquare, Users, Mail, Wallet, CreditCard, Gauge, Sunrise, Menu, X, CloudLightning, Waypoints, Archive, Search, PartyPopper, Bot, Ship, BarChart3, Sparkles, UserPlus } from "lucide-react";
+import { LayoutDashboard, ListTodo, CheckCircle2, Rss, AlertTriangle, ExternalLink, RefreshCw, ShoppingBag, Heart, MessageSquare, Users, Mail, Wallet, CreditCard, Gauge, Sunrise, Menu, X, CloudLightning, Waypoints, Archive, Search, PartyPopper, Bot, Ship, BarChart3, Sparkles, UserPlus, BookOpenCheck } from "lucide-react";
 import { useScanNews, getGetSystemStatusQueryKey, getGetEditorialQueueQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -52,6 +52,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/ai-visibility", label: "AI Visibility", icon: Bot },
     { href: "/ratings",      label: "Ratings",      icon: PartyPopper },
     { href: "/leads",        label: "Leads",          icon: UserPlus },
+    { href: "/bookings",     label: "My Bookings",    icon: BookOpenCheck },
     { href: "/groups",       label: "Group Bookings", icon: Ship },
     { href: "/genie",        label: "Vacation Genie", icon: Sparkles },
     { href: "/trail",        label: "Paper Trail",    icon: Archive },

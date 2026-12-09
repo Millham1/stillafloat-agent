@@ -12,6 +12,8 @@ import {
 import { confirmationTerms, paymentRowsFromConfirmation, travelerNote } from "../lib/ncl-confirmation";
 import { registerPdfReader } from "../lib/line-protection";
 import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusions";
+import { CABIN_STATUS_OF, LEAD_STATUS_OF, isStage, type Stage } from "../lib/bookings";
+import { leadFromBooking } from "../lib/lead-store";
 
 // "Enter a booking" (Mark, 2026-10-02): drop the cruise line's contract or
 // quote, the server reads it, Mark reviews what it read, the group file opens
@@ -21,7 +23,9 @@ import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusio
 //   POST /api/groups/intake            { booking_kind, lang, filename, data (base64 PDF) } → { intake }
 //   GET  /api/groups/intake/:id        → { intake, found, group_name } (poll until status ready | failed)
 //   POST /api/groups/intake/:id/retry  → re-run the reader
-//   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...] } → { group }
+//   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...], stage?, client?, lead_id? } → { group, lead_id }
+//                                       an individual booking also takes stage ("sale" | "prospect", Mark 2026-12-09), the client's
+//                                       { first_name, last_name, email, phone }, and the lead it was opened from
 //   GET  /api/groups/intake/:id/file   → short-lived signed URL to the PDF
 //   POST /api/groups/:id/interests/:iid/carrier-quote { filename, data } → the cruise line's quote for ONE guest (Mark 2026-11-05): read the same way,
 //                                       and the booking confirmation (routes/group-details.ts) fills from it
@@ -235,6 +239,17 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     const name = typeof picked.row["name"] === "string" ? picked.row["name"] : "";
     if (!name) return res.status(400).json({ success: false, error: "The group needs a name" });
 
+    // An individual booking (Mark 2026-12-09): a sale or a prospect, and who the client is. Checked before anything is written.
+    const individual = intake.booking_kind === "individual";
+    const stage: Stage | null = individual ? (isStage(body["stage"]) ? body["stage"] : null) : null;
+    if (individual && !stage) return res.status(400).json({ success: false, field: "stage", error: 'Pick "Sale" or "Prospect" at the top of the page, then press Save again.' });
+    const client = (body["client"] && typeof body["client"] === "object" ? body["client"] : {}) as Row;
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
+    const clientEmail = str(client["email"]);
+    if (clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clientEmail)) return res.status(400).json({ success: false, field: "client_email", error: "That email address does not look right. Check it, then press Save again." });
+    const clientPhone = str(client["phone"]);
+    const leadId = typeof body["lead_id"] === "string" && /^[0-9a-f-]{36}$/i.test(body["lead_id"]) ? body["lead_id"] : null;
+
     const extracted: BookingExtraction = normalizeExtraction(intake.extracted ?? {});
     const groupRow: Row = {
       ...picked.row,
@@ -284,7 +299,7 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
       return p.ok ? p.row : null;
     }).filter((x): x is Row => !!x) : cabinRowsFromExtraction(extracted, intake.booking_kind);
     // A cabin the quote gave no deposit takes the group's deposit per person × 2, so each cabin gets a deposit row below.
-    cabins = withGroupDeposit(cabins, group.deposit_per_person).map((c) => ({ ...c, group_id: group.id }));
+    cabins = withGroupDeposit(cabins, group.deposit_per_person).map((c) => ({ ...c, group_id: group.id, ...(stage ? { status: CABIN_STATUS_OF[stage] } : {}) }));
     let cabinRows: Row[] = [];
     if (cabins.length) {
       const { data: inserted, error: ce } = await db().from("group_cabins").insert(cabins).select("*");
@@ -292,17 +307,28 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
       cabinRows = inserted ?? [];
     }
 
-    // Travelers named on an individual confirmation go straight onto the file.
-    if (intake.booking_kind === "individual" && extracted.travelers.length) {
+    // Travelers named on an individual confirmation go straight onto the file; the client's email and phone go on the lead (the first named).
+    // A document that names nobody still gets its client: the name Mark typed.
+    let leadTravelerId: string | null = null;
+    if (individual) {
       // A confirmation that prints them also gives the middle name and the loyalty number; the tier and the printed age go in the note.
       // The age is printed, a date of birth is not: dob stays empty for the traveler to give.
-      const rows = extracted.travelers.map((t, i) => ({
+      const lang = intake.lang === "es" ? "es" : "en";
+      const named = extracted.travelers.map((t, i) => ({
         group_id: group.id, cabin_id: cabinRows[0]?.id ?? null, is_lead: i === 0,
-        first_name: t.first_name, last_name: t.last_name, lang: intake.lang === "es" ? "es" : "en",
+        first_name: i === 0 && str(client["first_name"]) ? str(client["first_name"]) : t.first_name,
+        last_name: i === 0 && str(client["last_name"]) ? str(client["last_name"]) : t.last_name, lang,
         middle_name: t.middle_name ?? null, loyalty_number: t.loyalty_number ?? null, notes: travelerNote(t, extracted.confirmation),
+        ...(i === 0 ? { email: clientEmail, phone: clientPhone } : {}),
       }));
-      const { error: te } = await db().from("group_travelers").insert(rows);
-      if (te) throw new Error(`group_travelers: ${te.message}`);
+      const rows = named.length ? named : str(client["first_name"])
+        ? [{ group_id: group.id, cabin_id: cabinRows[0]?.id ?? null, is_lead: true, first_name: str(client["first_name"]), last_name: str(client["last_name"]), lang, email: clientEmail, phone: clientPhone }]
+        : [];
+      if (rows.length) {
+        const { data: ins, error: te } = await db().from("group_travelers").insert(rows).select("id, is_lead");
+        if (te) throw new Error(`group_travelers: ${te.message}`);
+        leadTravelerId = ((ins ?? []) as Row[]).find((r) => r.is_lead)?.id ?? null;
+      }
     }
 
     // Air, hotel before and transfers: what the confirmation form sent back, else what the quote printed.
@@ -338,8 +364,21 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     });
     if (de) throw new Error(`group_documents: ${de.message}`);
 
+    // The client is a lead pointed at this booking, on its step (lib/lead-store.ts), and the lead traveler points back at the lead.
+    let leadOut: string | null = null;
+    if (individual && stage) {
+      const first = extracted.travelers[0];
+      leadOut = await leadFromBooking({
+        leadId, bookingId: group.id, status: LEAD_STATUS_OF[stage],
+        firstName: str(client["first_name"]) ?? first?.first_name ?? "", lastName: str(client["last_name"]) ?? first?.last_name ?? null,
+        email: clientEmail, phone: clientPhone, lang: intake.lang === "es" ? "es" : "en", travelers: Math.max(1, extracted.travelers.length),
+        sailDate: group.sail_date ?? null, returnDate: group.return_date ?? null, ship: group.ship_name ?? null, line: group.cruise_line ?? null,
+      });
+      if (leadOut && leadTravelerId) await db().from("group_travelers").update({ prospect_id: leadOut }).eq("id", leadTravelerId);
+    }
+
     await setStatus(id, { status: "accepted", group_id: group.id });
-    return res.status(201).json({ success: true, group: publicGroupRow(group), cabins: cabinRows.length, payments: schedule.length, travel: travel.length });
+    return res.status(201).json({ success: true, group: publicGroupRow(group), cabins: cabinRows.length, payments: schedule.length, travel: travel.length, lead_id: leadOut });
   } catch (err) {
     return fail(req, res, err, "booking intake accept failed");
   }
