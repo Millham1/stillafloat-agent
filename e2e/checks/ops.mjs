@@ -1123,7 +1123,9 @@ export default [
       }
       const groupIds = new Set(body.groups.map((g) => g.id));
       t.equal(groupIds.size, body.groups.length, "a group appears twice in the dataset");
-      t.equal(body.groups.length, listed.length, "groups in the dataset vs groups in the group list");
+      // Individual bookings share the booking-file list but are not groups: the dataset leaves them out (Mark 2026-12-09, My Bookings).
+      const groupFiles = listed.filter((g) => g.booking_kind !== "individual");
+      t.equal(body.groups.length, groupFiles.length, "groups in the dataset vs groups in the group list (individual bookings left out)");
       for (const set of ["cabins", "travelers", "payments", "paperwork", "messages", "interests", "deadlines", "journey"]) {
         for (const row of body[set]) t.ok(groupIds.has(row.groupId), `a ${set} row belongs to a group that is not in the dataset`);
       }
@@ -1167,7 +1169,7 @@ export default [
       // The same figures as the group list, group by group (compared when the list did not move while the dataset was read).
       if (settled) {
         const near = (a, b, what) => t.ok(Math.abs(a - b) < 0.005, `${what}: the dataset says ${a}, the group list says ${b}`);
-        for (const g of listed) {
+        for (const g of groupFiles) {
           const row = body.groups.find((x) => x.id === g.id);
           t.ok(row, `group ${g.id} is in the group list but not in the dataset`);
           const s = g.summary;
