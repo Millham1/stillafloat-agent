@@ -43,6 +43,7 @@ import groupAnalyticsRouter from "./group-analytics";
 import myCruiseRouter from "./my-cruise";
 import genieRouter from "./genie";
 import leadsRouter from "./leads";
+import bookingsRouter from "./bookings";
 
 const router: IRouter = Router();
 
@@ -89,6 +90,7 @@ router.use(groupAnalyticsRouter); // before groupsRouter: its GET /groups/:id wo
 router.use(myCruiseRouter);
 router.use(genieRouter); // the Vacation Genie: the single-booking interview (public, by the interview's own key) and Mark's list of files
 router.use(leadsRouter); // the Leads page: everyone who asked to hear from Mark, from any front door (Mark's token only)
+router.use(bookingsRouter); // My Bookings: Mark's individual bookings, sale or prospect, and the documents he sends the client (Mark's token only)
 router.use(groupsRouter);
 
 export default router;

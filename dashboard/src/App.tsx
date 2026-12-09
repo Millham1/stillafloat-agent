@@ -33,6 +33,7 @@ import GroupIntake from "@/pages/group-intake";
 import PaperTrail from "@/pages/paper-trail";
 import VacationGenie from "@/pages/vacation-genie";
 import Leads from "@/pages/leads";
+import Bookings from "@/pages/bookings";
 import { groupBookingsHref } from "@/lib/group-api";
 
 /** Old links to the dashboard's workspace page land in the Group Bookings app (Mark 2026-10-25: its own app at /groups/). */
@@ -70,6 +71,7 @@ function Router() {
         <Route path="/trail" component={PaperTrail} />
         <Route path="/genie" component={VacationGenie} />
         <Route path="/leads" component={Leads} />
+        <Route path="/bookings" component={Bookings} />
         <Route path="/groups" component={Groups} />
         <Route path="/groups/new" component={GroupIntake} />
         {/* before /groups/:id, or "workspace" would be read as a group id */}

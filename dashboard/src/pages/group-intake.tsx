@@ -64,6 +64,11 @@ const FIELDS: Field[] = [
   { key: "organizer_name", label: "Organizer" },
 ];
 
+/** What only a group contract has: not asked on an individual booking (Mark 2026-12-09). */
+const GROUP_ONLY = new Set(["group_number", "cabins_held", "names_due", "recall_date", "organizer_name"]);
+type Client = { first_name: string; last_name: string; email: string; phone: string };
+const NO_CLIENT: Client = { first_name: "", last_name: "", email: "", phone: "" };
+
 const inputCls = "mt-1 w-full px-3 py-1.5 text-sm rounded-md border bg-card text-foreground";
 
 /**
@@ -135,7 +140,22 @@ export default function GroupIntake() {
   // Opened from a lead (?lead=…, Mark 2026-12-05): the cruise line's confirmation for that person. It is an individual booking, and once
   // saved the lead points at the booking file.
   const leadId = useMemo(() => new URLSearchParams(window.location.search).get("lead"), []);
-  const [kind, setKind] = useState<"group" | "individual">(leadId ? "individual" : "group");
+  // My Bookings opens this page as an individual booking too (?kind=individual).
+  const [kind, setKind] = useState<"group" | "individual">(() => (leadId || new URLSearchParams(window.location.search).get("kind") === "individual" ? "individual" : "group"));
+  // An individual booking (Mark 2026-12-09): a sale or a prospect, and who the client is, carried onto the booking and the lead list.
+  const [stage, setStage] = useState<"sale" | "prospect" | null>(null);
+  const [client, setClient] = useState<Client>(NO_CLIENT);
+  const setC = (k: keyof Client, v: string) => setClient((c) => ({ ...c, [k]: v }));
+  // Opened from a lead: the lead's name, email and phone start the client box.
+  useEffect(() => {
+    if (!leadId) return;
+    api<{ leads: Array<{ id: string; name: string; email: string; phone: string | null }> }>("/leads").then((r) => {
+      const l = r.leads.find((x) => x.id === leadId);
+      if (!l) return;
+      const [first, ...rest] = l.name.split(" ");
+      setClient((c) => ({ first_name: c.first_name || first || "", last_name: c.last_name || rest.join(" "), email: c.email || l.email || "", phone: c.phone || l.phone || "" }));
+    }).catch(() => undefined);
+  }, [leadId]);
   const [lang, setLang] = useState<"en" | "es" | "both">("en");
   const [uploading, setUploading] = useState(false);
   // The read is kept in the address (?intake=…) so leaving the page, or a reload,
@@ -183,6 +203,17 @@ export default function GroupIntake() {
     if (intake?.status === "ready" && intake.extracted && Object.keys(form).length === 0) {
       setForm(seedForm(intake.extracted, data?.group_name));
       setSeededAt(intake.updated_at);
+      // the first guest the confirmation names is the client, unless a lead already filled the name in
+      const first = Array.isArray(intake.extracted.travelers) ? (intake.extracted.travelers as Row[])[0] : null;
+      if (intake.booking_kind === "individual" && first) {
+        setClient((c) => ({ ...c, first_name: c.first_name || String(first.first_name ?? ""), last_name: c.last_name || String(first.last_name ?? "") }));
+        // the file is named for the client: "Smith — Norwegian Aqua — 2027-02"
+        const x = intake.extracted;
+        // ships often come off the confirmation in capitals ("NORWEGIAN AQUA"): name the file in ordinary case
+        const ship = x.ship_name ? String(x.ship_name).toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase()) : null;
+        const name = [first.last_name, ship, x.sail_date ? String(x.sail_date).slice(0, 7) : null].filter(Boolean).join(" — ");
+        if (name) setForm((f) => ({ ...f, name }));
+      }
     }
   }, [intake?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -220,8 +251,14 @@ export default function GroupIntake() {
   const setTransfer = (route: TransferRoute, k: "included" | "provider" | "price_per_person", v: unknown) =>
     setTp({ ...tp, transfers: tp.transfers.map((t) => (t.route === route ? { ...t, [k]: v } : t)) });
 
+  const individual = (intake?.booking_kind ?? kind) === "individual";
   const save = async () => {
     if (!intakeId) return;
+    if (individual && !stage) {
+      setSaveField("stage");
+      setSaveError('Pick "Sale" or "Prospect" at the top of the page, then press Save again.');
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -235,22 +272,28 @@ export default function GroupIntake() {
       group.amenities = form.amenities ?? [];
       group.inclusions = form.guest_inclusions ?? [];
       const travel = travelRows(tp);
-      const r = await api<{ group: Row; cabins: number; payments: number; travel: number }>(`/groups/intake/${intakeId}/accept`, "POST", { group, travel });
+      const extra = individual ? { stage, client, lead_id: leadId } : {};
+      const r = await api<{ group: Row; cabins: number; payments: number; travel: number; lead_id?: string | null }>(`/groups/intake/${intakeId}/accept`, "POST", { group, travel, ...extra });
       // The group exists from here on. Keep a link to it on the page, then go there; if the jump does not happen the link is what is left.
       setSaved(String(r.group.id));
+      if (individual) {
+        // the server put the client on the lead list (or linked the lead this page was opened from)
+        toast({ title: stage === "sale" ? "Sale saved" : "Prospect saved", description: r.lead_id ? "On My Bookings, and on the Leads page." : "On My Bookings. No email was typed, so the client is not on the Leads page yet." });
+        navigate(`/bookings?open=${r.group.id}`);
+        return;
+      }
       toast({ title: "Group file opened", description: `${r.cabins} cabin${r.cabins === 1 ? "" : "s"} and ${r.payments} payment line${r.payments === 1 ? "" : "s"} created.` });
-      if (leadId) await api(`/leads/${leadId}`, "POST", { booking_id: r.group.id }).catch((e: Error) => toast({ title: "The booking is saved, but the lead was not linked to it", description: e.message }));
       navigate(`/groups/${r.group.id}`);
     } catch (e) {
       const already = (e as ApiError).body?.group_id;
       if (already) {
         // "Already accepted": an earlier Save did create the group (the page never showed it). Offer it instead of an error.
         setSaved(String(already));
-        navigate(`/groups/${already}`);
+        navigate(individual ? `/bookings?open=${already}` : `/groups/${already}`);
       } else {
         const message = (e as Error).message;
         const field = (e as ApiError).body?.field;
-        setSaveField(typeof field === "string" && FIELDS.some((f) => f.key === field) ? field : null);
+        setSaveField(typeof field === "string" && (FIELDS.some((f) => f.key === field) || field === "stage" || field === "client_email") ? field : null);
         setSaveError(message);
         toast({ variant: "destructive", title: "Not saved", description: message });
       }
@@ -301,9 +344,13 @@ export default function GroupIntake() {
   return (
     <div className="space-y-6 max-w-5xl">
       <div>
-        <Link href="/groups"><span className="text-xs text-muted-foreground flex items-center gap-1 cursor-pointer hover:text-foreground"><ArrowLeft className="w-3.5 h-3.5" /> All groups</span></Link>
+        {kind === "individual"
+          ? <Link href="/bookings"><span className="text-xs text-muted-foreground flex items-center gap-1 cursor-pointer hover:text-foreground"><ArrowLeft className="w-3.5 h-3.5" /> My Bookings</span></Link>
+          : <Link href="/groups"><span className="text-xs text-muted-foreground flex items-center gap-1 cursor-pointer hover:text-foreground"><ArrowLeft className="w-3.5 h-3.5" /> All groups</span></Link>}
         <h2 className="text-xl font-bold tracking-tight mt-1">Enter a booking</h2>
-        <p className="text-sm text-muted-foreground mt-0.5">Drop the cruise line's contract or quote. The details are read out of it for you to check before anything is saved.</p>
+        <p className="text-sm text-muted-foreground mt-0.5">{kind === "individual"
+          ? "Drop the cruise line's confirmation (a sale) or its quote (a prospect). The details are read out of it to check before anything is saved."
+          : "Drop the cruise line's contract or quote. The details are read out of it for you to check before anything is saved."}</p>
       </div>
 
       <Card className="p-4">
@@ -320,6 +367,18 @@ export default function GroupIntake() {
                 ))}
               </div>
             </div>
+            {kind === "individual" && (
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Sale or prospect?</div>
+                <div className={`flex rounded-md border overflow-hidden${saveError && saveField === "stage" ? " border-red-500" : ""}`} data-testid="intake-stage">
+                  {([["sale", "Sale: it's booked"], ["prospect", "Prospect: a quote they're considering"]] as const).map(([v, label]) => (
+                    <button key={v} onClick={() => { setStage(v); setSaveField((f) => (f === "stage" ? null : f)); }} aria-pressed={stage === v}
+                      className={`px-4 py-1.5 text-sm ${stage === v ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}>{label}</button>
+                  ))}
+                </div>
+                {saveError && saveField === "stage" && <span role="alert" className="block mt-1 text-xs text-red-600">{saveError}</span>}
+              </div>
+            )}
             <div>
               <div className="text-xs text-muted-foreground mb-1">Client language</div>
               <div className="flex rounded-md border overflow-hidden">
@@ -339,7 +398,7 @@ export default function GroupIntake() {
             >
               {uploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <FileText className="w-6 h-6 text-muted-foreground" />}
               <span className="text-sm">{uploading ? "Uploading…" : "Drop the PDF here, or click to choose it"}</span>
-              <span className="text-xs text-muted-foreground">PDF only, up to 20 MB. It is stored privately and filed on the group.</span>
+              <span className="text-xs text-muted-foreground">PDF only, up to 20 MB. It is stored privately and filed on the {kind === "individual" ? "booking" : "group"}.</span>
               <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
             </label>
           )}
@@ -358,7 +417,7 @@ export default function GroupIntake() {
                   <button onClick={retry} className="ml-2 flex items-center gap-1 text-xs px-2 py-1 rounded border"><RotateCw className="w-3 h-3" /> Try again</button>
                 </>
               )}
-              {intake.status === "accepted" && intake.group_id && <Link href={`/groups/${intake.group_id}`}><span className="text-sm text-primary underline cursor-pointer">Open the group file</span></Link>}
+              {intake.status === "accepted" && intake.group_id && <Link href={individual ? `/bookings?open=${intake.group_id}` : `/groups/${intake.group_id}`}><span className="text-sm text-primary underline cursor-pointer">{individual ? "Open the booking" : "Open the group file"}</span></Link>}
               {!busy && <button onClick={() => { setIntakeId(null); setForm({}); setSeededAt(null); setSaved(null); setSaveError(null); }} className="ml-auto text-xs px-2 py-1 rounded border">Start over</button>}
             </div>
           )}
@@ -392,15 +451,15 @@ export default function GroupIntake() {
               </div>
               <div className="flex flex-col items-end gap-1 max-w-md">
                 {saved ? (
-                  <Link href={`/groups/${saved}`}>
-                    <span className="inline-block text-sm px-4 py-1.5 rounded-md bg-green-600 text-white cursor-pointer">Saved — open the group file</span>
+                  <Link href={individual ? `/bookings?open=${saved}` : `/groups/${saved}`}>
+                    <span className="inline-block text-sm px-4 py-1.5 rounded-md bg-green-600 text-white cursor-pointer">{individual ? "Saved — open the booking" : "Saved — open the group file"}</span>
                   </Link>
                 ) : (
                   <div className="flex items-center gap-3">
-                    {!canSave && <span className="text-xs text-muted-foreground">{saving ? "Saving…" : "Type a group file name first"}</span>}
+                    {!canSave && <span className="text-xs text-muted-foreground">{saving ? "Saving…" : individual ? "Type a booking file name first" : "Type a group file name first"}</span>}
                     <button onClick={save} disabled={!canSave}
                       className="text-sm px-4 py-1.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50">
-                      Save and open the group file
+                      {individual ? "Save the booking" : "Save and open the group file"}
                     </button>
                   </div>
                 )}
@@ -408,11 +467,24 @@ export default function GroupIntake() {
               </div>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3 p-4">
+              {individual && (
+                <div className="sm:col-span-2 lg:col-span-3 rounded-md border p-3" data-testid="intake-client">
+                  <div className="text-sm font-semibold mb-1">The client</div>
+                  <p className="text-xs text-muted-foreground mb-2">The name starts from the first guest on the document{leadId ? " and the lead this page was opened from" : ""}. The email is where their documents go, and it puts them on the Leads page.</p>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <label className="text-xs text-muted-foreground">First name<input className={inputCls} value={client.first_name} onChange={(e) => setC("first_name", e.target.value)} /></label>
+                    <label className="text-xs text-muted-foreground">Last name<input className={inputCls} value={client.last_name} onChange={(e) => setC("last_name", e.target.value)} /></label>
+                    <label className="text-xs text-muted-foreground">Email<input className={`${inputCls}${saveError && saveField === "client_email" ? " border-red-500" : ""}`} type="email" value={client.email} onChange={(e) => setC("email", e.target.value)} placeholder="name@example.com" />
+                      {saveError && saveField === "client_email" && <span role="alert" className="block mt-1 text-xs text-red-600">{saveError}</span>}</label>
+                    <label className="text-xs text-muted-foreground">Phone<input className={inputCls} type="tel" value={client.phone} onChange={(e) => setC("phone", e.target.value)} /></label>
+                  </div>
+                </div>
+              )}
               <label className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
-                Group file name {data?.group_name ? <span className="text-green-600">· offered from the quote's group name; change it if you like</span> : <span className="text-amber-600">(you choose)</span>}
+                {individual ? "Booking file name" : "Group file name"} {data?.group_name ? <span className="text-green-600">· offered from the quote's group name; change it if you like</span> : <span className="text-amber-600">(you choose)</span>}
                 <input className={inputCls} value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} placeholder="Type a name for this file" />
               </label>
-              {FIELDS.map((f) => (
+              {FIELDS.filter((f) => !individual || !GROUP_ONLY.has(f.key)).map((f) => (
                 <label key={f.key} className="text-xs text-muted-foreground">
                   {f.label} {found.has(f.key) ? <span className="text-green-600">· from the document{hint(f.key) ? ` (${hint(f.key)})` : ""}</span>
                     : hint(f.key) ? <span className="text-sky-600">· {hint(f.key)}</span> : <span className="text-amber-600">· not found</span>}
@@ -457,7 +529,7 @@ export default function GroupIntake() {
           </Card>
 
           <Card>
-            <div className="px-4 py-3 border-b"><h3 className="font-semibold">Air, hotel before and transfers {found.has("travel_package") ? <span className="text-xs text-green-600 font-normal">· from the document</span> : <span className="text-xs text-amber-600 font-normal">· not in the document — type what you offer the group</span>}</h3></div>
+            <div className="px-4 py-3 border-b"><h3 className="font-semibold">Air, hotel before and transfers {found.has("travel_package") ? <span className="text-xs text-green-600 font-normal">· from the document</span> : <span className="text-xs text-amber-600 font-normal">· not in the document — type what {kind === "individual" ? "the client is getting" : "you offer the group"}</span>}</h3></div>
             <CardContent className="p-4 space-y-4 text-sm">
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="rounded-md border p-3 space-y-2">

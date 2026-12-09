@@ -205,6 +205,8 @@ function GroupList() {
     queryKey: ["groups"],
     queryFn: () => api("/groups"),
   });
+  // Individual bookings have their own page, My Bookings (Mark 2026-12-09): this list is the groups.
+  const groups = (data?.groups ?? []).filter((g) => g.booking_kind !== "individual");
 
   const create = async () => {
     try {
@@ -254,10 +256,10 @@ function GroupList() {
           a refused or stalled request must never read as "no groups". */}
       {!data && !error && <p className="text-muted-foreground">Loading…</p>}
       {error && <p className="text-destructive">Could not load your groups: {(error as Error).message}</p>}
-      {data && data.groups.length === 0 && <p className="text-muted-foreground">No groups yet. Open the first one above.</p>}
+      {data && groups.length === 0 && <p className="text-muted-foreground">No groups yet. Open the first one above.</p>}
 
       <div className="grid gap-4 md:grid-cols-2">
-        {data?.groups.map((g) => {
+        {groups.map((g) => {
           const s = g.summary;
           const overdue = s.attention.filter((a) => a.overdue).length;
           return (

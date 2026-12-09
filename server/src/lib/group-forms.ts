@@ -123,7 +123,9 @@ export const TRAVELER_COLS =
   "passport_last4, passport_country, passport_expiry, dl_last4, dl_state, emergency_name, emergency_phone, special_needs, form_data, " +
   "newsletter_opt_in, prospect_id, form_sent_at, form_submitted_at, consent_name, consent_signed_at, " +
   "esign_consent_at, esign_consent_version, form_opened_at, copies_sent_at, " +
-  "card_link_sent_at, card_form_opened_at, card_esign_consent_at, card_esign_consent_version, card_copies_sent_at, checklist_sent_at";
+  "card_link_sent_at, card_form_opened_at, card_esign_consent_at, card_esign_consent_version, card_copies_sent_at, checklist_sent_at, " +
+  // Mark 2026-12-09: the documents he chose for this traveler (0083); packetFor reads it
+  "packet_keys, docs_sent_at";
 /** The signer's own row adds the consent's network address, for the evidence page only (never in the shared list above). */
 export const SIGNER_COLS = `${TRAVELER_COLS}, esign_consent_ip, card_esign_consent_ip`;
 

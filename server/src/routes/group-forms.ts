@@ -9,7 +9,7 @@ import { clientIp } from "../lib/client-ip";
 import { sendMail } from "../lib/mailer";
 import { createAction } from "../lib/actions";
 import { resolvePublicDir } from "../lib/public-dir";
-import { BUSINESS } from "../lib/group-secure";
+import { BUSINESS, hashLinkToken, looksLikeLinkToken } from "../lib/group-secure";
 import { renderSignedPdf } from "../lib/group-signature-pdf";
 import { sealerFromEnv, type Sealer } from "../lib/group-pdf-seal";
 import { DOC_SPECS, isAdultOn } from "../lib/group-documents";
@@ -415,6 +415,37 @@ router.get("/forms/:token/insurance", async (req: Request, res: Response) => {
 });
 
 // Mark 2026-10-31: the passport and travel document checklist, prepared from the file, on the link from its own email.
+// Mark 2026-12-09: a PDF filed on a booking (the cruise line's confirmation) that Mark chose to send the traveler, on the private link
+// from the "Travel documents" email (routes/bookings.ts). Only the documents he ticked; a newer email's link replaces this one.
+router.get("/forms/docs/:token/:did", async (req: Request, res: Response) => {
+  try {
+    privateHeaders(res);
+    const ip = clientIp(req);
+    if (previewLimited(ip)) return res.status(429).json({ success: false, error: "Too many attempts. Please try again later." });
+    const token = req.params["token"];
+    const did = String(req.params["did"] ?? "").replace(/\.pdf$/i, "");
+    const notFound = () => (missLimited(ip)
+      ? res.status(429).json({ success: false, error: "Too many attempts. Please use the link from your email, or ask us for a new one." })
+      : res.status(404).json({ success: false, error: "This link is not valid any more. Please ask us for a new one." }));
+    if (!looksLikeLinkToken(token) || !/^[0-9a-f-]{36}$/i.test(did)) return notFound();
+    const { data: t, error } = await db().from("group_travelers").select("id, group_id, docs_shared").eq("docs_token_hash", hashLinkToken(token)).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!t || !Array.isArray(t.docs_shared) || !t.docs_shared.includes(did)) return notFound();
+    const { data: g } = await db().from("groups").select("status").eq("id", t.group_id).maybeSingle();
+    if (!g || g.status === "cancelled") return notFound();
+    const { data: d, error: de } = await db().from("group_documents").select("title, storage_path").eq("id", did).eq("group_id", t.group_id).maybeSingle();
+    if (de) throw new Error(de.message);
+    if (!d?.storage_path) return notFound();
+    const bytes = await store.downloadPdf(d.storage_path);
+    if (!bytes) return res.status(503).json({ success: false, error: "That document is not available right now. Please try again in a minute." });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${String(d.title ?? "document.pdf").replace(/[^\w.-]/g, "_")}"`);
+    return res.status(200).send(bytes);
+  } catch (err) {
+    return fail(req, res, err, "booking document download failed");
+  }
+});
+
 router.get("/forms/checklist/:token", async (req: Request, res: Response) => {
   try {
     privateHeaders(res);

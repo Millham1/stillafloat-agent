@@ -6,6 +6,8 @@ import { TRAVELER_COLS } from "./group-forms";
 import { DEFAULTS_KEY, normalizeDefaults } from "./group-journey-store";
 import { fetchAll, type AnalyticsRaw } from "./group-analytics";
 
+type Row = Record<string, unknown>;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = (): any => getSupabase();
 
@@ -32,5 +34,12 @@ export async function loadAnalyticsRaw(): Promise<AnalyticsRaw> {
     table("group_interests", INTEREST_COLS),
     readJson<unknown>(DEFAULTS_KEY, { approved: {} }),
   ]);
-  return { groups, cabins, travelers, payments, travel, checklist, documents, signatures, messages, interests, journeyDefaults: normalizeDefaults(defaults) };
+  // Individual bookings share the booking-file tables but are not groups: they live on My Bookings, not in the group figures.
+  const kept = groups.filter((g) => g["booking_kind"] !== "individual");
+  const ids = new Set(kept.map((g) => g["id"]));
+  const mine = (rows: Row[]) => rows.filter((r) => ids.has(r["group_id"]));
+  return {
+    groups: kept, cabins: mine(cabins), travelers: mine(travelers), payments: mine(payments), travel: mine(travel), checklist: mine(checklist),
+    documents: mine(documents), signatures: mine(signatures), messages: mine(messages), interests: mine(interests), journeyDefaults: normalizeDefaults(defaults),
+  };
 }
