@@ -8,6 +8,8 @@
     "ext:page /news/<line>.html hub": "per-cruise-line English news hubs (written once a line has 3+ stories)",
     "ext:page /es/news/<line>.html hub": "per-cruise-line Spanish news hubs",
     "ext:file /news-sitemap.xml": "the generated news sitemap robots.txt points at (indexable story pages + hubs)",
+    "ext:file /feed.xml": "the generated RSS feed of the newest indexable stories and every guide, written by the hourly news prerender (not tracked in git); every page announces it in its head",
+    "ext:file /es/feed.xml": "the Spanish RSS feed, same job; its links must all be /es/ pages",
     "ext:news GET /health": "news agent liveness (app-level)",
     "ext:news GET /api/health": "news agent liveness with its clock (router-level)",
     "ext:news GET /api/editorial-queue": "the token-gated queue of candidate stories awaiting Mark's review",

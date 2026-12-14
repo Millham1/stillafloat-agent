@@ -6,6 +6,7 @@
 <title>Still Afloat Cruising — Cruise Smarter. Laugh More.</title>
 <meta name="description" content="Still Afloat Cruising is honest cruise advice from a veteran sailor and travel advisor: smart ship picks, cabin and casino tips, cruise news, and free help planning your next cruise.">
 <link rel="canonical" href="https://stillafloatcruising.com/">
+<link rel="alternate" type="application/rss+xml" title="Still Afloat: cruise news and guides" href="https://stillafloatcruising.com/feed.xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Still Afloat Cruising">
 <meta property="og:url" content="https://stillafloatcruising.com/">
@@ -117,6 +118,26 @@
   transition:opacity .65s cubic-bezier(.22,1,.36,1), transform .65s cubic-bezier(.22,1,.36,1);
 }
 
+/* ── Search batch 2026-12-14: guide links, line links, port cameras ── */
+.hero-guide{margin:16px 0 0;}
+.hero-guide a{color:#023e6e;font-weight:800;font-size:19px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;}
+.hero-guide a:hover{color:#0077b6;}
+.report-lines{margin:18px 0 0;font-size:16px;line-height:1.9;color:#07183f;font-weight:700;}
+.report-lines a{color:#023e6e;font-weight:800;text-decoration:none;white-space:nowrap;}
+.report-lines a:hover{text-decoration:underline;}
+.report-lines .sep{color:rgba(7,24,63,.4);margin:0 6px;}
+.report-more{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;}
+.guide-strip-section h2{color:#ffffff;text-shadow:0 4px 16px rgba(0,0,0,0.7);}
+.guide-strip{max-width:1000px;margin:0 auto;}
+.guide-strip-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:22px;}
+.guide-strip-grid a{display:flex;flex-direction:column;gap:8px;padding:22px 24px;border-radius:20px;background:rgba(255,255,255,.86);box-shadow:0 14px 34px rgba(0,0,0,0.12);text-decoration:none;transition:transform .25s ease, box-shadow .25s ease;}
+.guide-strip-grid a:hover{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,0.18);}
+.guide-strip-grid .cat{font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e;}
+.guide-strip-grid strong{font-size:23px;line-height:1.25;color:#07183f;font-weight:800;}
+.guide-strip-grid .go{font-size:17px;font-weight:800;color:#0077b6;margin-top:auto;}
+.guide-strip-all{margin:22px 0 0;text-align:center;}
+@media (max-width:720px){.guide-strip-grid{grid-template-columns:1fr;}.guide-strip-grid strong{font-size:20px;}.hero-guide a{font-size:17px;}}
+
 /* ── Brand text — matched to logo ── */
 .sa-still{font-family:Pacifico,cursive;color:#FFD300;text-shadow:0 2px 8px rgba(255,211,0,.30);}
 .sa-afloat{font-family:Pacifico,cursive;color:#6DCFFF;text-shadow:0 2px 8px rgba(109,207,255,.28);}
@@ -134,6 +155,7 @@
 <p class="eyebrow"><i class="fa-solid fa-compass"></i> Cruise planning with personality</p>
 <h1><span>Cruise smarter. </span><span>Laugh more.</span></h1>
 <p><img src="/assets/images/still-afloat-text.png" alt="Still Afloat" class="brand-img"> is cruise planning with common sense and a conga line spirit: ship stories, port-day reality, casino-offer lessons, gear at sea, and practical advice from someone who has lived the water life.</p>
+<p class="hero-guide"><a href="guides/do-i-need-a-travel-agent-to-book-a-cruise.html">Do I need a travel agent to book a cruise? →</a></p>
 </div>
 </div>
 </section>
@@ -203,14 +225,16 @@
 <div style="margin-top:24px;">
 <a href="news.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">More News →</a>
 </div>
+<p class="report-lines">News by cruise line: <a href="news/carnival.html">Carnival</a><span class="sep">·</span><a href="news/royal-caribbean.html">Royal Caribbean</a><span class="sep">·</span><a href="news/norwegian.html">Norwegian</a><span class="sep">·</span><a href="news/msc.html">MSC</a><span class="sep">·</span><a href="news/princess.html">Princess</a><span class="sep">·</span><a href="news/disney.html">Disney</a><span class="sep">·</span><a href="news/holland-america.html">Holland America</a><span class="sep">·</span><a href="news/virgin-voyages.html">Virgin Voyages</a><span class="sep">·</span><a href="news/celebrity.html">Celebrity</a><span class="sep">·</span><a href="news/cunard.html">Cunard</a><span class="sep">·</span><a href="news/margaritaville.html">Margaritaville at Sea</a><span class="sep">·</span><a href="news/po-cruises.html">P&amp;O</a></p>
 </div>
 <div class="report-box reveal" style="transition-delay:.12s">
 <h3>Weather</h3>
 <p style="margin:4px 0 0;color:rgba(255,255,255,.75);font-size:14px;font-weight:600">Your source for Ports and Destination weather</p>
 <div class="weather-hint">🧭 Select a port to explore the live 10-day forecast</div>
 <div id="weather-container"></div>
-<div style="margin-top:24px;">
+<div class="report-more">
 <a href="weather.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">More Ports &amp; Destination Weather →</a>
+<a href="webcams.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">Live Port Webcams →</a>
 </div>
 </div>
 </div>
@@ -238,6 +262,20 @@
 <article class="flavor-card casino-card">
 <div><i class="fa-solid fa-dice"></i><h3>Casino Offers &amp; Reality</h3><p>What cruise offers really include, what is extra, and how to think about the math before chasing the offer.</p></div>
 </article></a>
+</div>
+</section>
+
+<section id="guides" class="section guide-strip-section">
+<div class="wrap guide-strip reveal">
+<p class="section-kicker">Cruising Guides</p>
+<h2>The decisions worth getting right before you book</h2>
+<div class="guide-strip-grid">
+<a href="guides/do-i-need-a-travel-agent-to-book-a-cruise.html"><span class="cat">Booking &amp; Advisors</span><strong>Do I Need a Travel Agent to Book a Cruise?</strong><span class="go">Read the guide →</span></a>
+<a href="guides/is-it-less-expensive-to-book-a-cruise-through-a-travel-advisor.html"><span class="cat">Booking &amp; Advisors</span><strong>Is It Less Expensive to Book a Cruise Through a Travel Advisor?</strong><span class="go">Read the guide →</span></a>
+<a href="guides/how-to-choose-your-first-cruise.html"><span class="cat">First-Timers</span><strong>How to Choose Your First Cruise</strong><span class="go">Read the guide →</span></a>
+<a href="guides/cruise-protection-vs-travel-insurance.html"><span class="cat">Money &amp; Protection</span><strong>Cruise Line Protection vs. Travel Insurance: What Each One Pays</strong><span class="go">Read the guide →</span></a>
+</div>
+<p class="guide-strip-all"><a href="guides.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">All cruising guides →</a></p>
 </div>
 </section>
 

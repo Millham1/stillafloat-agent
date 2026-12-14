@@ -19,6 +19,14 @@ import {
   hubPageHtml,
   liveHubSlugs,
   hubRailHtml,
+  feedXml,
+  mentionsPort,
+  planBlockHtml,
+  planningGuides,
+  sitemapFreshness,
+  FEED_XML_STORIES,
+  FRESHNESS_WINDOW_DAYS,
+  PLANNING_GUIDE_SLUGS,
   isNoindex,
   pickRelated,
   railHubs,
@@ -29,7 +37,8 @@ import {
   storySlug,
   type NewsStory,
 } from "./prerender-news";
-import { hubBySlug } from "./news-hubs";
+import { hubBySlug, NEWS_HUBS } from "./news-hubs";
+import type { Guide } from "./prerender-guides";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -430,5 +439,219 @@ describe("related stories", () => {
     const linked = new Set<string>();
     for (const s of pool) for (const r of pickRelated(s, pool, 3)) linked.add(r.id as string);
     assert.ok(linked.size >= 4, `subject-based linking must reach more than the newest 3 (reached ${linked.size})`);
+  });
+});
+
+
+// ── Approved search batches, built 2026-12-14 ────────────────────────────────
+// What Mark approved on the dashboard between 2026-11-25 and 2026-12-13 and
+// nothing had built: links from the pages Google already shows to the pages it
+// has never fetched, a feed, and a check on the sitemap's dates.
+const guideSet: Guide[] = [
+  ...PLANNING_GUIDE_SLUGS.map((slug, i) => ({
+    slug,
+    title: `Guide ${i} title`,
+    title_es: `Guía ${i} título`,
+    hook: `Hook ${i}`,
+    hook_es: `Gancho ${i}`,
+    bodyHtml: "<p>body</p>",
+    bodyHtml_es: "<p>cuerpo</p>",
+    updatedAt: "2026-09-30T01:49:14Z",
+  })),
+  { slug: "vancouver-cruise-embarkation-2026", title: "Vancouver", bodyHtml: "<p>en only</p>", hook: "EN only", updatedAt: "2026-07-26" },
+  { slug: "room-concierge", title: "Room Concierge", title_es: "Concierge", toolHref: "/room-concierge.html" },
+];
+
+describe("the rail lists every line that has a page", () => {
+  it("is not cut at the 14 best-covered lines", () => {
+    const hubs = NEWS_HUBS.slice(0, 20);
+    const many: NewsStory[] = [];
+    const assigned: Record<string, string[]> = {};
+    hubs.forEach((h, hi) => {
+      for (let n = 0; n < 3 + (hubs.length - hi); n++) {
+        const id = `${h.slug}-${n}`;
+        many.push({ ...base, id, title: `Story ${id}` });
+        assigned[id] = [h.slug];
+      }
+    });
+    assert.equal(railHubs(many, assigned).length, 20);
+    const rail = hubRailHtml(many, "en", assigned);
+    for (const h of hubs) assert.ok(rail.includes(`href="/news/${h.slug}.html"`), `${h.slug} is linked`);
+  });
+  it("a tall rail scrolls inside itself instead of running off the bottom of the window", () => {
+    const html = feedPageHtml(feed, "en", assignments);
+    assert.match(html, /\.hub-rail\{max-height:calc\(100vh - 36px\);overflow-y:auto\}/);
+    assert.match(html, /@media\(max-width:900px\)\{[^@]*\.hub-rail\{max-height:none;overflow-y:visible\}/, "a phone shows the whole list");
+  });
+  it("the Spanish AIDA hub is named the way Spanish searchers write it", () => {
+    const aida = hubBySlug("aida")!;
+    assert.equal(aida.es.name, "Cruceros AIDA");
+    assert.equal(aida.es.h1, "Noticias de Cruceros AIDA");
+    assert.equal(aida.en.name, "AIDA Cruises", "English is unchanged");
+  });
+});
+
+describe("feed page: latest cruise news, dated, with the lines named", () => {
+  const en = feedPageHtml(feed, "en", assignments, guideSet);
+  const es = feedPageHtml(feed, "es", assignments, guideSet);
+  it("the heading is the search it answers", () => {
+    assert.match(en, /<h1>Latest Cruise News<\/h1>/);
+    assert.match(es, /<h1>Últimas Noticias de Cruceros<\/h1>/);
+    assert.doesNotMatch(en, /Travel Pulse<\/h1>/);
+  });
+  it("is dated from the newest story, not from the hour it was rebuilt", () => {
+    assert.match(en, /<p class="feed-updated">Updated September 10, 2026<\/p>/);
+    assert.match(es, /<p class="feed-updated">Actualizado 10 de septiembre de 2026<\/p>/);
+  });
+  it("names each covered line in the intro with a link to its hub", () => {
+    assert.match(en, /Latest by line: <a href="\/news\/carnival.html">Carnival Cruise News<\/a>/);
+    assert.match(en, /<a href="\/news\/royal-caribbean.html">Royal Caribbean News<\/a>/);
+    assert.match(es, /Lo último por naviera: <a href="\/es\/news\/carnival.html">Noticias de Carnival<\/a>/);
+    assert.doesNotMatch(en, /princess.html">Princess Cruises News/, "a line with no page is not named");
+  });
+  it("announces the feed", () => {
+    assert.match(en, /<link rel="alternate" type="application\/rss\+xml" title="[^"]+" href="https:\/\/stillafloatcruising.com\/feed.xml">/);
+    assert.match(es, /href="https:\/\/stillafloatcruising.com\/es\/feed.xml">/);
+  });
+});
+
+describe("planning block", () => {
+  it("lists the four booking guides in order, in the page's language", () => {
+    const en = planningGuides(guideSet, "en");
+    assert.deepEqual(en.map((g) => g.href), PLANNING_GUIDE_SLUGS.map((s) => `/guides/${s}.html`));
+    assert.equal(planningGuides(guideSet, "es")[0]!.href, `/es/guides/${PLANNING_GUIDE_SLUGS[0]}.html`);
+    assert.equal(planningGuides(guideSet, "es")[0]!.title, "Guía 0 título");
+  });
+  it("leaves out a guide that is not published in that language", () => {
+    const enOnly = guideSet.map((g) => (g.slug === PLANNING_GUIDE_SLUGS[1] ? { ...g, title_es: "", bodyHtml_es: "" } : g));
+    assert.equal(planningGuides(enOnly, "es").length, 3);
+    assert.equal(planningGuides(enOnly, "en").length, 4);
+  });
+  it("the feed carries the guides, Work with Mark, the guides index and both port tools", () => {
+    const en = feedPageHtml(feed, "en", assignments, guideSet);
+    assert.match(en, /<h2>Planning &amp; booking<\/h2>/);
+    for (const slug of PLANNING_GUIDE_SLUGS) assert.ok(en.includes(`href="/guides/${slug}.html"`), slug);
+    assert.match(en, /<a class="btn" href="\/work-with-mark.html">Work with Mark →<\/a>/);
+    assert.match(en, /<a class="all" href="\/guides.html">/);
+    assert.match(en, /<a href="\/weather.html">Port weather forecasts<\/a><a href="\/webcams.html">Live port webcams<\/a>/);
+    assert.ok(en.indexOf("load-more-news") === -1 || en.indexOf('class="plan-block"') > en.indexOf('id="load-more-news"'), "under the stories, never above them");
+  });
+  it("the Spanish feed carries the Spanish block and opens only Spanish pages", () => {
+    const es = feedPageHtml(feed, "es", assignments, guideSet);
+    assert.match(es, /<h2>Planifica tu crucero con Mark<\/h2>/);
+    assert.match(es, /href="\/es\/work-with-mark.html"/);
+    assert.match(es, /href="\/es\/guides.html"/);
+    assert.match(es, /href="\/es\/weather.html"/);
+    assert.match(es, /href="\/es\/webcams.html"/);
+    const block = es.slice(es.indexOf('<section class="plan-block"'), es.indexOf("</section>", es.indexOf('<section class="plan-block"')));
+    for (const m of block.matchAll(/href="([^"]+)"/g)) assert.ok(m[1]!.startsWith("/es/"), `${m[1]} is not a Spanish page`);
+  });
+  it("with no guides to list it is the plain CTA, never an empty list", () => {
+    const html = planBlockHtml("en", []);
+    assert.doesNotMatch(html, /plan-guides/);
+    assert.match(html, /Work with Mark →/);
+  });
+  it("a hub keeps the question its CTA always asked, and gains the guides", () => {
+    const html = hubPageHtml(hubBySlug("carnival")!, feed.slice(0, 3), "en", "", guideSet);
+    assert.match(html, /<h2>Planning a cruise\?<\/h2>/);
+    assert.ok(html.includes(`href="/guides/${PLANNING_GUIDE_SLUGS[0]}.html"`));
+    assert.match(html, /href="\/work-with-mark.html"/);
+  });
+});
+
+describe("a hub links to its twin in the other language", () => {
+  it("English to Spanish and back, as a link a reader can see", () => {
+    const en = hubPageHtml(hubBySlug("carnival")!, feed.slice(0, 3), "en");
+    const es = hubPageHtml(hubBySlug("carnival")!, feed.slice(0, 3), "es");
+    assert.match(en, /<a href="\/es\/news\/carnival.html" hreflang="es" lang="es">Leer en español →<\/a>/);
+    assert.match(es, /<a href="\/news\/carnival.html" hreflang="en" lang="en">Read in English →<\/a>/);
+  });
+});
+
+describe("a story that mentions a port links to the port cameras", () => {
+  const port: NewsStory = { ...indexable, id: "port-1", title: "Carnival Skips the Port of Nassau" };
+  const none: NewsStory = { ...indexable, id: "none-1", title: "Line Changes Its Drink Package", summary: "The price went up.", travelerImpact: pad("The package costs more.", 40) };
+  it("decides from the headline and the cliffnote", () => {
+    assert.equal(mentionsPort(port), true);
+    assert.equal(mentionsPort(none), false);
+    assert.equal(mentionsPort({ ...none, summary: "Passports are checked at boarding." }), false, "'passports' is not a port");
+  });
+  it("links the page in the reader's language, and only when a port is named", () => {
+    assert.match(storyPageHtml(port, storySlug(port), "en", []), /<a href="\/webcams.html"[^>]*>📹 Cruise port webcams: see the port live →<\/a>/);
+    assert.match(storyPageHtml(port, storySlug(port), "es", []), /<a href="\/es\/webcams.html"/);
+    assert.doesNotMatch(storyPageHtml(none, storySlug(none), "en", []), /webcams.html/);
+  });
+});
+
+describe("RSS feed", () => {
+  const many = Array.from({ length: FEED_XML_STORIES + 10 }, (_, i) => ({
+    ...indexable,
+    id: `feed-${i}`,
+    title: `Feed story ${i} & more`,
+    approvedAt: new Date(Date.UTC(2026, 11, 13) - i * 3600_000).toISOString(),
+  }));
+  const en = feedXml([low, ...many], guideSet, "en");
+  const es = feedXml([low, ...many], guideSet, "es");
+  const items = (xml: string): string[] => xml.match(/<item>.*?<\/item>/g) ?? [];
+  it("is RSS that names itself", () => {
+    assert.match(en, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<rss version="2.0"/);
+    assert.match(en, /<atom:link href="https:\/\/stillafloatcruising.com\/feed.xml" rel="self" type="application\/rss\+xml"\/>/);
+    assert.match(es, /<atom:link href="https:\/\/stillafloatcruising.com\/es\/feed.xml"/);
+    assert.match(es, /<language>es-419<\/language>/);
+  });
+  it("carries the newest stories that are in the index, newest first, then every guide in that language", () => {
+    const news = items(en).filter((i) => i.includes("<category>News</category>"));
+    assert.equal(news.length, FEED_XML_STORIES);
+    assert.ok(news[0]!.includes(`/news/${storySlug(many[0]!)}.html`));
+    assert.ok(!en.includes(storySlug(low)), "a story kept out of the index is not announced");
+    const guides = items(en).filter((i) => i.includes("<category>Guides</category>"));
+    assert.equal(guides.length, 5, "four booking guides and the English-only guide; the tool tile has no page");
+    assert.equal(items(es).filter((i) => i.includes("<category>Guías</category>")).length, 4, "the English-only guide is not in the Spanish feed");
+    assert.ok(es.includes(`https://stillafloatcruising.com/es/guides/${PLANNING_GUIDE_SLUGS[0]}.html`));
+  });
+  it("dates every story and escapes its text", () => {
+    assert.match(items(en)[0]!, /<pubDate>Sun, 13 Dec 2026 00:00:00 GMT<\/pubDate>/);
+    assert.match(items(en)[0]!, /<title>Feed story 0 &amp; more<\/title>/);
+    assert.doesNotMatch(en, /<title>[^<]*&(?!amp;|lt;|gt;|quot;)/);
+  });
+});
+
+describe("sitemap freshness check", () => {
+  const now = Date.UTC(2026, 11, 14, 12);
+  const recent = (id: string, daysAgo: number): NewsStory => ({
+    ...indexable,
+    id,
+    title: `Recent ${id}`,
+    approvedAt: new Date(now - daysAgo * 24 * 3600_000).toISOString(),
+  });
+  const set = [recent("a", 1), recent("b", 3), { ...recent("c", 2), impactLevel: "Low" }, recent("old", FRESHNESS_WINDOW_DAYS + 5)];
+  const xml = sitemapXml(set);
+  it("passes the sitemap the prerender writes", () => {
+    const r = sitemapFreshness(set, xml, {}, now);
+    assert.deepEqual(r.problems, []);
+    assert.equal(r.checked, 4, "two recent stories in two languages; the Low story and the old one are not held to it");
+  });
+  it("says which story is missing", () => {
+    const loc = `https://stillafloatcruising.com/news/${storySlug(set[1]!)}.html`;
+    const cut = xml.replace(new RegExp(`<url><loc>${loc}</loc>.*?</url>\\n?`), "");
+    assert.notEqual(cut, xml);
+    const r = sitemapFreshness(set, cut, {}, now);
+    assert.equal(r.problems.length, 1);
+    assert.match(r.problems[0]!, /is missing from the news sitemap/);
+    assert.ok(r.problems[0]!.includes(loc));
+  });
+  it("says when a date is not the story's", () => {
+    const stale = xml.replace(/<lastmod>2026-12-13<\/lastmod>/g, "<lastmod>2026-11-01</lastmod>");
+    const r = sitemapFreshness(set, stale, {}, now);
+    assert.ok(r.problems.some((p) => /news.html is dated 2026-11-01, the newest story is 2026-12-13/.test(p)));
+    assert.ok(r.problems.some((p) => /is dated 2026-11-01 in the news sitemap, the story says 2026-12-13/.test(p)));
+  });
+  it("a rewrite moves the date the check expects", () => {
+    const rewritten = [{ ...set[1]!, contentUpdatedAt: "2026-12-13T08:00:00.000Z" }, set[0]!];
+    assert.deepEqual(sitemapFreshness(rewritten, sitemapXml(rewritten), {}, now).problems.filter((p) => !/news.html/.test(p)), []);
+    assert.ok(sitemapFreshness(rewritten, sitemapXml([set[1]!, set[0]!]), {}, now).problems.some((p) => /the story says 2026-12-13/.test(p)));
+  });
+  it("fails on an empty file", () => {
+    assert.ok(sitemapFreshness(set, "", {}, now).problems.length >= 6);
   });
 });

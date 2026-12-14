@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Still Afloat Cruising — Navega más inteligente. Ríe más.</title>
 <link rel="canonical" href="https://stillafloatcruising.com/es/">
+<link rel="alternate" type="application/rss+xml" title="Still Afloat: noticias y guías de cruceros" href="https://stillafloatcruising.com/es/feed.xml">
 <meta name="description" content="Still Afloat Cruising en español: consejos honestos de crucero de un navegante veterano — barcos, camarotes, casinos, noticias y ayuda gratuita para planear tu próximo crucero.">
 <script type="application/ld+json">
   {
@@ -103,6 +104,26 @@
   transition:opacity .65s cubic-bezier(.22,1,.36,1), transform .65s cubic-bezier(.22,1,.36,1);
 }
 
+/* ── Search batch 2026-12-14: guide links, line links, port cameras ── */
+.hero-guide{margin:16px 0 0;}
+.hero-guide a{color:#023e6e;font-weight:800;font-size:19px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;}
+.hero-guide a:hover{color:#0077b6;}
+.report-lines{margin:18px 0 0;font-size:16px;line-height:1.9;color:#07183f;font-weight:700;}
+.report-lines a{color:#023e6e;font-weight:800;text-decoration:none;white-space:nowrap;}
+.report-lines a:hover{text-decoration:underline;}
+.report-lines .sep{color:rgba(7,24,63,.4);margin:0 6px;}
+.report-more{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;}
+.guide-strip-section h2{color:#ffffff;text-shadow:0 4px 16px rgba(0,0,0,0.7);}
+.guide-strip{max-width:1000px;margin:0 auto;}
+.guide-strip-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:22px;}
+.guide-strip-grid a{display:flex;flex-direction:column;gap:8px;padding:22px 24px;border-radius:20px;background:rgba(255,255,255,.86);box-shadow:0 14px 34px rgba(0,0,0,0.12);text-decoration:none;transition:transform .25s ease, box-shadow .25s ease;}
+.guide-strip-grid a:hover{transform:translateY(-4px);box-shadow:0 20px 40px rgba(0,0,0,0.18);}
+.guide-strip-grid .cat{font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e;}
+.guide-strip-grid strong{font-size:23px;line-height:1.25;color:#07183f;font-weight:800;}
+.guide-strip-grid .go{font-size:17px;font-weight:800;color:#0077b6;margin-top:auto;}
+.guide-strip-all{margin:22px 0 0;text-align:center;}
+@media (max-width:720px){.guide-strip-grid{grid-template-columns:1fr;}.guide-strip-grid strong{font-size:20px;}.hero-guide a{font-size:17px;}}
+
 .sa-still{font-family:Pacifico,cursive;color:#FFD300;text-shadow:0 2px 8px rgba(255,211,0,.30);}
 .sa-afloat{font-family:Pacifico,cursive;color:#6DCFFF;text-shadow:0 2px 8px rgba(109,207,255,.28);}
 </style>
@@ -119,6 +140,7 @@
 <p class="eyebrow"><i class="fa-solid fa-compass"></i> Planificación de cruceros con personalidad</p>
 <h1><span>Navega más inteligente. </span><span>Ríe más.</span></h1>
 <p><img src="/assets/images/still-afloat-text.png" alt="Still Afloat" class="brand-img"> es la planificación de cruceros con sentido común y el espíritu de una conga: historias de barcos, la realidad de los días en puerto, lecciones sobre ofertas de casino, equipo en el mar y consejos prácticos de alguien que ha vivido en el agua.</p>
+<p class="hero-guide"><a href="/es/guides/do-i-need-a-travel-agent-to-book-a-cruise.html">¿Necesito un agente de viajes para reservar un crucero? →</a></p>
 </div>
 </div>
 </section>
@@ -188,13 +210,15 @@
 <div style="margin-top:24px;">
 <a href="/es/news.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">Más Noticias →</a>
 </div>
+<p class="report-lines">Noticias por naviera: <a href="/es/news/carnival.html">Carnival</a><span class="sep">·</span><a href="/es/news/royal-caribbean.html">Royal Caribbean</a><span class="sep">·</span><a href="/es/news/norwegian.html">Norwegian (NCL)</a><span class="sep">·</span><a href="/es/news/msc.html">MSC Cruceros</a><span class="sep">·</span><a href="/es/news/princess.html">Princess</a><span class="sep">·</span><a href="/es/news/disney.html">Disney</a><span class="sep">·</span><a href="/es/news/holland-america.html">Holland America</a><span class="sep">·</span><a href="/es/news/virgin-voyages.html">Virgin Voyages</a><span class="sep">·</span><a href="/es/news/celebrity.html">Celebrity</a><span class="sep">·</span><a href="/es/news/cunard.html">Cunard</a><span class="sep">·</span><a href="/es/news/margaritaville.html">Margaritaville at Sea</a><span class="sep">·</span><a href="/es/news/po-cruises.html">P&amp;O</a></p>
 </div>
 <div class="report-box reveal" style="transition-delay:.12s">
 <h3>Clima en Puertos</h3>
 <div class="weather-hint">🧭 Selecciona un puerto para ver el pronóstico de 10 días</div>
 <div id="weather-container"></div>
-<div style="margin-top:24px;">
+<div class="report-more">
 <a href="/es/weather.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">Más Puertos y Clima de Destinos →</a>
+<a href="/es/webcams.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">Cámaras de Puertos en Vivo →</a>
 </div>
 </div>
 </div>
@@ -222,6 +246,20 @@
 <article class="flavor-card casino-card">
 <div><i class="fa-solid fa-dice"></i><h3>Ofertas de Casino y la Realidad</h3><p>Qué incluyen realmente las ofertas de cruceros, qué tiene costo adicional y cómo pensar en las matemáticas antes de aceptar la oferta.</p></div>
 </article></a>
+</div>
+</section>
+
+<section id="guides" class="section guide-strip-section">
+<div class="wrap guide-strip reveal">
+<p class="section-kicker">Guías de Crucero</p>
+<h2>Las decisiones que conviene acertar antes de reservar</h2>
+<div class="guide-strip-grid">
+<a href="/es/guides/do-i-need-a-travel-agent-to-book-a-cruise.html"><span class="cat">Reservas y asesores</span><strong>¿Necesito un agente de viajes para reservar un crucero?</strong><span class="go">Leer la guía →</span></a>
+<a href="/es/guides/is-it-less-expensive-to-book-a-cruise-through-a-travel-advisor.html"><span class="cat">Reservas y asesores</span><strong>¿Sale más económico reservar un crucero con un asesor de viajes?</strong><span class="go">Leer la guía →</span></a>
+<a href="/es/guides/how-to-choose-your-first-cruise.html"><span class="cat">Para principiantes</span><strong>Cómo elegir tu primer crucero</strong><span class="go">Leer la guía →</span></a>
+<a href="/es/guides/cruise-protection-vs-travel-insurance.html"><span class="cat">Dinero y protección</span><strong>Protección de la naviera vs. seguro de viaje: qué paga cada uno</strong><span class="go">Leer la guía →</span></a>
+</div>
+<p class="guide-strip-all"><a href="/es/guides.html" style="display:inline-block;background:#0077b6;color:#5dff9a;padding:14px 24px;border-radius:16px;font-weight:800;font-size:18px;box-shadow:0 10px 24px rgba(0,0,0,0.18);border:2px solid rgba(255,255,255,0.18);transition:all .25s ease;">Todas las guías de crucero →</a></p>
 </div>
 </section>
 

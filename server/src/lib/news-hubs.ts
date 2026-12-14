@@ -135,7 +135,10 @@ export const LINE_DEFS: LineDef[] = [
     slug: "margaritaville", line: "Margaritaville at Sea", search: "Margaritaville at Sea",
     match: /\bmargaritaville at sea\b/i,
   },
-  { slug: "aida", line: "AIDA Cruises", search: "AIDA Cruises", match: /\b(aida cruises|aida[a-z]+)\b/i },
+  // Spanish searchers write "cruceros AIDA": 21 of the hub's 24 showings in the
+  // 28 days to 2026-11-19 were for that phrase and the page never used it
+  // (approved search batch 2026-12-10, task 6234beae).
+  { slug: "aida", line: "AIDA Cruises", search: { en: "AIDA Cruises", es: "Cruceros AIDA" }, match: /\b(aida cruises|aida[a-z]+)\b/i },
   { slug: "cunard", line: "Cunard Line", search: "Cunard", match: /\b(cunard|queen (mary 2|elizabeth|victoria|anne))\b/i, exclude: /\b(carnival cruise|princess cruises|holland america)\b/i },
   { slug: "costa", line: "Costa Cruises", search: { en: "Costa Cruises", es: "Costa Cruceros" }, match: /\b(costa cruises|costa (smeralda|toscana|firenze|diadema|favolosa|fascinosa|deliziosa|pacifica|fortuna|serena|venezia|luminosa|magica|mediterranea))\b/i },
   { slug: "viking", line: "Viking", search: { en: "Viking Cruises", es: "Viking" }, match: /\bviking (ocean|cruises|expeditions|star|sky|sea|sun|orion|jupiter|venus|mars|neptune|saturn|octantis|polaris|vela|vesta|mira|idun)\b/i },

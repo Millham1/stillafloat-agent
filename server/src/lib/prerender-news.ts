@@ -1,9 +1,10 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { logger } from "./logger";
 import { PATHS, readJson, writeJson } from "./persistence";
 import { resolvePublicDir } from "./public-dir";
 import { authorRef, publisherRef } from "./site-identity";
+import { cleanSlug, hasLang, publishedGuides, toolHrefFor, type Guide } from "./prerender-guides";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // News PRE-RENDERER — replaces the JS-built news pages with real static HTML.
@@ -20,6 +21,7 @@ import { authorRef, publisherRef } from "./site-identity";
 //   /es/news/<slug>.html     Spanish twin (same slug — hreflang pair)
 //   /news.html, /es/news.html   the full listing, overwritten in place
 //   /news-sitemap.xml        all story URLs (robots.txt points here)
+//   /feed.xml, /es/feed.xml  RSS: the newest stories and every guide
 //
 // Runs on boot + hourly (the newsagent only updates once a day at 08:00 ET).
 // Old story pages are deliberately never deleted — their search value accrues;
@@ -326,9 +328,13 @@ const L = {
     // port changes, weather) — the old "Travel Pulse" phrasing matched nothing
     // (GSC 28d: pos 49-96, 0.8% CTR). H1 keeps the brand line. Agent task 2026-09-06.
     feedTitle: "Cruise News Today: Ship Delays, Port Changes & Weather Alerts | Still Afloat",
-    feedH1: "Cruise News & Travel Pulse",
+    // H1 and intro name the search itself, "latest cruise news" (approved search
+    // batch 2026-11-28, task 3c7d7d64): the page was shown for it and never clicked.
+    feedH1: "Latest Cruise News",
     feedIntro:
-      "Real-time cruise operations, weather impacts, destination changes, passenger disruptions and curated travel intelligence.",
+      "Today's cruise news across every major line: delays, port changes, weather and new fees, each one with what it means for the sailing.",
+    feedUpdated: "Updated",
+    feedByLine: "Latest by line:",
     feedDesc:
       "Cruise news for passengers, updated daily: ship delays, port changes, weather impacts and disruptions across Carnival, Royal Caribbean, Norwegian, Princess and more — curated by Still Afloat.",
     loadMore: "Load More Stories",
@@ -339,6 +345,19 @@ const L = {
       "Talk to Mark — a real cruise advisor who's sailed it himself, not a call center. Honest picks, no pressure, and no booking fees to you.",
     ctaButton: "Work with Mark →",
     ctaHref: "/work-with-mark.html",
+    planTitle: "Planning & booking",
+    planAllGuides: "All cruising guides →",
+    planGuidesHref: "/guides.html",
+    planBefore: "Before the sailing:",
+    planWeather: "Port weather forecasts",
+    planWeatherHref: "/weather.html",
+    planWebcams: "Live port webcams",
+    planWebcamsHref: "/webcams.html",
+    otherLang: "Leer en español →",
+    storyWebcams: "Cruise port webcams: see the port live →",
+    rssTitle: "Still Afloat: cruise news and guides",
+    rssDesc: "The newest cruise news from Still Afloat, each story with what it means for the sailing, plus the cruising guides.",
+    rssPath: "/feed.xml",
   },
   es: {
     impactLabel: "💡 Lo que esto significa para ti",
@@ -348,9 +367,11 @@ const L = {
     related: "Más noticias de cruceros",
     note: "Still Afloat cura y resume novedades de la industria de cruceros, interrupciones de viaje, impactos del clima e inteligencia de destinos, siempre acreditando y enlazando directamente a los editores originales.",
     feedTitle: "Noticias de Cruceros Hoy: Retrasos, Cambios de Puerto y Alertas de Clima | Still Afloat",
-    feedH1: "Noticias de Cruceros y Viajes",
+    feedH1: "Últimas Noticias de Cruceros",
     feedIntro:
-      "Operaciones de cruceros en tiempo real, impactos del clima, cambios de destino, interrupciones para pasajeros e inteligencia de viajes curada.",
+      "Las noticias de cruceros de hoy en todas las navieras principales: retrasos, cambios de puerto, clima y tarifas nuevas, cada una con lo que significa para el viaje.",
+    feedUpdated: "Actualizado",
+    feedByLine: "Lo último por naviera:",
     feedDesc:
       "Noticias de cruceros para pasajeros, actualizadas a diario: retrasos de barcos, cambios de puerto, impactos del clima e interrupciones en Carnival, Royal Caribbean, Norwegian, Princess y más — curadas por Still Afloat.",
     loadMore: "Cargar más historias",
@@ -361,8 +382,35 @@ const L = {
       "Habla con Mark — un asesor de cruceros de verdad que los ha navegado, no un centro de llamadas. Recomendaciones honestas, sin presión y sin costo para ti.",
     ctaButton: "Trabaja con Mark →",
     ctaHref: "/es/work-with-mark.html",
+    planTitle: "Planifica tu crucero con Mark",
+    planAllGuides: "Todas las guías de crucero →",
+    planGuidesHref: "/es/guides.html",
+    planBefore: "Antes de zarpar:",
+    planWeather: "Clima en los puertos",
+    planWeatherHref: "/es/weather.html",
+    planWebcams: "Cámaras de puertos en vivo",
+    planWebcamsHref: "/es/webcams.html",
+    otherLang: "Read in English →",
+    storyWebcams: "Cámaras de puertos de cruceros: mira el puerto en vivo →",
+    rssTitle: "Still Afloat: noticias y guías de cruceros",
+    rssDesc: "Las noticias de cruceros más recientes de Still Afloat, cada una con lo que significa para el viaje, y las guías de crucero.",
+    rssPath: "/es/feed.xml",
   },
 } as const;
+
+/** The feed's <link> tag, for every page head that should announce it. */
+export function rssLinkTag(lang: Lang): string {
+  const t = L[lang];
+  return `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(t.rssTitle)}" href="${SITE}${t.rssPath}">`;
+}
+
+// A story that mentions a port links to the live port cameras (approved search
+// batch 2026-12-13, task 335c384d): /webcams.html sat at place 79 for its own
+// name with no link from any story.
+const MENTIONS_PORT = /\b(ports?|harbou?rs?|terminals?|piers?|puertos?)\b/i;
+export function mentionsPort(story: NewsStory): boolean {
+  return MENTIONS_PORT.test(`${story.title ?? ""} ${story.summary ?? ""} ${story.travelerImpact ?? ""}`);
+}
 
 // Contextual affiliate link (task be5a6de7, 2026-08-31): every story page
 // carries ONE gear link into the affiliate sub-page matching its category --
@@ -482,6 +530,7 @@ ${hreflangLinks(slug, lang)}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${seoTitle}">
 <meta name="twitter:description" content="${desc}">
+${rssLinkTag(lang)}
 <link rel="stylesheet" href="/css/styles.css">
 <script type="application/ld+json">${jsonLd(story, slug, lang, ov)}</script>
 <style>${STORY_CSS}</style>
@@ -513,6 +562,7 @@ ${hubLinks}
 <p style="margin:0 auto 18px;max-width:560px;color:rgba(255,255,255,.84);line-height:1.65">${t.ctaBody}</p>
 <a href="${t.ctaHref}" style="display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none;box-shadow:0 10px 28px rgba(0,0,0,.30)">${t.ctaButton}</a>
 <p style="margin:16px 0 0;font-size:16px"><a href="${gear.href}" style="color:#7de3ff;font-weight:700;text-decoration:none">🧳 ${gear.label}</a></p>
+${mentionsPort(story) ? `<p style="margin:10px 0 0;font-size:16px"><a href="${t.planWebcamsHref}" style="color:#7de3ff;font-weight:700;text-decoration:none">📹 ${t.storyWebcams}</a></p>` : ""}
 </section>
 ${relatedHtml}
 </div>
@@ -530,7 +580,7 @@ ${relatedHtml}
 import { NEWS_HUBS, storiesForHub, hubPath, MIN_HUB_STORIES, type NewsHub } from "./news-hubs";
 import { classifyStories, storiesByAssignment, type HubAssignments } from "./news-hub-classifier";
 
-const FEED_CSS = `body{background:radial-gradient(circle at top right, rgba(0,119,182,0.24), transparent 28%),radial-gradient(circle at left center, rgba(93,255,154,0.10), transparent 30%),linear-gradient(to bottom,#06111f 0%,#0b2238 35%,#102f4d 100%);min-height:100vh;color:white}.news-page-header{position:relative;height:110px;width:100%}.news-wrap{max-width:1100px;margin:auto;padding:24px 22px 70px}.news-panel{margin-bottom:26px;padding:22px 24px;border-radius:26px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,.24)}.news-panel h1{margin:0 0 12px;font-size:44px;line-height:1}.news-panel p{margin:0;color:rgba(255,255,255,.72);line-height:1.6}article.story{margin-bottom:18px;padding:20px 22px;border-radius:22px;background:rgba(210,230,255,0.10);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 22px rgba(0,0,0,.16);transition:all .22s ease}article.story:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(0,0,0,.24);border-color:rgba(93,255,154,.24)}article.story h2{font-size:22px;line-height:1.28;margin:0 0 10px}article.story h2 a{color:white;text-decoration:none}article.story h2 a:hover{color:#5dff9a}article.story p{line-height:1.55;color:rgba(255,255,255,.76);margin:0 0 14px;font-size:15px}article.story .more{color:#7de3ff;font-weight:800;text-decoration:none;font-size:14px}.story-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.03em}.src{font-size:11px;font-weight:800;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.05em}.when{font-size:11px;color:rgba(255,255,255,.52);font-weight:700}.js article.story.is-later{display:none}.load-more-wrap{display:none;justify-content:center;margin-top:28px}.js .load-more-wrap{display:flex}.load-more{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(180deg,rgba(9,72,117,.96),rgba(4,33,66,.96));color:#fff;border:none;border-radius:20px;padding:16px 28px;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.28);font-family:inherit}.load-more:hover{filter:brightness(1.12)}footer{padding:30px 20px 50px;text-align:center;color:rgba(255,255,255,.52)}.news-cols{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:26px;align-items:start}.news-col-main{min-width:0}.hub-rail{position:sticky;top:18px;padding:18px 20px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.18)}.hub-rail h2{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.60)}.hub-rail a{display:block;padding:8px 0;color:#bdfdd3;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;border-bottom:1px solid rgba(255,255,255,.07)}.hub-rail a:last-child{border-bottom:0}.hub-rail a:hover{color:#5dff9a}.hub-rail a[aria-current="page"]{color:#fff}@media(max-width:900px){.news-cols{display:flex;flex-direction:column}.hub-rail{order:-1;position:static;margin:0 0 18px;padding:14px 18px 10px}.hub-rail h2{margin:0 0 4px}.hub-rail a{display:inline-block;border-bottom:0;padding:5px 0;margin-right:16px}}@media(max-width:768px){.news-page-header{height:70px}.news-wrap{padding:16px 14px 50px}.news-panel{padding:18px 16px;border-radius:18px}.news-panel h1{font-size:26px}.news-panel p{font-size:15px}}`;
+const FEED_CSS = `body{background:radial-gradient(circle at top right, rgba(0,119,182,0.24), transparent 28%),radial-gradient(circle at left center, rgba(93,255,154,0.10), transparent 30%),linear-gradient(to bottom,#06111f 0%,#0b2238 35%,#102f4d 100%);min-height:100vh;color:white}.news-page-header{position:relative;height:110px;width:100%}.news-wrap{max-width:1100px;margin:auto;padding:24px 22px 70px}.news-panel{margin-bottom:26px;padding:22px 24px;border-radius:26px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,.24)}.news-panel h1{margin:0 0 12px;font-size:44px;line-height:1}.news-panel p{margin:0;color:rgba(255,255,255,.72);line-height:1.6}article.story{margin-bottom:18px;padding:20px 22px;border-radius:22px;background:rgba(210,230,255,0.10);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 22px rgba(0,0,0,.16);transition:all .22s ease}article.story:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(0,0,0,.24);border-color:rgba(93,255,154,.24)}article.story h2{font-size:22px;line-height:1.28;margin:0 0 10px}article.story h2 a{color:white;text-decoration:none}article.story h2 a:hover{color:#5dff9a}article.story p{line-height:1.55;color:rgba(255,255,255,.76);margin:0 0 14px;font-size:15px}article.story .more{color:#7de3ff;font-weight:800;text-decoration:none;font-size:14px}.story-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.03em}.src{font-size:11px;font-weight:800;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.05em}.when{font-size:11px;color:rgba(255,255,255,.52);font-weight:700}.js article.story.is-later{display:none}.load-more-wrap{display:none;justify-content:center;margin-top:28px}.js .load-more-wrap{display:flex}.load-more{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(180deg,rgba(9,72,117,.96),rgba(4,33,66,.96));color:#fff;border:none;border-radius:20px;padding:16px 28px;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.28);font-family:inherit}.load-more:hover{filter:brightness(1.12)}footer{padding:30px 20px 50px;text-align:center;color:rgba(255,255,255,.52)}.news-cols{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:26px;align-items:start}.news-col-main{min-width:0}.hub-rail{position:sticky;top:18px;padding:18px 20px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.18)}.hub-rail h2{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.60)}.hub-rail a{display:block;padding:8px 0;color:#bdfdd3;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;border-bottom:1px solid rgba(255,255,255,.07)}.hub-rail a:last-child{border-bottom:0}.hub-rail a:hover{color:#5dff9a}.hub-rail a[aria-current="page"]{color:#fff}.hub-rail{max-height:calc(100vh - 36px);overflow-y:auto}.feed-updated{margin:12px 0 0!important;font-size:14px;font-weight:700;color:rgba(255,255,255,.62)!important}.feed-lines{margin:10px 0 0!important;font-size:15px;line-height:1.9!important}.feed-lines a{color:#bdfdd3;font-weight:700;text-decoration:none;white-space:nowrap}.feed-lines a:hover{color:#5dff9a}.feed-lines .sep{color:rgba(255,255,255,.35);margin:0 7px}.crumbs{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 14px;font-size:15px;font-weight:700}.crumbs a{color:#7de3ff;text-decoration:none}.plan-block{max-width:1100px;width:100%;margin:30px auto 0;padding:28px 30px;border-radius:26px;background:linear-gradient(135deg,rgba(93,255,154,.10),rgba(0,119,182,.12));border:1px solid rgba(93,255,154,.24);box-shadow:0 12px 32px rgba(0,0,0,.24)}.plan-block h2{margin:0 0 8px;font-size:24px;font-weight:900;color:#fff;text-align:center}.plan-block .plan-lead{margin:0 auto 18px;max-width:560px;color:rgba(255,255,255,.84);line-height:1.65;text-align:center}.plan-guides{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.plan-guides a{display:block;height:100%;padding:13px 16px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:16px;line-height:1.35;text-decoration:none}.plan-guides a:hover{border-color:rgba(93,255,154,.40);color:#5dff9a}.plan-actions{display:flex;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap}.plan-actions .btn{display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none;box-shadow:0 10px 28px rgba(0,0,0,.30)}.plan-actions .all{color:#7de3ff;font-weight:800;text-decoration:none;font-size:16px}.plan-before{margin:18px 0 0;text-align:center;font-size:15px;color:rgba(255,255,255,.72)}.plan-before a{color:#7de3ff;font-weight:700;text-decoration:none;margin-left:10px;white-space:nowrap}@media(max-width:900px){.news-cols{display:flex;flex-direction:column}.hub-rail{order:-1;position:static;margin:0 0 18px;padding:14px 18px 10px}.hub-rail h2{margin:0 0 4px}.hub-rail a{display:inline-block;border-bottom:0;padding:5px 0;margin-right:16px}.hub-rail{max-height:none;overflow-y:visible}}@media(max-width:768px){.news-page-header{height:70px}.news-wrap{padding:16px 14px 50px}.news-panel{padding:18px 16px;border-radius:18px}.news-panel h1{font-size:26px}.news-panel p{font-size:15px}}`;
 
 // ── ORIGINAL MAPPING (Mark, 2026-09-13) ─────────────────────────────────────
 // news.html is the homepage's news compilation with every approved story in it,
@@ -647,13 +697,53 @@ function storyCardHtml(story: NewsStory, lang: Lang, later = false): string {
 </article>`;
 }
 
-/** The advisor CTA that every news surface carries — the point of the traffic. */
-function ctaHtml(lang: Lang): string {
+/** The four guides that answer the booking questions, in the order a first-timer asks them. */
+export const PLANNING_GUIDE_SLUGS = [
+  "do-i-need-a-travel-agent-to-book-a-cruise",
+  "is-it-less-expensive-to-book-a-cruise-through-a-travel-advisor",
+  "how-to-choose-your-first-cruise",
+  "cruise-protection-vs-travel-insurance",
+] as const;
+
+/** Those guides, as far as they are published in this language, in that order. */
+export function planningGuides(guides: readonly Guide[], lang: Lang): Array<{ href: string; title: string }> {
+  const out: Array<{ href: string; title: string }> = [];
+  for (const slug of PLANNING_GUIDE_SLUGS) {
+    const g = guides.find((x) => cleanSlug(x) === slug);
+    if (!g || toolHrefFor(g, lang) || !hasLang(g, lang)) continue;
+    const title = String((lang === "es" ? g.title_es : g.title) ?? "").trim();
+    out.push({ href: `${lang === "es" ? "/es" : ""}/guides/${slug}.html`, title });
+  }
+  return out;
+}
+
+/**
+ * "Planning & booking": the advisor CTA every news surface carries, with the
+ * booking guides, the guides index and the two port tools beside it.
+ *
+ * The news feed is the page Google shows most, and until 2026-12-14 it linked no
+ * guide, no Work with Mark and neither port tool, in either language (approved
+ * search batches 2026-11-28 to 2026-12-05: tasks 63fc5d4f, 6818d14d, bfb5cbb2).
+ * With no guides to list it is the plain CTA with the index link, never an empty box.
+ */
+export function planBlockHtml(
+  lang: Lang,
+  guides: readonly Guide[] = [],
+  /** The feed names the block; a line hub keeps the question its CTA always asked. */
+  heading: "feed" | "hub" = "feed",
+): string {
   const t = L[lang];
-  return `<section class="story-cta" style="max-width:1100px;width:100%;margin:30px auto 0;padding:28px 30px;border-radius:26px;background:linear-gradient(135deg,rgba(93,255,154,.10),rgba(0,119,182,.12));border:1px solid rgba(93,255,154,.24);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.24)">
-<h2 style="margin:0 0 8px;font-size:24px;font-weight:900;color:#fff">${t.ctaTitle}</h2>
-<p style="margin:0 auto 18px;max-width:560px;color:rgba(255,255,255,.84);line-height:1.65">${t.ctaBody}</p>
-<a href="${t.ctaHref}" style="display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none;box-shadow:0 10px 28px rgba(0,0,0,.30)">${t.ctaButton}</a>
+  const title = heading === "hub" ? t.ctaTitle : t.planTitle;
+  const links = planningGuides(guides, lang);
+  const list = links.length
+    ? `<ul class="plan-guides">${links.map((g) => `<li><a href="${g.href}">${escapeHtml(g.title)}</a></li>`).join("")}</ul>`
+    : "";
+  return `<section class="plan-block" aria-label="${escapeHtml(title)}">
+<h2>${escapeHtml(title)}</h2>
+<p class="plan-lead">${t.ctaBody}</p>
+${list}
+<div class="plan-actions"><a class="btn" href="${t.ctaHref}">${t.ctaButton}</a><a class="all" href="${t.planGuidesHref}">${t.planAllGuides}</a></div>
+<p class="plan-before">${t.planBefore}<a href="${t.planWeatherHref}">${t.planWeather}</a><a href="${t.planWebcamsHref}">${t.planWebcams}</a></p>
 </section>`;
 }
 
@@ -663,15 +753,20 @@ function ctaHtml(lang: Lang): string {
  * feed should not have to scroll past a block of navigation to reach the news,
  * and a crawler still finds every hub from the feed and from every hub page.
  */
-const HUB_RAIL_MAX = 14; // 36 lines are defined; the rail shows the best-covered ones
-
-/** The lines with enough coverage to have a page, best-covered first. */
+/**
+ * The lines with enough coverage to have a page, best-covered first.
+ *
+ * Every line that has a page is listed. Until 2026-12-14 the rail stopped at the
+ * 14 best-covered, so which of the smaller lines had a link from the feed changed
+ * with the week's stories: Marella had a page and a sitemap entry and no link at
+ * all, and TUI and P&O came and went (approved search batch 2026-12-10, task
+ * 6d7487eb). A hub page nothing links to is one Google has no reason to fetch.
+ */
 export function railHubs(stories: NewsStory[], hubAssignments: HubAssignments = {}): NewsHub[] {
   return NEWS_HUBS
     .map((h) => ({ hub: h, n: storiesByAssignment(stories, h, hubAssignments).length }))
     .filter((x) => x.n >= MIN_HUB_STORIES)
     .sort((a, b) => b.n - a.n || a.hub.line.localeCompare(b.hub.line))
-    .slice(0, HUB_RAIL_MAX)
     .map((x) => x.hub);
 }
 
@@ -722,6 +817,8 @@ export function hubPageHtml(
   lang: Lang,
   /** Pre-rendered rail of sibling lines — built from the FULL feed, not this hub's slice. */
   rail = "",
+  /** Published guides, for the planning block under the stories. */
+  guides: readonly Guide[] = [],
 ): string {
   const c = hub[lang];
   const t = L[lang];
@@ -783,6 +880,7 @@ export function hubPageHtml(
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(c.title)}">
 <meta name="twitter:description" content="${escapeHtml(c.desc)}">
+${rssLinkTag(lang)}
 <link rel="stylesheet" href="/css/styles.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>${FEED_CSS}</style>
@@ -794,7 +892,7 @@ ${JS_FLAG}
   <div id="navbar-container"></div>
 </header>
 <main class="news-wrap">
-<nav aria-label="Breadcrumb" style="margin:0 0 14px;font-size:15px;font-weight:700"><a href="${feedHref}" style="color:#7de3ff;text-decoration:none">← ${escapeHtml(c.back)}</a></nav>
+<nav aria-label="Breadcrumb" class="crumbs"><a href="${feedHref}">← ${escapeHtml(c.back)}</a><a href="${hubPath(hub.slug, lang === "es" ? "en" : "es")}" hreflang="${lang === "es" ? "en" : "es"}" lang="${lang === "es" ? "en" : "es"}">${t.otherLang}</a></nav>
 <div class="news-panel">
 <h1>${escapeHtml(c.h1)}</h1>
 <p style="font-size:18px">${escapeHtml(c.intro)}</p>
@@ -804,7 +902,7 @@ ${JS_FLAG}
 <h2 style="margin:0 0 14px;font-size:20px">${escapeHtml(c.latest)}</h2>
 ${cards}
 ${loadMore}
-${ctaHtml(lang)}
+${planBlockHtml(lang, guides, "hub")}
 </div>
 ${rail}
 </div>
@@ -815,12 +913,28 @@ ${rail}
 </html>`;
 }
 
-export function feedPageHtml(stories: NewsStory[], lang: Lang, hubAssignments: HubAssignments = {}): string {
+/** How many lines the feed's intro names; the rail beside the stories lists them all. */
+const FEED_INTRO_LINES = 8;
+
+export function feedPageHtml(
+  stories: NewsStory[],
+  lang: Lang,
+  hubAssignments: HubAssignments = {},
+  /** Published guides, for the planning block under the stories. */
+  guides: readonly Guide[] = [],
+): string {
   const t = L[lang];
   const self = `${SITE}${t.feedPath}`;
   const other = lang === "es" ? `${SITE}${L.en.feedPath}` : `${SITE}${L.es.feedPath}`;
   const cards = cardListHtml(stories, lang);
   const loadMore = loadMoreHtml(stories.length, lang);
+  // The date under the intro is the newest story's, never the hour the page was
+  // rebuilt: the page is rewritten every hour whether or not anything is new.
+  const newest = fmtDate(stories[0]?.approvedAt || stories[0]?.generatedAt, lang);
+  const lines = railHubs(stories, hubAssignments).slice(0, FEED_INTRO_LINES);
+  const lineLinks = lines
+    .map((h) => `<a href="${hubPath(h.slug, lang)}">${escapeHtml(h[lang].h1)}</a>`)
+    .join('<span class="sep">·</span>');
 
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -842,6 +956,7 @@ export function feedPageHtml(stories: NewsStory[], lang: Lang, hubAssignments: H
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${t.feedTitle}">
 <meta name="twitter:description" content="${t.feedDesc}">
+${rssLinkTag(lang)}
 <link rel="stylesheet" href="/css/styles.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>${FEED_CSS}</style>
@@ -855,11 +970,14 @@ ${JS_FLAG}
 <div class="news-panel">
 <h1>${t.feedH1}</h1>
 <p>${t.feedIntro}</p>
+${newest ? `<p class="feed-updated">${t.feedUpdated} ${newest}</p>` : ""}
+${lineLinks ? `<p class="feed-lines">${t.feedByLine} ${lineLinks}</p>` : ""}
 </div>
 <div class="news-cols">
 <div class="news-col-main">
 ${cards}
 ${loadMore}
+${planBlockHtml(lang, guides)}
 </div>
 ${hubRailHtml(stories, lang, hubAssignments)}
 </div>
@@ -932,6 +1050,141 @@ export function sitemapXml(stories: NewsStory[], seoOverrides: SeoOverrideMap = 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n${entries.join("\n")}\n</urlset>\n`;
 }
 
+// ── RSS feed ─────────────────────────────────────────────────────────────────
+// A second way for a crawler (and a reader's feed app) to learn of a new story
+// the hour it is published, beside the sitemap: the newest stories that are in
+// the index, then every guide. Approved search batch 2026-12-04, task 1a91a048:
+// Google had fetched none of the 24 newest story pages, and /feed.xml, /rss.xml
+// and /atom.xml all answered 404.
+export const FEED_XML_STORIES = 40;
+
+function xmlText(text: unknown): string {
+  return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function rfc822(iso: string | undefined): string {
+  const d = iso ? new Date(iso) : new Date(NaN);
+  return Number.isNaN(d.getTime()) ? "" : d.toUTCString();
+}
+
+export function feedXml(
+  stories: NewsStory[],
+  guides: readonly Guide[],
+  lang: Lang,
+  seoOverrides: SeoOverrideMap = {},
+): string {
+  const t = L[lang];
+  const self = `${SITE}${t.rssPath}`;
+  const items: string[] = [];
+  let newest = "";
+  let listed = 0;
+  for (const story of stories) {
+    if (listed >= FEED_XML_STORIES) break;
+    const slug = storySlug(story);
+    const ov = story.id ? seoOverrides[story.id] : undefined;
+    // A page kept out of the index is not announced to crawlers either.
+    if (isNoindex(story, slug, lang, ov)) continue;
+    const u = urls(slug);
+    const link = lang === "es" ? u.es : u.en;
+    const pub = rfc822(story.approvedAt || story.generatedAt);
+    if (!newest && pub) newest = pub;
+    items.push(
+      `<item><title>${xmlText(pick(story, "title", lang))}</title><link>${link}</link><guid isPermaLink="true">${link}</guid>` +
+        `${pub ? `<pubDate>${pub}</pubDate>` : ""}<category>${lang === "es" ? "Noticias" : "News"}</category>` +
+        `<description>${xmlText(cardTeaser(story, lang))}</description></item>`,
+    );
+    listed += 1;
+  }
+  for (const guide of guides) {
+    if (toolHrefFor(guide, lang) || !hasLang(guide, lang)) continue;
+    const slug = cleanSlug(guide);
+    const link = `${SITE}${lang === "es" ? "/es" : ""}/guides/${slug}.html`;
+    const title = String((lang === "es" ? guide.title_es : guide.title) ?? "").trim();
+    const hook = String((lang === "es" ? guide.hook_es || guide.seoDesc_es : guide.hook || guide.seoDesc) ?? "").trim();
+    const pub = rfc822(guide.updatedAt);
+    items.push(
+      `<item><title>${xmlText(title)}</title><link>${link}</link><guid isPermaLink="true">${link}</guid>` +
+        `${pub ? `<pubDate>${pub}</pubDate>` : ""}<category>${lang === "es" ? "Guías" : "Guides"}</category>` +
+        `<description>${xmlText(hook)}</description></item>`,
+    );
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>${xmlText(t.rssTitle)}</title>
+<link>${SITE}${t.feedPath}</link>
+<description>${xmlText(t.rssDesc)}</description>
+<language>${lang === "es" ? "es-419" : "en-US"}</language>
+<atom:link href="${self}" rel="self" type="application/rss+xml"/>
+${newest ? `<lastBuildDate>${newest}</lastBuildDate>` : ""}
+${items.join("\n")}
+</channel>
+</rss>
+`;
+}
+
+// ── sitemap freshness check ──────────────────────────────────────────────────
+// Run after every prerender, against the sitemap file as it was WRITTEN: each
+// recent story that belongs in the index must be there, in both languages, with
+// the day it was published or last rewritten, and the two listing pages must
+// carry the newest story's day. Approved search batch 2026-12-07, task 0fd53dca:
+// the sitemap date is the one "this changed" signal the site controls, and a
+// wrong one is ignored for the whole site (the core sitemap's dates sat three
+// months stale until 2026-09-20 and nothing said so).
+export const FRESHNESS_WINDOW_DAYS = 14;
+
+export interface SitemapFreshness {
+  /** Recent story addresses that had to be in the sitemap. */
+  checked: number;
+  problems: string[];
+}
+
+export function sitemapFreshness(
+  stories: NewsStory[],
+  xml: string,
+  seoOverrides: SeoOverrideMap = {},
+  nowMs: number = Date.now(),
+): SitemapFreshness {
+  const day = (iso?: string): string => {
+    const d = iso ? new Date(iso) : new Date(NaN);
+    return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+  };
+  const lastmodOf = new Map<string, string>();
+  for (const m of xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]*)<\/lastmod>)?/g)) {
+    lastmodOf.set(String(m[1]), String(m[2] ?? ""));
+  }
+  const problems: string[] = [];
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const cutoff = nowMs - FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  let checked = 0;
+
+  // sitemapXml dates the two listings from the newest story's approval.
+  const newestDay = day(stories[0]?.approvedAt);
+  for (const listing of [`${SITE}/news.html`, `${SITE}/es/news.html`]) {
+    const got = lastmodOf.get(listing);
+    if (got === undefined) problems.push(`${listing} is not in the news sitemap`);
+    else if (newestDay && got !== newestDay) problems.push(`${listing} is dated ${got || "nothing"}, the newest story is ${newestDay}`);
+  }
+
+  for (const story of stories) {
+    const published = Date.parse(String(story.approvedAt || story.generatedAt || ""));
+    if (Number.isNaN(published) || published < cutoff) continue;
+    const slug = storySlug(story);
+    const ov = story.id ? seoOverrides[story.id] : undefined;
+    const want = day(modifiedAt(story, ov) || story.approvedAt || story.generatedAt);
+    const u = urls(slug);
+    for (const [lang, loc] of [["en", u.en], ["es", u.es]] as const) {
+      if (isNoindex(story, slug, lang, ov)) continue;
+      checked += 1;
+      const got = lastmodOf.get(loc);
+      if (got === undefined) problems.push(`${loc} is missing from the news sitemap`);
+      else if (got !== want) problems.push(`${loc} is dated ${got || "nothing"} in the news sitemap, the story says ${want}`);
+      else if (got > today) problems.push(`${loc} is dated ${got}, a day that has not come yet`);
+    }
+  }
+  return { checked, problems };
+}
+
 // ── archived-story normalization ─────────────────────────────────────────────
 // archive-stories holds the RAW approved story objects (the newsagent's
 // normalizeStory() shape): editorial reasoning lives in `reasoning` and there
@@ -947,7 +1200,7 @@ export function archivedToNewsStory(raw: Record<string, any>): NewsStory {
 }
 
 // ── main entry ───────────────────────────────────────────────────────────────
-export async function runNewsPrerender(): Promise<{ stories: number; pages: number }> {
+export async function runNewsPrerender(): Promise<{ stories: number; pages: number; sitemapChecked?: number }> {
   const data = await readJson<{ generatedAt?: string; stories?: NewsStory[] }>(
     PATHS.storyDetails,
     { generatedAt: undefined, stories: [] },
@@ -961,6 +1214,9 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
   );
   // Per-story SEO title/description overrides (optional; keyed by story id).
   const seoOverrides = await readJson<SeoOverrideMap>(PATHS.seoOverrides, {});
+  // The guides, for the planning block on the feed and the hubs and for the RSS
+  // feed. A failed read leaves the news pages complete, with the plain CTA.
+  const guides = publishedGuides((await readJson<{ guides?: Guide[] }>(PATHS.guides, { guides: [] })).guides);
   const seenSlugs = new Set<string>();
   // Live stories FIRST: when the same story exists in both collections (the
   // archive is also an approval-time copy ledger), the slug dedup below keeps
@@ -1036,10 +1292,12 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
     pages += 2;
   }
 
-  await writeFile(path.join(publicDir, "news.html"), feedPageHtml(stories, "en", hubAssignmentsForPages));
-  await writeFile(path.join(publicDir, "es", "news.html"), feedPageHtml(stories, "es", hubAssignmentsForPages));
+  await writeFile(path.join(publicDir, "news.html"), feedPageHtml(stories, "en", hubAssignmentsForPages, guides));
+  await writeFile(path.join(publicDir, "es", "news.html"), feedPageHtml(stories, "es", hubAssignmentsForPages, guides));
   await writeFile(path.join(publicDir, "news-sitemap.xml"), sitemapXml(stories, seoOverrides, hubAssignmentsForPages));
-  pages += 3;
+  await writeFile(path.join(publicDir, "feed.xml"), feedXml(stories, guides, "en", seoOverrides));
+  await writeFile(path.join(publicDir, "es", "feed.xml"), feedXml(stories, guides, "es", seoOverrides));
+  pages += 5;
 
   // Per-line hubs, EN + ES. A hub with almost nothing on it is a thin page, so
   // it is only written (and only linked, and only in the sitemap) once the line
@@ -1059,11 +1317,19 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
     // marks itself so the reader knows which line they are on.
     const railEn = hubRailHtml(stories, "en", hubAssignmentsForPages, hub.slug);
     const railEs = hubRailHtml(stories, "es", hubAssignmentsForPages, hub.slug);
-    await writeFile(path.join(enDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "en", railEn));
-    await writeFile(path.join(esDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "es", railEs));
+    await writeFile(path.join(enDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "en", railEn, guides));
+    await writeFile(path.join(esDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "es", railEs, guides));
     pages += 2;
   }
 
-  logger.info({ stories: stories.length, pages, hubs: hubCounts }, "News prerender complete");
-  return { stories: stories.length, pages };
+  // Last, with every page written: read the sitemap back from disk and hold it to
+  // the stories. A wrong or missing date fails the job, so the job-health ledger
+  // and the release gate say so, and the pages above are still in place.
+  const fresh = sitemapFreshness(stories, await readFile(path.join(publicDir, "news-sitemap.xml"), "utf8"), seoOverrides);
+  logger.info({ stories: stories.length, pages, hubs: hubCounts, sitemapChecked: fresh.checked }, "News prerender complete");
+  if (fresh.problems.length) {
+    logger.error({ problems: fresh.problems.slice(0, 10), count: fresh.problems.length }, "News sitemap freshness check failed");
+    throw new Error(`news sitemap: ${fresh.problems.length} date problem(s), first: ${fresh.problems[0]}`);
+  }
+  return { stories: stories.length, pages, sitemapChecked: fresh.checked };
 }
