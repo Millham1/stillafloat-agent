@@ -70,6 +70,9 @@ server/public/es/news.html
 # hand-edit to the drift monitor.
 server/public/llms.txt
 server/public/llms.txt.tmp
+# The RSS feed is generated with the news pages (prerender-news.ts feedXml).
+server/public/feed.xml
+server/public/es/feed.xml
 
 # local caches + box-local runtime files (keep out of git)
 .cache/

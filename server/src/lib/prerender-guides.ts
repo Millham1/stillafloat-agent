@@ -107,6 +107,9 @@ const T = {
       "Practical cruise-planning guides from Still Afloat — ships and cabins, ports and embarkation, and the calls that make or break a trip.",
     readGuide: "Read the guide →",
     backToGuides: "← All cruising guides",
+    otherLang: "Leer en español →",
+    rssTitle: "Still Afloat: cruise news and guides",
+    rssPath: "/feed.xml",
     ctaTitle: "Planning a cruise?",
     ctaBody:
       "Talk to Mark — a real cruise advisor who has sailed it himself, not a call center. Honest picks, no pressure, and no booking fees to you.",
@@ -123,6 +126,9 @@ const T = {
       "Guías prácticas de planificación de cruceros de Still Afloat — barcos y cabinas, puertos y embarque, y las decisiones clave del viaje.",
     readGuide: "Leer la guía →",
     backToGuides: "← Todas las guías",
+    otherLang: "Read in English →",
+    rssTitle: "Still Afloat: noticias y guías de cruceros",
+    rssPath: "/es/feed.xml",
     ctaTitle: "¿Estás planeando un crucero?",
     ctaBody:
       "Habla con Mark — un asesor de cruceros de verdad que los ha navegado, no un centro de llamadas. Recomendaciones honestas, sin presión y sin costo para ti.",
@@ -135,9 +141,15 @@ const T = {
 /** The index copy, for llms.txt's guide-index lines (lib/llms-txt.ts). */
 export const GUIDE_COPY = T;
 
-const GUIDE_CSS = `:root{--bg:#07111f;--panel:rgba(9,18,34,.84);--border:rgba(255,255,255,.10)}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right, rgba(0,119,182,.18), transparent 24%),linear-gradient(to bottom,#040b16 0%,#071523 30%,#0c2035 100%);color:white;font-family:Poppins,sans-serif}.g-header{position:relative;height:184px;width:100%}.g-shell{max-width:900px;margin:auto;padding:0 24px 80px}.g-card{position:relative;z-index:5;width:100%;margin:20px auto 0;border-radius:34px;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--border);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.45)}.g-content{padding:40px}.g-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:rgba(93,255,154,.12);border:1px solid rgba(93,255,154,.22);color:#bdfdd3;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin-bottom:20px}.g-title{font-size:clamp(30px,5vw,52px);line-height:1.08;margin:0 0 24px;font-weight:900}.g-body{font-size:18px;line-height:1.8;color:rgba(255,255,255,.9)}.g-body h2,.g-body h3{color:#fff;line-height:1.25;margin:34px 0 12px;font-weight:800}.g-body h2{font-size:26px}.g-body h3{font-size:21px}.g-body p{margin:0 0 16px}.g-body ul,.g-body ol{margin:0 0 18px;padding-left:24px}.g-body li{margin:0 0 8px}.g-body strong{color:#fff}.g-body em{color:rgba(255,255,255,.72)}.g-body a{color:#7de3ff}.g-body table{width:100%;border-collapse:collapse;margin:8px 0 22px;font-size:15px;display:block;overflow-x:auto}.g-body th,.g-body td{text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.14);vertical-align:top}.g-body th{color:#bdfdd3;text-transform:uppercase;font-size:12px;letter-spacing:.04em}.g-hero{float:right;width:min(340px,42%);margin:4px 0 22px 26px;border-radius:18px;border:1px solid var(--border);box-shadow:0 12px 32px rgba(0,0,0,.45);height:auto}@media(max-width:640px){.g-hero{float:none;width:100%;margin:0 0 20px}}.g-picks{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:12px}.g-pick{display:flex;gap:16px;align-items:center;padding:12px 16px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--border)}.g-pick img{width:62px;height:62px;object-fit:contain;background:#fff;border-radius:10px;flex:none;padding:6px}.g-pick-b{display:block;font-weight:800;color:#7de3ff;text-decoration:none;margin-bottom:2px}.g-pick-w{display:block;font-size:14px;color:rgba(255,255,255,.72);line-height:1.5}.g-disc{font-size:13px;color:rgba(255,255,255,.58);line-height:1.7;margin:14px 0 20px}.g-back{display:inline-block;margin:26px 0 0;color:#7de3ff;font-weight:800;text-decoration:none}.g-note{margin-top:24px;padding:16px 20px;border-radius:16px;background:rgba(255,255,255,.05);color:rgba(255,255,255,.62);font-size:13px;line-height:1.7}footer{text-align:center;padding:40px 20px 60px;color:rgba(255,255,255,.52)}
+const GUIDE_CSS = `:root{--bg:#07111f;--panel:rgba(9,18,34,.84);--border:rgba(255,255,255,.10)}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right, rgba(0,119,182,.18), transparent 24%),linear-gradient(to bottom,#040b16 0%,#071523 30%,#0c2035 100%);color:white;font-family:Poppins,sans-serif}.g-header{position:relative;height:184px;width:100%}.g-shell{max-width:900px;margin:auto;padding:0 24px 80px}.g-card{position:relative;z-index:5;width:100%;margin:20px auto 0;border-radius:34px;background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--border);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.45)}.g-content{padding:40px}.g-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:rgba(93,255,154,.12);border:1px solid rgba(93,255,154,.22);color:#bdfdd3;font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin-bottom:20px}.g-title{font-size:clamp(30px,5vw,52px);line-height:1.08;margin:0 0 24px;font-weight:900}.g-body{font-size:18px;line-height:1.8;color:rgba(255,255,255,.9)}.g-body h2,.g-body h3{color:#fff;line-height:1.25;margin:34px 0 12px;font-weight:800}.g-body h2{font-size:26px}.g-body h3{font-size:21px}.g-body p{margin:0 0 16px}.g-body ul,.g-body ol{margin:0 0 18px;padding-left:24px}.g-body li{margin:0 0 8px}.g-body strong{color:#fff}.g-body em{color:rgba(255,255,255,.72)}.g-body a{color:#7de3ff}.g-body table{width:100%;border-collapse:collapse;margin:8px 0 22px;font-size:15px;display:block;overflow-x:auto}.g-body th,.g-body td{text-align:left;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.14);vertical-align:top}.g-body th{color:#bdfdd3;text-transform:uppercase;font-size:12px;letter-spacing:.04em}.g-hero{float:right;width:min(340px,42%);margin:4px 0 22px 26px;border-radius:18px;border:1px solid var(--border);box-shadow:0 12px 32px rgba(0,0,0,.45);height:auto}@media(max-width:640px){.g-hero{float:none;width:100%;margin:0 0 20px}}.g-picks{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:12px}.g-pick{display:flex;gap:16px;align-items:center;padding:12px 16px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--border)}.g-pick img{width:62px;height:62px;object-fit:contain;background:#fff;border-radius:10px;flex:none;padding:6px}.g-pick-b{display:block;font-weight:800;color:#7de3ff;text-decoration:none;margin-bottom:2px}.g-pick-w{display:block;font-size:14px;color:rgba(255,255,255,.72);line-height:1.5}.g-disc{font-size:13px;color:rgba(255,255,255,.58);line-height:1.7;margin:14px 0 20px}.g-back{display:inline-block;margin:26px 0 0;color:#7de3ff;font-weight:800;text-decoration:none}.g-lang{float:right;margin:8px 0 0 16px;color:#7de3ff;font-weight:800;font-size:15px;text-decoration:none}.g-note{margin-top:24px;padding:16px 20px;border-radius:16px;background:rgba(255,255,255,.05);color:rgba(255,255,255,.62);font-size:13px;line-height:1.7}footer{text-align:center;padding:40px 20px 60px;color:rgba(255,255,255,.52)}
 .g-index-hero{max-width:900px;margin:0 auto;padding:26px 24px 6px}.g-index-hero .kick{font-size:12px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#5dff9a;margin:0 0 10px}.g-index-hero h1{font-size:clamp(34px,6vw,60px);line-height:1.02;margin:0 0 14px;font-weight:900}.g-index-hero p{font-size:19px;line-height:1.6;color:rgba(255,255,255,.76);max-width:60ch;margin:0}.g-grid{max-width:900px;margin:18px auto 0;padding:0 24px 70px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}.g-tile{display:flex;flex-direction:column;padding:26px;border-radius:24px;background:rgba(210,230,255,.08);border:1px solid rgba(255,255,255,.10);text-decoration:none;color:#fff;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}.g-tile:hover{transform:translateY(-5px);border-color:rgba(93,255,154,.30);box-shadow:0 18px 40px rgba(0,0,0,.28)}.g-tile .cat{font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#bdfdd3;margin:0 0 12px}.g-tile h2{font-size:23px;line-height:1.2;margin:0 0 12px;font-weight:800}.g-tile p{font-size:15px;line-height:1.6;color:rgba(255,255,255,.74);margin:0 0 18px;flex:1}.g-tile .more{color:#7de3ff;font-weight:800;font-size:14px}
 .cta{margin:24px auto 0;max-width:900px;padding:28px 30px;border-radius:26px;background:linear-gradient(135deg,rgba(93,255,154,.10),rgba(0,119,182,.12));border:1px solid rgba(93,255,154,.24);text-align:center}.cta h2{margin:0 0 8px;font-size:24px;font-weight:900;color:#fff}.cta p{margin:0 auto 18px;max-width:560px;color:rgba(255,255,255,.84);line-height:1.65}.cta a{display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none}@media(max-width:860px){.g-header{height:74px}.g-content{padding:26px}}`;
+
+/** The news-and-guides feed, announced in the head (the file is written by the news prerender). */
+function rssLinkTag(lang: Lang): string {
+  const t = T[lang];
+  return `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(t.rssTitle)}" href="${SITE}${t.rssPath}">`;
+}
 
 function ctaHtml(lang: Lang): string {
   const t = T[lang];
@@ -178,7 +190,7 @@ function hreflang(guide: Guide, slug: string, lang: Lang): string {
   return links.join("\n");
 }
 
-function guidePageHtml(guide: Guide, slug: string, lang: Lang): string {
+export function guidePageHtml(guide: Guide, slug: string, lang: Lang): string {
   const t = T[lang];
   const u = guideUrls(slug);
   const self = lang === "es" ? u.es : u.en;
@@ -187,6 +199,14 @@ function guidePageHtml(guide: Guide, slug: string, lang: Lang): string {
   const desc = escapeHtml(field(guide, "seoDesc", lang) || field(guide, "hook", lang));
   const category = escapeHtml(field(guide, "category", lang));
   const body = field(guide, "bodyHtml", lang); // trusted HTML — not escaped
+  // A link a reader can see to the same guide in the other language, when there
+  // is one. The head already said so to crawlers (hreflang); nothing in the page
+  // did, and six Spanish guides were still unknown to Google in October
+  // (approved search batches 2026-12-01 and 2026-12-04: tasks dc5d4ec7, 2b0e7423).
+  const otherLang: Lang = lang === "es" ? "en" : "es";
+  const twin = hasLang(guide, otherLang)
+    ? `<a class="g-lang" href="${otherLang === "es" ? `/es/guides/${slug}.html` : `/guides/${slug}.html`}" hreflang="${otherLang}" lang="${otherLang}">${t.otherLang}</a>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -203,6 +223,7 @@ ${hreflang(guide, slug, lang)}
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${guide.image ? escapeHtml(guide.image) : LOGO}">
 <meta name="twitter:card" content="summary_large_image">
+${rssLinkTag(lang)}
 <link rel="stylesheet" href="/css/styles.css">
 <script type="application/ld+json">${guideJsonLd(guide, slug, lang)}</script>
 <style>${GUIDE_CSS}</style>
@@ -212,6 +233,7 @@ ${hreflang(guide, slug, lang)}
 <div class="g-shell">
 <article class="g-card">
 <div class="g-content">
+${twin}
 ${category ? `<div class="g-badge">${category}</div>` : ""}
 <h1 class="g-title">${title}</h1>
 <div class="g-body">${body}</div>
@@ -262,6 +284,7 @@ function guidesIndexHtml(guides: Guide[], lang: Lang): string {
 <meta property="og:title" content="${escapeHtml(t.indexTitle)}">
 <meta property="og:description" content="${escapeHtml(t.indexDesc)}">
 <meta property="og:image" content="${LOGO}">
+${rssLinkTag(lang)}
 <link rel="stylesheet" href="/css/styles.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>${GUIDE_CSS}</style>
@@ -281,14 +304,25 @@ ${ctaHtml(lang)}
 </html>`;
 }
 
-function sitemapXml(guides: Guide[]): string {
+export function sitemapXml(guides: Guide[]): string {
   const day = (iso?: string): string => {
     const d = iso ? new Date(iso) : new Date();
     return (Number.isNaN(d.getTime()) ? new Date() : d).toISOString().slice(0, 10);
   };
+  // The index changes when a guide is added or rewritten, so it carries the
+  // newest guide's date in that language. A guide with no date leaves it undated
+  // rather than dated today: a date that moves every hour is one Google ignores.
+  const newest = (lang: Lang): string => {
+    const days = guides
+      .filter((g) => hasLang(g, lang) && g.updatedAt && !Number.isNaN(Date.parse(g.updatedAt)))
+      .map((g) => day(g.updatedAt))
+      .sort();
+    const last = days[days.length - 1];
+    return last ? `<lastmod>${last}</lastmod>` : "";
+  };
   const entries: string[] = [
-    `<url><loc>${SITE}/guides.html</loc><changefreq>weekly</changefreq></url>`,
-    `<url><loc>${SITE}/es/guides.html</loc><changefreq>weekly</changefreq></url>`,
+    `<url><loc>${SITE}/guides.html</loc>${newest("en")}<changefreq>weekly</changefreq></url>`,
+    `<url><loc>${SITE}/es/guides.html</loc>${newest("es")}<changefreq>weekly</changefreq></url>`,
   ];
   for (const guide of guides) {
     const slug = cleanSlug(guide);

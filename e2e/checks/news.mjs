@@ -360,6 +360,72 @@ export default [
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
   {
+    id: "news.rss-feed-and-reader-paths",
+    basis: "ruling: stillafloat-seo-worker.md — Mark approved search batches 11/25–12/13 on the dashboard: the site publishes an RSS feed of its news and guides, and the news listings link readers on to the guides, the booking page, port weather and webcams in their own language",
+    title: "The RSS feeds (English and Spanish) list real, working pages, and the news listings carry the planning links in the right language",
+    covers: ["job scheduleNewsPrerender", "ext:file /feed.xml", "ext:file /es/feed.xml", "ext:page /news.html", "ext:page /es/news.html", "ext:page /news/<story>.html", "ext:page /es/news/<story>.html", "data:guide-pages"],
+    modes: ["dev", "prod"],
+    incident: "2026-12-14: Google had fetched none of the 24 newest stories and 23 of 63 hub and guide pages; the site had no feed (/feed.xml answered 404) and /news.html linked no guide, weather or webcams page",
+    run: async (t) => {
+      for (const lang of ["en", "es"]) {
+        const feedPath = lang === "es" ? "/es/feed.xml" : "/feed.xml";
+        const listPath = lang === "es" ? "/es/news.html" : "/news.html";
+        const res = await t.get(feedPath);
+        t.status(res, 200);
+        const xml = res.text;
+        t.ok(/<rss[\s>]/.test(xml) && /<channel>/.test(xml), `${feedPath} is not an RSS feed`);
+        t.ok(xml.includes(`${SITE}${feedPath}`), `${feedPath} does not name its own address (atom:link rel="self")`);
+        const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => ({
+          title: decode(/<title>([\s\S]*?)<\/title>/.exec(m[1])?.[1] || ""),
+          link: decode(/<link>([\s\S]*?)<\/link>/.exec(m[1])?.[1] || ""),
+          date: /<pubDate>([\s\S]*?)<\/pubDate>/.exec(m[1])?.[1] || "",
+        }));
+        t.atLeast(items.length, 3, `items in ${feedPath}`);
+        for (const it of items) {
+          t.nonEmpty(it.title, `${feedPath}: an item has no title (${it.link})`);
+          t.ok(it.link.startsWith(`${SITE}/`), `${feedPath}: item link is not on the site (${it.link})`);
+          t.ok(Number.isFinite(Date.parse(it.date)), `${feedPath}: item "${it.title}" has no readable date`);
+          if (lang === "es") t.ok(it.link.startsWith(`${SITE}/es/`), `/es/feed.xml links an English page (${it.link})`);
+          else t.ok(!it.link.startsWith(`${SITE}/es/`), `/feed.xml links a Spanish page (${it.link})`);
+        }
+        const stories = items.filter((it) => /\/news\/[a-z0-9-]+\.html$/.test(it.link));
+        const guides = items.filter((it) => /\/guides\/[a-z0-9-]+\.html$/.test(it.link));
+        t.atLeast(stories.length, 1, `news stories in ${feedPath}`);
+        t.atLeast(guides.length, 1, `guides in ${feedPath}`);
+        // newest first, and the feed's own items open real pages that are not marked noindex
+        const times = stories.map((it) => Date.parse(it.date));
+        t.ok(times.every((x, i) => i === 0 || x <= times[i - 1]), `${feedPath}: the news items are not newest-first`);
+        for (const it of [...spread(stories, 2), ...spread(guides, 2)]) {
+          const p = it.link.slice(SITE.length);
+          const html = t.html(await t.get(p));
+          t.equal(H.htmlLang(html).slice(0, 2), lang, `${p} language`);
+          t.ok(!/noindex/i.test(pageMetaRobots(html)), `${feedPath} lists ${p}, which is marked noindex`);
+          t.ok(html.includes(`href="${SITE}${feedPath}"`), `${p} does not announce the feed ${feedPath} in its head`);
+        }
+
+        // the listing announces the feed and links readers on, in its own language
+        const list = t.html(await t.get(listPath));
+        t.ok(new RegExp(`<link[^>]+application/rss\\+xml[^>]+href="${SITE}${feedPath.replace(/[.]/g, "\\.")}"`).test(list), `${listPath} does not announce ${feedPath}`);
+        const hrefs = H.links(list);
+        const pre = lang === "es" ? "/es" : "";
+        const guideLinks = hrefs.filter((h) => new RegExp(`^${pre}/guides/[a-z0-9-]+\\.html$`).test(h));
+        t.atLeast(guideLinks.length, 1, `guide links on ${listPath}`);
+        for (const want of [`${pre}/guides.html`, `${pre}/work-with-mark.html`, `${pre}/weather.html`, `${pre}/webcams.html`]) {
+          t.ok(hrefs.includes(want), `${listPath} has no link to ${want}`);
+        }
+        if (lang === "es") {
+          const english = hrefs.filter((h) => /^\/(guides\/|guides\.html|work-with-mark\.html|weather\.html|webcams\.html)/.test(h));
+          t.ok(english.length === 0, `/es/news.html sends Spanish readers to English pages (${english[0]})`);
+        }
+        const feedGuides = new Set(guides.map((it) => it.link.slice(SITE.length)));
+        for (const g of guideLinks) t.ok(feedGuides.has(g), `${listPath} links the guide ${g}, which is not a published guide in ${feedPath}`);
+        t.observe(`${feedPath} items`, items.length, "min");
+      }
+    },
+  },
+
+  // ───────────────────────────────────────────────────────────────────────────────────────────
+  {
     id: "news.homepage-cards-open-pages",
     basis: "ruling: stillafloat-news-prerender.md — a homepage news card is a teaser linking /news/<slug>.html (ES /es/news/…) built by the same slug rule the server writes with",
     title: "The English and Spanish homepages load the news panel script, and its cards link to story pages that exist (the browser's copy of the page-address rule matches the server's)",
