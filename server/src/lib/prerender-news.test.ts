@@ -17,6 +17,8 @@ import {
   feedPageHtml,
   teaser,
   hubPageHtml,
+  hubNotesFor,
+  hubNotesHtml,
   liveHubSlugs,
   hubRailHtml,
   feedXml,
@@ -565,6 +567,53 @@ describe("a hub links to its twin in the other language", () => {
     const es = hubPageHtml(hubBySlug("carnival")!, feed.slice(0, 3), "es");
     assert.match(en, /<a href="\/es\/news\/carnival.html" hreflang="es" lang="es">Leer en español →<\/a>/);
     assert.match(es, /<a href="\/news\/carnival.html" hreflang="en" lang="en">Read in English →<\/a>/);
+  });
+});
+
+describe("a hub's dated written section", () => {
+  const stored = {
+    notes: {
+      msc: [
+        {
+          heading: "MSC private islands",
+          heading_es: "Las islas privadas de MSC",
+          html: "<p>Ocean Cay is open.</p>",
+          html_es: "<p>Ocean Cay está abierta.</p>",
+          updatedAt: "2026-12-14T12:00:00Z",
+        },
+        { heading: "English only", html: "<p>Not translated yet.</p>", updatedAt: "2026-12-14T12:00:00Z" },
+      ],
+      carnival: "not a list",
+    },
+  };
+
+  it("is read per hub, and anything malformed is no section at all", () => {
+    assert.equal(hubNotesFor(stored, "msc").length, 2);
+    assert.deepEqual(hubNotesFor(stored, "carnival"), []);
+    assert.deepEqual(hubNotesFor(stored, "princess"), []);
+    assert.deepEqual(hubNotesFor({}, "msc"), []);
+    assert.deepEqual(hubNotesFor(null, "msc"), []);
+  });
+
+  it("shows above the stories with its heading and the date the words were checked", () => {
+    const html = hubPageHtml(hubBySlug("msc")!, feed.slice(0, 3), "en", "", [], hubNotesFor(stored, "msc"));
+    assert.match(html, /<section class="hub-note"><h2>MSC private islands<\/h2><p class="hub-note-date">Updated December 14, 2026<\/p><p>Ocean Cay is open\.<\/p><\/section>/);
+    assert.ok(html.indexOf('class="hub-note"') < html.indexOf("<article"), "the section sits above the story list");
+    assert.ok(html.indexOf('class="hub-note"') > html.indexOf("</h1>"), "and below the hub's headline");
+  });
+
+  it("never puts an untranslated section on the Spanish hub", () => {
+    const es = hubNotesHtml(hubNotesFor(stored, "msc"), "es");
+    assert.match(es, /Las islas privadas de MSC/);
+    assert.match(es, /Actualizado/);
+    assert.ok(!es.includes("English only") && !es.includes("Not translated"));
+    assert.equal((es.match(/class="hub-note"/g) ?? []).length, 1);
+  });
+
+  it("leaves a hub with no section exactly as it was", () => {
+    const html = hubPageHtml(hubBySlug("carnival")!, feed.slice(0, 3), "en");
+    assert.ok(!html.includes('<section class="hub-note"'));
+    assert.equal(hubNotesHtml([], "en"), "");
   });
 });
 

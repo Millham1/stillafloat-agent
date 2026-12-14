@@ -61,6 +61,10 @@ export const PATHS = {
   liveAisCredits: "live-ais-credits",
   // Which cruise line(s) each story belongs to, decided once per story — lib/news-hub-classifier.ts
   newsHubAssignments: "news-hub-assignments",
+  // Dated written sections for a cruise line's news hub ("MSC private islands", a line's
+  // current summary), keyed by hub slug, EN + ES. Words Mark approves; empty = hubs render
+  // exactly as before. Read by lib/prerender-news.ts.
+  newsHubNotes: "news-hub-notes",
   // RapidAPI Cruise API: monthly call ledger, cached ship codes, refresh cursor — lib/cruise-api.ts, planned-sailings-refresh.ts
   cruiseApiLedger: "cruise-api-ledger",
   cruiseApiShips: "cruise-api-ships",
