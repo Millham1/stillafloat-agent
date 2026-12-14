@@ -580,7 +580,7 @@ ${relatedHtml}
 import { NEWS_HUBS, storiesForHub, hubPath, MIN_HUB_STORIES, type NewsHub } from "./news-hubs";
 import { classifyStories, storiesByAssignment, type HubAssignments } from "./news-hub-classifier";
 
-const FEED_CSS = `body{background:radial-gradient(circle at top right, rgba(0,119,182,0.24), transparent 28%),radial-gradient(circle at left center, rgba(93,255,154,0.10), transparent 30%),linear-gradient(to bottom,#06111f 0%,#0b2238 35%,#102f4d 100%);min-height:100vh;color:white}.news-page-header{position:relative;height:110px;width:100%}.news-wrap{max-width:1100px;margin:auto;padding:24px 22px 70px}.news-panel{margin-bottom:26px;padding:22px 24px;border-radius:26px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,.24)}.news-panel h1{margin:0 0 12px;font-size:44px;line-height:1}.news-panel p{margin:0;color:rgba(255,255,255,.72);line-height:1.6}article.story{margin-bottom:18px;padding:20px 22px;border-radius:22px;background:rgba(210,230,255,0.10);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 22px rgba(0,0,0,.16);transition:all .22s ease}article.story:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(0,0,0,.24);border-color:rgba(93,255,154,.24)}article.story h2{font-size:22px;line-height:1.28;margin:0 0 10px}article.story h2 a{color:white;text-decoration:none}article.story h2 a:hover{color:#5dff9a}article.story p{line-height:1.55;color:rgba(255,255,255,.76);margin:0 0 14px;font-size:15px}article.story .more{color:#7de3ff;font-weight:800;text-decoration:none;font-size:14px}.story-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.03em}.src{font-size:11px;font-weight:800;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.05em}.when{font-size:11px;color:rgba(255,255,255,.52);font-weight:700}.js article.story.is-later{display:none}.load-more-wrap{display:none;justify-content:center;margin-top:28px}.js .load-more-wrap{display:flex}.load-more{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(180deg,rgba(9,72,117,.96),rgba(4,33,66,.96));color:#fff;border:none;border-radius:20px;padding:16px 28px;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.28);font-family:inherit}.load-more:hover{filter:brightness(1.12)}footer{padding:30px 20px 50px;text-align:center;color:rgba(255,255,255,.52)}.news-cols{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:26px;align-items:start}.news-col-main{min-width:0}.hub-rail{position:sticky;top:18px;padding:18px 20px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.18)}.hub-rail h2{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.60)}.hub-rail a{display:block;padding:8px 0;color:#bdfdd3;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;border-bottom:1px solid rgba(255,255,255,.07)}.hub-rail a:last-child{border-bottom:0}.hub-rail a:hover{color:#5dff9a}.hub-rail a[aria-current="page"]{color:#fff}.hub-rail{max-height:calc(100vh - 36px);overflow-y:auto}.feed-updated{margin:12px 0 0!important;font-size:14px;font-weight:700;color:rgba(255,255,255,.62)!important}.feed-lines{margin:10px 0 0!important;font-size:15px;line-height:1.9!important}.feed-lines a{color:#bdfdd3;font-weight:700;text-decoration:none;white-space:nowrap}.feed-lines a:hover{color:#5dff9a}.feed-lines .sep{color:rgba(255,255,255,.35);margin:0 7px}.crumbs{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 14px;font-size:15px;font-weight:700}.crumbs a{color:#7de3ff;text-decoration:none}.plan-block{max-width:1100px;width:100%;margin:30px auto 0;padding:28px 30px;border-radius:26px;background:linear-gradient(135deg,rgba(93,255,154,.10),rgba(0,119,182,.12));border:1px solid rgba(93,255,154,.24);box-shadow:0 12px 32px rgba(0,0,0,.24)}.plan-block h2{margin:0 0 8px;font-size:24px;font-weight:900;color:#fff;text-align:center}.plan-block .plan-lead{margin:0 auto 18px;max-width:560px;color:rgba(255,255,255,.84);line-height:1.65;text-align:center}.plan-guides{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.plan-guides a{display:block;height:100%;padding:13px 16px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:16px;line-height:1.35;text-decoration:none}.plan-guides a:hover{border-color:rgba(93,255,154,.40);color:#5dff9a}.plan-actions{display:flex;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap}.plan-actions .btn{display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none;box-shadow:0 10px 28px rgba(0,0,0,.30)}.plan-actions .all{color:#7de3ff;font-weight:800;text-decoration:none;font-size:16px}.plan-before{margin:18px 0 0;text-align:center;font-size:15px;color:rgba(255,255,255,.72)}.plan-before a{color:#7de3ff;font-weight:700;text-decoration:none;margin-left:10px;white-space:nowrap}@media(max-width:900px){.news-cols{display:flex;flex-direction:column}.hub-rail{order:-1;position:static;margin:0 0 18px;padding:14px 18px 10px}.hub-rail h2{margin:0 0 4px}.hub-rail a{display:inline-block;border-bottom:0;padding:5px 0;margin-right:16px}.hub-rail{max-height:none;overflow-y:visible}}@media(max-width:768px){.news-page-header{height:70px}.news-wrap{padding:16px 14px 50px}.news-panel{padding:18px 16px;border-radius:18px}.news-panel h1{font-size:26px}.news-panel p{font-size:15px}}`;
+const FEED_CSS = `body{background:radial-gradient(circle at top right, rgba(0,119,182,0.24), transparent 28%),radial-gradient(circle at left center, rgba(93,255,154,0.10), transparent 30%),linear-gradient(to bottom,#06111f 0%,#0b2238 35%,#102f4d 100%);min-height:100vh;color:white}.news-page-header{position:relative;height:110px;width:100%}.news-wrap{max-width:1100px;margin:auto;padding:24px 22px 70px}.news-panel{margin-bottom:26px;padding:22px 24px;border-radius:26px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,.24)}.news-panel h1{margin:0 0 12px;font-size:44px;line-height:1}.news-panel p{margin:0;color:rgba(255,255,255,.72);line-height:1.6}article.story{margin-bottom:18px;padding:20px 22px;border-radius:22px;background:rgba(210,230,255,0.10);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 22px rgba(0,0,0,.16);transition:all .22s ease}article.story:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(0,0,0,.24);border-color:rgba(93,255,154,.24)}article.story h2{font-size:22px;line-height:1.28;margin:0 0 10px}article.story h2 a{color:white;text-decoration:none}article.story h2 a:hover{color:#5dff9a}article.story p{line-height:1.55;color:rgba(255,255,255,.76);margin:0 0 14px;font-size:15px}article.story .more{color:#7de3ff;font-weight:800;text-decoration:none;font-size:14px}.story-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.03em}.src{font-size:11px;font-weight:800;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.05em}.when{font-size:11px;color:rgba(255,255,255,.52);font-weight:700}.js article.story.is-later{display:none}.load-more-wrap{display:none;justify-content:center;margin-top:28px}.js .load-more-wrap{display:flex}.load-more{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(180deg,rgba(9,72,117,.96),rgba(4,33,66,.96));color:#fff;border:none;border-radius:20px;padding:16px 28px;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 12px 28px rgba(0,0,0,.28);font-family:inherit}.load-more:hover{filter:brightness(1.12)}footer{padding:30px 20px 50px;text-align:center;color:rgba(255,255,255,.52)}.news-cols{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:26px;align-items:start}.news-col-main{min-width:0}.hub-rail{position:sticky;top:18px;padding:18px 20px 14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.18)}.hub-rail h2{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.60)}.hub-rail a{display:block;padding:8px 0;color:#bdfdd3;text-decoration:none;font-weight:700;font-size:15px;line-height:1.35;border-bottom:1px solid rgba(255,255,255,.07)}.hub-rail a:last-child{border-bottom:0}.hub-rail a:hover{color:#5dff9a}.hub-rail a[aria-current="page"]{color:#fff}.hub-rail{max-height:calc(100vh - 36px);overflow-y:auto}.feed-updated{margin:12px 0 0!important;font-size:14px;font-weight:700;color:rgba(255,255,255,.62)!important}.feed-lines{margin:10px 0 0!important;font-size:15px;line-height:1.9!important}.feed-lines a{color:#bdfdd3;font-weight:700;text-decoration:none;white-space:nowrap}.feed-lines a:hover{color:#5dff9a}.feed-lines .sep{color:rgba(255,255,255,.35);margin:0 7px}.crumbs{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 14px;font-size:15px;font-weight:700}.crumbs a{color:#7de3ff;text-decoration:none}.hub-note{box-sizing:border-box;margin:0 0 26px;padding:24px 26px;border-radius:22px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 22px rgba(0,0,0,.16)}.hub-note h2{margin:0 0 6px;font-size:24px;line-height:1.25;color:#fff}.hub-note h3{margin:20px 0 8px;font-size:20px;color:#fff}.hub-note-date{margin:0 0 14px;font-size:15px;font-weight:700;color:rgba(255,255,255,.62)}.hub-note p,.hub-note li{font-size:18px;line-height:1.7;color:rgba(255,255,255,.88)}.hub-note p{margin:0 0 14px}.hub-note ul{margin:0 0 14px;padding-left:22px}.hub-note li{margin:0 0 8px}.hub-note p:last-child,.hub-note ul:last-child{margin-bottom:0}.hub-note a{color:#7de3ff;font-weight:700}.hub-note strong{color:#fff}.plan-block{box-sizing:border-box;max-width:1100px;width:100%;margin:30px auto 0;padding:28px 30px;border-radius:26px;background:linear-gradient(135deg,rgba(93,255,154,.10),rgba(0,119,182,.12));border:1px solid rgba(93,255,154,.24);box-shadow:0 12px 32px rgba(0,0,0,.24)}.plan-block h2{margin:0 0 8px;font-size:24px;font-weight:900;color:#fff;text-align:center}.plan-block .plan-lead{margin:0 auto 18px;max-width:560px;font-size:18px;color:rgba(255,255,255,.84);line-height:1.65;text-align:center}.plan-guides{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}.plan-guides a{box-sizing:border-box;display:block;height:100%;padding:13px 16px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:18px;line-height:1.35;text-decoration:none}.plan-guides a:hover{border-color:rgba(93,255,154,.40);color:#5dff9a}.plan-actions{display:flex;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap}.plan-actions .btn{display:inline-block;padding:14px 30px;border-radius:16px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#5dff9a;font-weight:800;text-decoration:none;box-shadow:0 10px 28px rgba(0,0,0,.30)}.plan-actions .all{color:#7de3ff;font-weight:800;text-decoration:none;font-size:16px}.plan-before{margin:18px 0 0;text-align:center;font-size:15px;color:rgba(255,255,255,.72)}.plan-before a{color:#7de3ff;font-weight:700;text-decoration:none;margin-left:10px;white-space:nowrap}@media(max-width:900px){.news-cols{display:flex;flex-direction:column}.hub-rail{order:-1;position:static;margin:0 0 18px;padding:14px 18px 10px}.hub-rail h2{margin:0 0 4px}.hub-rail a{display:inline-block;border-bottom:0;padding:5px 0;margin-right:16px}.hub-rail{max-height:none;overflow-y:visible}}@media(max-width:768px){.news-page-header{height:70px}.news-wrap{padding:16px 14px 50px}.news-panel{padding:18px 16px;border-radius:18px}.news-panel h1{font-size:26px}.news-panel p{font-size:15px}}`;
 
 // ── ORIGINAL MAPPING (Mark, 2026-09-13) ─────────────────────────────────────
 // news.html is the homepage's news compilation with every approved story in it,
@@ -811,6 +811,45 @@ ${links}
  * Structurally the feed page, with the line's own title, intro, breadcrumb and
  * CollectionPage markup so the query it answers is unambiguous to a crawler.
  */
+/**
+ * A dated written section on a line's hub: the one place a hub says something of
+ * its own instead of listing stories. Stored per hub in platform_state
+ * `news-hub-notes` ({ notes: { <hub slug>: HubNote[] } }), written only with words
+ * Mark has approved. `html` / `html_es` are TRUSTED attribute-light HTML, like a
+ * guide body. A note shows in a language only when it has a heading and a body
+ * there, so an untranslated note never puts English on a Spanish hub.
+ */
+export type HubNote = {
+  heading?: string;
+  heading_es?: string;
+  html?: string;
+  html_es?: string;
+  /** ISO date the words were last checked; shown to the reader. */
+  updatedAt?: string;
+};
+export type HubNoteMap = Record<string, HubNote[]>;
+
+export function hubNotesFor(map: unknown, slug: string): HubNote[] {
+  const notes = map && typeof map === "object" ? (map as { notes?: unknown }).notes : undefined;
+  const list = notes && typeof notes === "object" ? (notes as Record<string, unknown>)[slug] : undefined;
+  return Array.isArray(list) ? (list.filter((n) => n && typeof n === "object") as HubNote[]) : [];
+}
+
+export function hubNotesHtml(notes: readonly HubNote[], lang: Lang): string {
+  const t = L[lang];
+  return notes
+    .map((n) => {
+      const heading = String((lang === "es" ? n.heading_es : n.heading) || "").trim();
+      const body = String((lang === "es" ? n.html_es : n.html) || "").trim();
+      if (!heading || !body) return "";
+      const date = fmtDate(n.updatedAt, lang);
+      return `<section class="hub-note"><h2>${escapeHtml(heading)}</h2>${
+        date ? `<p class="hub-note-date">${t.feedUpdated} ${date}</p>` : ""
+      }${body}</section>`;
+    })
+    .join("");
+}
+
 export function hubPageHtml(
   hub: NewsHub,
   stories: NewsStory[],
@@ -819,6 +858,8 @@ export function hubPageHtml(
   rail = "",
   /** Published guides, for the planning block under the stories. */
   guides: readonly Guide[] = [],
+  /** Dated written sections for this line (see HubNote); none = the hub as it always was. */
+  notes: readonly HubNote[] = [],
 ): string {
   const c = hub[lang];
   const t = L[lang];
@@ -899,7 +940,7 @@ ${JS_FLAG}
 </div>
 <div class="news-cols">
 <div class="news-col-main">
-<h2 style="margin:0 0 14px;font-size:20px">${escapeHtml(c.latest)}</h2>
+${hubNotesHtml(notes, lang)}<h2 style="margin:0 0 14px;font-size:20px">${escapeHtml(c.latest)}</h2>
 ${cards}
 ${loadMore}
 ${planBlockHtml(lang, guides, "hub")}
@@ -934,7 +975,7 @@ export function feedPageHtml(
   const lines = railHubs(stories, hubAssignments).slice(0, FEED_INTRO_LINES);
   const lineLinks = lines
     .map((h) => `<a href="${hubPath(h.slug, lang)}">${escapeHtml(h[lang].h1)}</a>`)
-    .join('<span class="sep">·</span>');
+    .join('<span class="sep">·</span> '); // the space is the line-break opportunity: the names themselves never wrap
 
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -1217,6 +1258,7 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
   // The guides, for the planning block on the feed and the hubs and for the RSS
   // feed. A failed read leaves the news pages complete, with the plain CTA.
   const guides = publishedGuides((await readJson<{ guides?: Guide[] }>(PATHS.guides, { guides: [] })).guides);
+  const hubNotes = await readJson<unknown>(PATHS.newsHubNotes, {});
   const seenSlugs = new Set<string>();
   // Live stories FIRST: when the same story exists in both collections (the
   // archive is also an approval-time copy ledger), the slug dedup below keeps
@@ -1317,8 +1359,8 @@ export async function runNewsPrerender(): Promise<{ stories: number; pages: numb
     // marks itself so the reader knows which line they are on.
     const railEn = hubRailHtml(stories, "en", hubAssignmentsForPages, hub.slug);
     const railEs = hubRailHtml(stories, "es", hubAssignmentsForPages, hub.slug);
-    await writeFile(path.join(enDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "en", railEn, guides));
-    await writeFile(path.join(esDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "es", railEs, guides));
+    await writeFile(path.join(enDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "en", railEn, guides, hubNotesFor(hubNotes, hub.slug)));
+    await writeFile(path.join(esDir, `${hub.slug}.html`), hubPageHtml(hub, hubStories, "es", railEs, guides, hubNotesFor(hubNotes, hub.slug)));
     pages += 2;
   }
 
