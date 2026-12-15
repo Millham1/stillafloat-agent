@@ -16,6 +16,7 @@ import { defaultWindow } from "./storm-sailings";
 import { planScanAction, type ExistingAlertState, scanHashKey, publicTextRefresh, PUBLIC_STATUSES } from "./storm-escalation";
 import { runStormLifecycle } from "./storm-lifecycle";
 import { runStormIntel } from "./storm-intel";
+import { recordScanHealth } from "./storm-feed-health";
 import {
   groundsForPoint, groundsForBasin, activeGrounds, shipsForGrounds, labelGrounds, NAMED_STORM_MARGIN_DEG, type Ship,
 } from "./storm-grounds";
@@ -206,6 +207,7 @@ async function loadPriorMarineAlerts(): Promise<PriorMarineAlert[]> {
  *  be exercised off-season / for the demo without waiting on real weather. */
 export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanResult> {
   const supabase = getSupabase();
+  const startedAt = new Date().toISOString();
   const snapshot: SystemsSnapshot = opts.test
     ? { systems: [fixtureSystem()], currentStormsOk: true, outlookOkByBasin: {}, nwsMarineOk: true }
     : await fetchSystemsSnapshot({ priorMarine: await loadPriorMarineAlerts() });
@@ -322,6 +324,8 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
     } catch (err) {
       logger.error({ err }, "storm-agent: lifecycle pass failed");
     }
+    // After the lifecycle pass, so an answered scan is on record only once its misses are counted.
+    await recordScanHealth(snapshot, startedAt);
     try {
       await runStormIntel();
     } catch (err) {

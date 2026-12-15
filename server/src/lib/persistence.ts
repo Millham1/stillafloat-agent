@@ -75,6 +75,8 @@ export const PATHS = {
   // Written by the ops-manager's search worker (saf-ops-manager agent/seo_worker.py):
   // scorecard history, the plain synopsis and the last run. Read-only here.
   seoWorker: "seo-worker",
+  // Which weather feeds answered the hourly storm scan, and when — lib/storm-feed-health.ts
+  stormScanHealth: "storm-scan-health",
 };
 
 export async function writeJson(key: string, payload: unknown): Promise<boolean> {
