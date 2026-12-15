@@ -36,6 +36,7 @@
 //   No personal data is recorded: subscriber rows and newsletter recipients are only counted.
 import { keysOf } from "../lib/harness.mjs";
 import * as H from "../lib/html.mjs";
+import { judgeRefresh } from "../lib/storm-feeds.mjs";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -275,19 +276,19 @@ export default [
       // failure: with none live there is nothing the scan must be refreshing, the other feed-backed rows
       // are still judged below, and the scan's own ticking is held by vitals.jobs-ran-on-time.
       for (const a of live) t.fields(a, ["id", "name", "status", "last_updated", "raw.lastUpdate"], `live storm "${a.name}"`);
-      if (live.length) {
-        const newest = maxTime(live.map((a) => Date.parse(a.last_updated)));
-        t.fresh(newest, 2.5, "the newest refresh of a live storm by the hourly storm scan");
-      }
       // EVERY live row, not just the newest (adversarial review 2026-10-08: one basin's feed can
-      // stop while another refreshes). Fresh within 2.5 hours, or on its way to being ended:
-      // counted missing by the lifecycle pass (1-2 scans) and refreshed within 4.5 hours.
+      // stop while another refreshes). Fresh within 2.5 hours, on its way to being ended, or held
+      // because its weather feed is not answering: an outage at NOAA is the world, not the site
+      // (Mark 2026-12-15, "fix the storm check so feed outages don't block releases"). The rule and
+      // what it still fails on: e2e/lib/storm-feeds.mjs.
+      let waiting = 0;
       for (const a of fed) {
-        const h = ageH(t, a.last_updated);
-        const ending = Number(a.missing_scans) >= 1 && Number(a.missing_scans) < 3;
-        t.ok(h <= 2.5 || (ending && h <= 4.5),
-          `the ${a.status} storm alert "${a.name}" (${a.nhc_id}) was last refreshed ${h.toFixed(1)} hours ago and is neither being refreshed nor being ended by the hourly scan (missing scans: ${a.missing_scans ?? "?"})${a.status === "approved" || a.status === "sent" ? " — visitors see frozen storm text" : ""}`);
+        const v = judgeRefresh(a, dash.scan, t.now());
+        if (v.waiting) waiting++;
+        t.ok(v.ok,
+          `the ${a.status} storm alert "${a.name}" (${a.nhc_id}) was last refreshed ${ageH(t, a.last_updated).toFixed(1)} hours ago and is neither being refreshed nor being ended by the hourly scan: ${v.why}${a.status === "approved" || a.status === "sent" ? " — visitors see frozen storm text" : ""}`);
       }
+      t.observe("alerts waiting on a weather feed outage", waiting, "info");
       // The scan must carry the Hurricane Center's NEWEST advisory, not only touch the time.
       // Before c2c0195 (2026-09-26, in the release candidate, NOT on prod as of 2026-10-08) an
       // unchanged storm got last_updated and nothing else, so its stored advisory, position and
@@ -295,9 +296,10 @@ export default [
       // (3-hourly intermediates near land); a storm the last scan saw must hold an advisory under
       // 12 hours old. THIS FAILS ON PROD UNTIL THE PROMOTION (prod 2026-10-08: Rachel's stored
       // advisory was 29 hours old; dev's copy of the same storm was 5 hours old).
+      // Measured AT the last refresh, so hours in which the feed did not answer are not held against it.
       for (const a of live.filter((x) => Number(x.missing_scans || 0) === 0)) {
-        const adv = ageH(t, a.raw?.lastUpdate);
-        t.ok(adv <= 12, `the storm "${a.name}" (${a.nhc_id}) carries a Hurricane Center advisory ${Number.isFinite(adv) ? `${adv.toFixed(1)} hours` : "of unknown age"} old although the hourly scan saw it ${ageH(t, a.last_updated).toFixed(1)} hours ago — the scan touches the time but does not store the new advisory`);
+        const adv = ageH(t, a.raw?.lastUpdate) - ageH(t, a.last_updated);
+        t.ok(adv <= 12, `the storm "${a.name}" (${a.nhc_id}) was refreshed ${ageH(t, a.last_updated).toFixed(1)} hours ago with a Hurricane Center advisory ${Number.isFinite(adv) ? `already ${adv.toFixed(1)} hours old` : "of unknown age"} — the scan touches the time but does not store the new advisory`);
       }
       const publicLive = fed.filter((a) => a.status === "approved" || a.status === "sent");
       // Second view of the same rows: what visitors read carries the same refresh time.

@@ -8,6 +8,7 @@ import { getSupabase } from "../lib/persistence";
 import { requireToken } from "../lib/http-auth";
 import { logger } from "../lib/logger";
 import { runStormScan } from "../lib/storm-agent";
+import { loadScanHealth } from "../lib/storm-feed-health";
 import { emailSubscribers, emailAllClear, startAlertSend, subscriberCount, type AlertRow, type AllClearRow } from "../lib/storm-send";
 import { translateStormText, declaredAlertEs, textFor } from "../lib/storm-spanish";
 import { labelGrounds, groundActive, type RegionKey, REGION_LABELS } from "../lib/storm-grounds";
@@ -167,7 +168,8 @@ router.get("/storm-alerts", requireToken, async (_req: Request, res: Response) =
       sailings: await impactedSailings(a),
       diversions: pendingDiversions.filter((d) => d.alert_ids.includes(a.id)),
     })));
-    res.json({ success: true, alerts: withShips });
+    // `scan`: which weather feeds answered, so a quiet alert can be told from a stuck scan.
+    res.json({ success: true, alerts: withShips, scan: await loadScanHealth() });
   } catch (err) {
     logger.error({ err }, "GET /storm-alerts failed");
     res.status(500).json({ success: false, error: "Failed to load alerts" });
