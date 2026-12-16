@@ -210,3 +210,36 @@ test("a generic plan label gets the guest's own words; a proper noun does not", 
 test("blank venue text is treated as no venue", () => {
   assert.deepEqual(EN({ above_venue: "  ", below_venue: "" }), []);
 });
+
+// ── 0085: the last door before the bridge area (Mark, 2026-12-09, Aqua 14701: "rooms next to the
+//    bridge area should be reasonably quiet … no elevator or stair noise to contend with") ──────
+
+test("Aqua 14701: the bridge-end line comes first, and the spa above is still said", () => {
+  const r = { corridor_end: "bridge", above_kind: "open", above_venue: "Mandara Spa & Salon", below_kind: "unknown" } as const;
+  assert.deepEqual(EN(r), [
+    "This room is the last door at the forward end of the hallway, next to the bridge area. No elevator or stair traffic passes the door, so it stays reasonably quiet.",
+    "Directly above you: Mandara Spa & Salon.",
+    "Worth knowing if you turn in early.",
+  ]);
+  const es = ES(r);
+  assert.equal(es[0], "Este camarote es la última puerta al final del pasillo de proa, junto a la zona del puente. No pasa tráfico de ascensores ni de escaleras frente a tu puerta, así que es razonablemente tranquilo.");
+  assert.equal(es[1], "Justo encima de ti: Mandara Spa & Salon.");
+  assert.doesNotMatch(es.join(" "), /hallway|bridge|elevator|quiet/i, "no English in the Spanish copy");
+});
+
+test("the bridge-end line is never said beside a recorded lobby or stairwell", () => {
+  const en = EN({ corridor_end: "bridge", noise_nearby: "stairwell", noise_kind: "stairs" });
+  assert.ok(!en.some((l) => l.includes("bridge area")));
+  assert.equal(en[0], "A few doors from yours, on the same deck: the stairwell.");
+});
+
+test("no corridor_end, no bridge-end line", () => {
+  assert.deepEqual(EN({ corridor_end: null }), []);
+  assert.deepEqual(EN({}), []);
+});
+
+test("the bridge-end line uses no banned word and does not open with You", () => {
+  const all = [...EN({ corridor_end: "bridge" }), ...ES({ corridor_end: "bridge" })];
+  assert.equal(all.length, 2);
+  for (const l of all) { assert.doesNotMatch(l, /\bactual/i); assert.doesNotMatch(l, /^(You|You're)\b/); }
+});
