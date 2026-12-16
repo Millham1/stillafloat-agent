@@ -67,7 +67,7 @@ async function shipGrid(ship: string): Promise<CabinRow[]> {
   const supabase = getSupabase();
   const rows = await readAll<CabinRow>((from, to) => supabase
     .from("cabins")
-    .select("cabin_num,deck,category,section,side,view,real_ocean,sleeps,obstructed,obstruction,view_blocked,note,x,tour,above_kind,below_kind,noise_nearby,noise_kind")
+    .select("cabin_num,deck,category,section,side,view,real_ocean,sleeps,obstructed,obstruction,view_blocked,note,x,tour,above_kind,below_kind,above_venue,below_venue,noise_nearby,noise_kind")
     .eq("ship_slug", ship)
     .order("cabin_num")
     .range(from, to));
@@ -146,6 +146,9 @@ interface CabinRow {
   /** Derived per room (migrations 0019/0020): what is on the deck above/below AT THIS SPOT. */
   above_kind: "cabins" | "open" | "unknown" | null;
   below_kind: "cabins" | "open" | "unknown" | null;
+  /** The public room directly above / below, as printed on the deck plan (0084). */
+  above_venue: string | null;
+  below_venue: string | null;
   /** A lift lobby or stairwell within four rooms, read off the deck plan (0021). */
   noise_nearby: string | null;
   noise_kind: "lift" | "stairs" | "venue" | null;

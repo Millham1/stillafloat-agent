@@ -167,3 +167,46 @@ test("obstructionLine: no finding, no line", () => {
   assert.equal(obstructionLine(null, null, false), null);
   assert.equal(obstructionLine("  ", "lifeboat", true), null);
 });
+
+// ── 0084: the named public room above / below (Mark, 2026-12-09, Aqua 14701: "above it is the
+//    Mandara Spa") ─────────────────────────────────────────────────────────────────────────────
+
+test("Aqua 14701: the spa above is named, in both languages, with nothing else claimed", () => {
+  const r = { above_kind: "open", above_venue: "Mandara Spa & Salon", below_kind: "unknown" } as const;
+  assert.deepEqual(EN(r), ["Directly above you: Mandara Spa & Salon.", "Worth knowing if you turn in early."]);
+  assert.deepEqual(ES(r), ["Justo encima de ti: Mandara Spa & Salon.", "Vale la pena saberlo si te acuestas temprano."]);
+});
+
+test("a corridor neighbour and a venue overhead are BOTH said (Aqua 14117)", () => {
+  const r = { noise_nearby: "stairwell", noise_kind: "stairs", above_kind: "open", above_venue: "Mandara Spa & Salon" } as const;
+  const en = EN(r);
+  assert.equal(en[0], "A few doors from yours, on the same deck: the stairwell.");
+  assert.ok(en.includes("Directly above you: Mandara Spa & Salon."));
+  assert.equal(en.filter((l) => l.startsWith("Worth knowing")).length, 0, "the corridor line already carries its own follow-up");
+  assert.ok(ES(r).includes("Justo encima de ti: Mandara Spa & Salon."));
+});
+
+test("a named venue replaces the generic open-space guess for that side only", () => {
+  const r = { above_kind: "open", above_venue: "Entourage", below_kind: "open" } as const;
+  const en = EN(r);
+  assert.ok(en.includes("Directly above you: Entourage."));
+  assert.ok(!en.some((l) => l.startsWith("Directly above you there are no cabins")), "no generic guess on top of the name");
+  assert.ok(en.some((l) => l.startsWith("There are no cabins below you")), "the other side keeps its own line");
+});
+
+test("a venue below is placed below", () => {
+  assert.deepEqual(EN({ below_kind: "open", below_venue: "Splash Academy" }),
+    ["Directly below you: Splash Academy.", "Worth knowing if you turn in early."]);
+  assert.deepEqual(ES({ below_kind: "open", below_venue: "Splash Academy" }),
+    ["Justo debajo de ti: Splash Academy.", "Vale la pena saberlo si te acuestas temprano."]);
+});
+
+test("a generic plan label gets the guest's own words; a proper noun does not", () => {
+  assert.equal(ES({ above_venue: "Hot Tub" })[0], "Justo encima de ti: los jacuzzis.");
+  assert.equal(EN({ above_venue: "Hot Tub" })[0], "Directly above you: the hot tubs.");
+  assert.equal(ES({ above_venue: "Pulse Fitness Center" })[0], "Justo encima de ti: Pulse Fitness Center.");
+});
+
+test("blank venue text is treated as no venue", () => {
+  assert.deepEqual(EN({ above_venue: "  ", below_venue: "" }), []);
+});
