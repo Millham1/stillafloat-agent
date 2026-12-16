@@ -73,7 +73,36 @@ type Story = {
   link?: string | null;
   status?: string | null;
   decidedAt?: string | null;
+  // From the news agent (2026-12-15): when it happened, when the article came out, why an
+  // event past 48 hours is still news, and what Mark has run lately on the same subject.
+  eventDate?: string | null;
+  articlePublishedAt?: string | null;
+  stillNewsBecause?: string | null;
+  recentCoverage?: string | null;
 };
+
+/** A date in Eastern time, with the hour when there is one. */
+function eastern(v: string | null | undefined, withTime: boolean): string {
+  const d = new Date(withTime ? (v ?? "") : `${v}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "date not stated";
+  return d.toLocaleString("en-US", {
+    timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric",
+    ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
+  }) + (withTime ? " ET" : "");
+}
+
+/** The same lines the /review page shows under each headline. */
+function StoryDates({ story }: { story: Story }) {
+  return (
+    <div className="text-sm space-y-1" data-testid="story-dates">
+      <p><b>Event:</b> {eastern(story.eventDate, false)} · <b>Article:</b> {eastern(story.articlePublishedAt, true)}</p>
+      {story.stillNewsBecause && <p><b>Still news because:</b> {story.stillNewsBecause}</p>}
+      {story.recentCoverage && (
+        <p className="rounded border-l-4 border-l-blue-500 bg-muted/60 px-3 py-2" data-testid="recent-coverage">{story.recentCoverage}</p>
+      )}
+    </div>
+  );
+}
 
 export default function EditorialQueue() {
   const { data, isLoading } = useGetEditorialQueue({ query: { queryKey: getGetEditorialQueueQueryKey() } });
@@ -198,6 +227,8 @@ export default function EditorialQueue() {
                 </div>
                 <h3 className="text-lg font-semibold leading-tight">{story.title}</h3>
               </div>
+
+              <StoryDates story={story} />
 
               {story.summary && (
                 <p className="text-sm text-muted-foreground leading-relaxed">{story.summary}</p>

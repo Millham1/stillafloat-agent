@@ -583,6 +583,8 @@ export default [
       for (const s of q.stories) {
         t.fields(s, ["id", "title", "summary", "link", "category"], `queued story ${s.id}`);
         t.ok(s.title_es && s.summary_es, `queued story ${s.id} has no Spanish translation — approving it would publish an English-only story`);
+        // the two dates and the recent-coverage note Mark judges a story by; null = "date not stated"
+        for (const k of ["eventDate", "articlePublishedAt", "stillNewsBecause", "recentCoverage"]) t.ok(k in s, `queued story ${s.id} does not carry ${k} — the review card cannot show it`);
       }
 
       // two views of the same data: the site's news status reads the same collections
