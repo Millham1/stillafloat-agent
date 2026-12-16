@@ -6,6 +6,8 @@
 //     within four rooms fore and aft, or across the corridor
 //   above_kind / below_kind   (migration 0020)        — whether the deck above or below
 //     carries cabins at this room's position, or is open public space
+//   above_venue / below_venue (migration 0084)        — WHICH public room is directly above or
+//     below, named as the deck plan prints it (Aqua 14701: "Mandara Spa & Salon")
 //
 // Pure: no I/O, no database, no clock. Everything it says is traceable to one of those four
 // columns, so it can be tested exhaustively — which matters, because this is the text a guest
@@ -32,6 +34,7 @@ const GENERIC: Record<string, [string, string]> = {
   "atrium": ["the atrium", "el atrio"],
   "theater": ["the theater", "el teatro"],
   "spa": ["the spa", "el spa"],
+  "hot tub": ["the hot tubs", "los jacuzzis"],
 };
 
 export type PlacementFacts = {
@@ -39,7 +42,12 @@ export type PlacementFacts = {
   noise_kind?: "lift" | "stairs" | "venue" | "venue-above" | "venue-below" | null;
   above_kind?: "cabins" | "open" | "unknown" | null;
   below_kind?: "cabins" | "open" | "unknown" | null;
+  above_venue?: string | null;
+  below_venue?: string | null;
 };
+
+// A plan name in the guest's language: the generic ones get their own words, venue names stay.
+const venueName = (v: string, es: boolean) => GENERIC[v.toLowerCase()]?.[es ? 1 : 0] ?? v;
 
 export function placementLines(c: PlacementFacts, es = false): string[] {
   const out: string[] = [];
@@ -74,12 +82,24 @@ export function placementLines(c: PlacementFacts, es = false): string[] {
         : "Worth knowing if you turn in early."));
   }
 
+  // A NAMED room overhead or underfoot, read off the plan, says what it is. It is said alongside
+  // the corridor line, never instead of it: Aqua 14117 has the stairwell beside its door AND the
+  // Mandara Spa & Salon above it, and a guest needs both.
+  const above = (c.above_venue ?? "").trim();
+  const below = (c.below_venue ?? "").trim();
+  if (above) out.push(es ? `Justo encima de ti: ${venueName(above, true)}.` : `Directly above you: ${venueName(above, false)}.`);
+  if (below) out.push(es ? `Justo debajo de ti: ${venueName(below, true)}.` : `Directly below you: ${venueName(below, false)}.`);
+  if ((above || below) && !near) out.push(es
+    ? "Vale la pena saberlo si te acuestas temprano."
+    : "Worth knowing if you turn in early.");
+
   // Only "open" is spoken. "unknown" means we hold no grid for that deck, and a room with a
   // quiet neighbour above it must never be told otherwise on the strength of a gap in our data.
-  if (c.above_kind === "open" && c.noise_kind !== "venue-above") out.push(es
+  // A named venue already said what is there, so the generic guess is not added on top of it.
+  if (c.above_kind === "open" && !above && c.noise_kind !== "venue-above") out.push(es
     ? "Justo encima de ti no hay camarotes, sino espacio público. Suele significar sillas arrastrándose temprano por la mañana."
     : "Directly above you there are no cabins — that's public space. It usually means chairs scraping early in the morning.");
-  if (c.below_kind === "open" && c.noise_kind !== "venue-below") out.push(es
+  if (c.below_kind === "open" && !below && c.noise_kind !== "venue-below") out.push(es
     ? "Debajo tampoco hay camarotes. Ahí abajo suele haber cocina, salón o pasillo de tripulación."
     : "There are no cabins below you either. That's usually a galley, a lounge or a crew alleyway.");
 
