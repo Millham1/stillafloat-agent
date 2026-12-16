@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import {
-  parseHighSeasLows, parseCodedLows, parseMarineAlerts, buildMarineSystems, matchPrior, galeQualifies,
+  parseHighSeasLows, parseCodedLows, parseMarineAlerts, buildMarineSystems, matchPrior, assignPriors, parseIssuedAt, galeQualifies,
   stormName, geometryCentroid, nmBetween, withRegions,
   type MarineWarning, type ZoneInfo, type HighSeasLow, type PriorMarineAlert,
 } from "./nws-marine-source";
@@ -315,6 +315,48 @@ test("continuity via the 24 h forecast position, and a prior alert is claimed on
   assert.equal(a?.nhc_id, "NWS-AT-20260925-33N75W");
   const b = matchPrior({ lat: 38.2, lon: -72.1, grounds: ["us_east_coast"], kind: "low" }, prior, NOW, used);
   assert.equal(b, null, "a second low the same scan cannot take the same alert");
+});
+
+// 2026-12-15, prod: Mark dismissed this nor'easter at 35N 88W. Between two bulletins its center
+// jumped 512 nm, from 49N 70W to 53N 58W, and it came back to him as a new alert.
+const DISMISSED: PriorMarineAlert = {
+  nhc_id: "NWS-AT-20261214-35N88W", status: "dismissed", last_updated: "2026-12-15T21:50:00Z",
+  raw: {
+    kind: "low", lat: 49, lon: -70, regions: ["us_east_coast", "canada_new_england"],
+    forecast24: { lat: 56, lon: -38, pressureMb: 980 }, forecast48: { lat: 57, lon: -16, pressureMb: 976 },
+  },
+};
+const DEC15 = new Date("2026-12-15T22:50:00Z");
+
+test("a storm that jumps ahead along its own forecast track is the same storm", () => {
+  const m = matchPrior({ lat: 53, lon: -58, grounds: ["canada_new_england"], kind: "low" }, [DISMISSED], DEC15, new Set());
+  assert.equal(m?.nhc_id, "NWS-AT-20261214-35N88W");
+});
+
+test("a new low is not swallowed by an older storm's track", () => {
+  const at = (lat: number, lon: number) => matchPrior({ lat, lon, grounds: ["us_east_coast"], kind: "low" }, [DISMISSED], DEC15, new Set());
+  assert.equal(at(38, -73), null, "the next nor'easter, forming off New Jersey behind it");
+  assert.equal(at(44, -50), null, "a low well south of the track");
+  assert.equal(at(57, -18), null, "on the track, but where the storm will not be for two more days");
+});
+
+test("two lows in one scan: each alert goes to the low nearest it, whatever the bulletin order", () => {
+  const ahead = { lat: 53, lon: -58, grounds: ["us_east_coast"], kind: "low" as const };
+  const onIt = { lat: 49.5, lon: -69, grounds: ["us_east_coast"], kind: "low" as const };
+  const got = assignPriors([ahead, onIt], [DISMISSED], DEC15);
+  assert.equal(got.get(1)?.nhc_id, "NWS-AT-20261214-35N88W");
+  assert.equal(got.get(0), undefined);
+});
+
+test("a low the High Seas text names after the zone warnings continues their alert", () => {
+  const region: PriorMarineAlert = { nhc_id: "NWS-AT-20261213-us_east_coast", status: "dismissed", last_updated: "2026-12-15T21:50:00Z", raw: { kind: "region", lat: 40.5, lon: -71.3, regions: ["us_east_coast"] } };
+  assert.equal(matchPrior({ lat: 34, lon: -76, grounds: ["us_east_coast"], kind: "low" }, [region], DEC15, new Set())?.nhc_id, region.nhc_id);
+  assert.equal(matchPrior({ lat: 28, lon: -87, grounds: ["gulf"], kind: "low" }, [region], DEC15, new Set()), null);
+});
+
+test("the bulletin's issue time rides with the storm", () => {
+  assert.equal(parseIssuedAt("HIGH SEAS FORECAST FOR METAREA IV\nNWS OCEAN PREDICTION CENTER WASHINGTON DC\n2230 UTC TUE DEC 15 2026\n"), "2026-12-15T22:30:00.000Z");
+  assert.equal(parseIssuedAt("SYNOPSIS VALID 1800 UTC DEC 15."), null);
 });
 
 test("region-only events continue by region, and continue a low-based alert the High Seas text stopped naming", () => {

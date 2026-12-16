@@ -12,11 +12,16 @@ export interface ExistingAlertState {
   classification: string | null;
   name: string | null;
   content_hash: string | null;
+  /** The strongest class Mark has been shown for this storm (stormMarks). */
+  peak?: string | null;
 }
 
 export interface IncomingSystem {
   classification: string;
   name: string;
+  /** An NWS marine low. Its name is only a label for where it is ("Nor'easter",
+   *  "Atlantic storm"), and its warning grade rises and falls between bulletins. */
+  marine?: boolean;
 }
 
 export type ScanAction =
@@ -58,17 +63,61 @@ export function planScanAction(
   }
   if (existing.content_hash === contentHash) return { kind: "touch" };
 
-  const prev = severityRank(existing.classification);
+  // A nor'easter's warning drops to Gale and climbs back to Storm between bulletins. Each
+  // climb used to read as an upgrade and put a storm Mark had dismissed back in his queue
+  // (December 2026: about 20 nudges for 10 storms). Only a class he has not seen counts.
+  const prev = Math.max(severityRank(existing.classification), sys.marine ? severityRank(existing.peak) : 0);
   const next = severityRank(sys.classification);
   // A rename at storm strength or above (e.g. "Two" → "Bertha") is an upgrade
   // even if NHC skipped straight past the rank we last recorded.
   const renamedAtStormStrength =
-    next >= 3 && !!existing.name && !!sys.name && existing.name !== sys.name;
+    !sys.marine && next >= 3 && !!existing.name && !!sys.name && existing.name !== sys.name;
 
   if (next > prev || renamedAtStormStrength) {
     return { kind: "escalate", from: existing.classification ?? "unknown", to: sys.classification };
   }
   return existing.status === "draft" ? { kind: "redraft" } : { kind: "refresh" };
+}
+
+// ── No ships, no alert (Mark, 2026-12-15) ────────────────────────────────────
+// Nine of the 36 nor'easter alerts since September never had one ship in their path, and
+// two of those went to subscribers. A storm with no ship in its path is now held: nothing
+// is drafted and nobody is told. The row remembers the state Mark last saw, so the first
+// scan that finds a ship in the path picks up from there and alerts him.
+
+export interface StormMarks {
+  /** Set while held: the class and name Mark last saw. */
+  held: { classification: string | null; name: string | null } | null;
+  peak: string | null;
+}
+
+/** The marks storm-agent keeps inside storm_alerts.raw. */
+export function stormMarks(raw: unknown): StormMarks {
+  const r = (raw && typeof raw === "object" ? raw : {}) as { held?: unknown; peak?: unknown };
+  const h = r.held && typeof r.held === "object" ? r.held as { classification?: unknown; name?: unknown } : null;
+  const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+  return { held: h ? { classification: str(h.classification), name: str(h.name) } : null, peak: str(r.peak) };
+}
+
+/** The row as Mark last saw it — what a new observation is judged against. */
+export function asLastSeen(existing: ExistingAlertState, marks: StormMarks): ExistingAlertState {
+  const peak = marks.peak ?? marks.held?.classification ?? existing.classification;
+  return marks.held ? { ...existing, ...marks.held, content_hash: null, peak } : { ...existing, peak };
+}
+
+export function strongerClass(a: string | null | undefined, b: string): string {
+  return a && severityRank(a) >= severityRank(b) ? a : b;
+}
+
+/**
+ * Hold this storm back? Only when the ships were actually read and there are none: a
+ * failed read must never silence a storm. A refresh tells nobody anything, so it is
+ * never held; an unchanged draft is, because the ships can sail out of its path while
+ * the storm itself stands still.
+ */
+export function shouldHold(action: ScanAction, status: string | null | undefined, ships: { known: boolean; count: number }): boolean {
+  if (!ships.known || ships.count > 0) return false;
+  return action.kind === "touch" ? status === "draft" : action.kind !== "refresh";
 }
 
 // ── Public text refresh (Mark, 2026-10-07: "go with option one") ─────────────

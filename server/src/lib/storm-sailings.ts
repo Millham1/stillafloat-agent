@@ -329,6 +329,11 @@ export async function warmPlannedWindows(windows: ReadonlyArray<{ start: string;
 }
 
 export async function plannedRowsForWindow(windowStart: string, windowEnd: string): Promise<PlannedSailingRow[]> {
+  return (await plannedRowsOrNull(windowStart, windowEnd)) ?? [];
+}
+
+/** The same rows, or null when the database refused: "no ships" and "could not look" are different answers. */
+async function plannedRowsOrNull(windowStart: string, windowEnd: string): Promise<PlannedSailingRow[] | null> {
   const key = `${windowStart}|${windowEnd}`;
   const hit = plannedCache.get(key);
   if (hit && Date.now() - hit.at < PLANNED_CACHE_MS) return hit.rows;
@@ -337,7 +342,7 @@ export async function plannedRowsForWindow(windowStart: string, windowEnd: strin
     return plannedSpan!.rows.filter((r) => plannedRowInWindow(r, windowStart, windowEnd));
   }
   const rows = await queuedPlannedRead(windowStart, windowEnd);
-  if (!rows) return [];
+  if (!rows) return null;
   plannedCache.set(key, { at: Date.now(), rows });
   return rows;
 }
@@ -498,4 +503,21 @@ export async function impactedShipsForAlert(
   }
   // Mainstream lines only, unless a visitor specifically asked for the ship (Mark 2026-10-09).
   return keepMainstreamOrRequested(out, (name) => specificallyRequested(name));
+}
+
+/**
+ * How many ships are in an alert's path, and whether that could be read at all. The scan
+ * uses it to decide whether to alert (storm-escalation.shouldHold), where a failed read
+ * must not look like an empty sea.
+ */
+export async function shipsInPath(
+  a: { affected_grounds: string[]; raw?: unknown }, windowStart: string, windowEnd: string,
+): Promise<{ known: boolean; count: number }> {
+  try {
+    if ((await plannedRowsOrNull(windowStart, windowEnd)) === null) return { known: false, count: 0 };
+    return { known: true, count: (await impactedShipsForAlert(a, windowStart, windowEnd)).length };
+  } catch (err) {
+    logger.warn({ err }, "storm-sailings: ships in path could not be read");
+    return { known: false, count: 0 };
+  }
 }
