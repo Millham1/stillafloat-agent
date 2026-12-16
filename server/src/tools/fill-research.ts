@@ -52,6 +52,7 @@ type Row = {
   noise_nearby: string | null; noise_kind: string | null;
   above_kind: string | null; below_kind: string | null;
   above_venue: string | null; below_venue: string | null;
+  corridor_end: string | null;
 };
 
 // viewOf/tierOf live in ../lib/cabin-derive.ts — ONE copy, shared with apply-widgety.
@@ -90,7 +91,7 @@ async function main() {
   // Every room, ordered — .range() without .order() silently drops rows.
   const COLS = "id,ship_slug,cabin_num,deck,category,section,side,steady,hump,real_ocean,view," +
                "tier,obstruction,note,view_blocked,view_blocked_source,noise_nearby,noise_kind," +
-               "above_kind,below_kind,above_venue,below_venue";
+               "above_kind,below_kind,above_venue,below_venue,corridor_end";
   const rows: Row[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from("cabins").select(COLS)
@@ -172,6 +173,7 @@ async function main() {
       noise_nearby: r.noise_nearby, noise_kind: r.noise_kind as never,
       above_kind: r.above_kind as never, below_kind: r.below_kind as never,
       above_venue: r.above_venue, below_venue: r.below_venue,
+      corridor_end: r.corridor_end === "bridge" ? "bridge" : null,
     });
     if (lines.length) out.note = lines.join(" ");
     return out;

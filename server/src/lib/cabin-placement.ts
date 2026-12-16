@@ -6,6 +6,8 @@
 //     within four rooms fore and aft, or across the corridor
 //   above_kind / below_kind   (migration 0020)        — whether the deck above or below
 //     carries cabins at this room's position, or is open public space
+//   corridor_end              (migration 0085)        — 'bridge' when the deck plan shows this
+//     room is the last door at the forward end of its hallway, beside the bridge area
 //   above_venue / below_venue (migration 0084)        — WHICH public room is directly above or
 //     below, named as the deck plan prints it (Aqua 14701: "Mandara Spa & Salon")
 //
@@ -44,6 +46,7 @@ export type PlacementFacts = {
   below_kind?: "cabins" | "open" | "unknown" | null;
   above_venue?: string | null;
   below_venue?: string | null;
+  corridor_end?: "bridge" | null;
 };
 
 // A plan name in the guest's language: the generic ones get their own words, venue names stay.
@@ -53,6 +56,13 @@ export function placementLines(c: PlacementFacts, es = false): string[] {
   const out: string[] = [];
 
   const near = (c.noise_nearby ?? "").trim();
+  // Mark, 2026-12-09, on Norwegian Aqua 14701: "rooms next to the bridge area should be
+  // reasonably quiet and since they are at the end of the hallway there is no elevator or stair
+  // noise to contend with." Set only where the plan shows the last door before the bridge area.
+  // A lobby or stairwell recorded beside the same door contradicts it, so then it is not said.
+  if (c.corridor_end === "bridge" && !near) out.push(es
+    ? "Este camarote es la última puerta al final del pasillo de proa, junto a la zona del puente. No pasa tráfico de ascensores ni de escaleras frente a tu puerta, así que es razonablemente tranquilo."
+    : "This room is the last door at the forward end of the hallway, next to the bridge area. No elevator or stair traffic passes the door, so it stays reasonably quiet.");
   if (near) {
     const k = c.noise_kind;
     // The prose lists everything that room hears, worst first — "lift lobby and stairwell and
