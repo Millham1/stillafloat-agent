@@ -1003,10 +1003,12 @@ export default [
           t.ok(tr.chosen.every((k) => tr.sign.some((c) => c.key === k && !c.not_for)), `booking ${b.id}, traveler ${tr.id}: a ticked document does not apply to them`);
         }
         for (const d of one.documents) t.ok(typeof t.success(await t.get(`/api/bookings/${b.id}/documents/${d.id}`, { auth: true })).url === "string", `booking ${b.id}: the filed PDF ${d.id} does not open`);
-        // an empty send is refused before anything is written or emailed
+        // an empty send is refused before anything is written or emailed; a closed booking refuses every send
+        // until it is reopened (Mark 2026-12-09, closing a booking once travel is over)
         if (one.travelers[0]) {
           const empty = await t.send("POST", `/api/bookings/${b.id}/send`, { auth: true, body: { traveler_id: one.travelers[0].id, sign: [], read: [] } });
-          t.ok(empty.status === 400 && empty.json?.success === false, `a send with nothing ticked should be 400: ${empty.describe()}`);
+          if (b.closed) t.ok(empty.status === 409 && empty.json?.success === false, `a send on closed booking ${b.id} should be refused with 409: ${empty.describe()}`);
+          else t.ok(empty.status === 400 && empty.json?.success === false, `a send with nothing ticked should be 400: ${empty.describe()}`);
         }
       }
       t.observe("individual bookings", list.bookings.length, "info");
