@@ -84,7 +84,7 @@ function WhenAndWhere({ alert }: { alert: Alert }) {
         {ended ? <><b>Ended</b> {ended}</> : <><b>Updated</b> {updated ?? "not yet"}</>}
       </p>
       {where && <p><b>Location</b> {where}{f?.movement ? ` · ${f.movement}` : ""}</p>}
-      <p><b>{ships} {ships === 1 ? "ship" : "ships"}</b> in its path{!ended && f?.held && ships === 0 ? ". You were not alerted; you will be if one enters it." : ""}</p>
+      <p><b>{ships} {ships === 1 ? "ship" : "ships"}</b> {ended ? "were in its path" : "in its path"}{!ended && f?.held && ships === 0 ? ". You were not alerted; you will be if one enters it." : ""}</p>
     </div>
   );
 }
