@@ -19,6 +19,7 @@ import * as crypto from "crypto";
 import { inRegistry, mmsiForShip } from "../lib/ship-tracker";
 import { liveAisUnreachable, warmLiveAisLedger } from "../lib/live-ais";
 import { resolveActionsForSource } from "../lib/actions";
+import { stormCardFacts } from "../lib/storm-card";
 import {
   publishDiversion, ignoreDiversion, releaseAlertDiversions, listPendingDiversions, simulateDiversion,
 } from "../lib/storm-diversion-events";
@@ -165,6 +166,7 @@ router.get("/storm-alerts", requireToken, async (_req: Request, res: Response) =
     const withShips = await Promise.all(alerts.map(async (a) => ({
       ...a,
       grounds_label: labelGrounds(a.affected_grounds),
+      facts: stormCardFacts(a),
       sailings: await impactedSailings(a),
       diversions: pendingDiversions.filter((d) => d.alert_ids.includes(a.id)),
     })));

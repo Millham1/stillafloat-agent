@@ -9,11 +9,15 @@ import * as crypto from "crypto";
 import { anthropicConfigured, llmJson } from "./llm";
 import { getSupabase } from "./persistence";
 import { logger } from "./logger";
-import { createAction, resolveActionsForSource } from "./actions";
+import { createAction, resolveActionsForSource, retitleActionsForSource } from "./actions";
 import { fetchSystemsSnapshot, fixtureSystem, basinGraphics, type RawSystem, type SystemsSnapshot } from "./storm-source";
 import type { PriorMarineAlert } from "./nws-marine-source";
-import { defaultWindow } from "./storm-sailings";
-import { planScanAction, type ExistingAlertState, scanHashKey, publicTextRefresh, PUBLIC_STATUSES } from "./storm-escalation";
+import { defaultWindow, shipsInPath } from "./storm-sailings";
+import {
+  planScanAction, type ExistingAlertState, scanHashKey, publicTextRefresh, PUBLIC_STATUSES,
+  stormMarks, asLastSeen, strongerClass, shouldHold,
+} from "./storm-escalation";
+import { stormCardFacts, stormCardLine } from "./storm-card";
 import { runStormLifecycle } from "./storm-lifecycle";
 import { runStormIntel } from "./storm-intel";
 import { recordScanHealth } from "./storm-feed-health";
@@ -185,7 +189,7 @@ async function draft(sys: RawSystem, grounds: string[]): Promise<DraftContent> {
   return { ...out, headline_es: es?.headline_es ?? null, body_md_es: es?.body_md_es ?? null, problems };
 }
 
-interface ScanResult { scanned: number; drafted: number; updated: number; skipped: number; escalated: number; ended: number; }
+interface ScanResult { scanned: number; drafted: number; updated: number; skipped: number; escalated: number; ended: number; held: number; }
 
 /** NWS marine alerts from the last two days, so an OPC low with no id of its
  *  own keeps the same alert while it lives (nws-marine-source.matchPrior). */
@@ -212,7 +216,7 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
     ? { systems: [fixtureSystem()], currentStormsOk: true, outlookOkByBasin: {}, nwsMarineOk: true }
     : await fetchSystemsSnapshot({ priorMarine: await loadPriorMarineAlerts() });
   const systems = snapshot.systems;
-  const result: ScanResult = { scanned: systems.length, drafted: 0, updated: 0, skipped: 0, escalated: 0, ended: 0 };
+  const result: ScanResult = { scanned: systems.length, drafted: 0, updated: 0, skipped: 0, escalated: 0, ended: 0, held: 0 };
 
   for (const sys of systems) {
     try {
@@ -221,22 +225,54 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
       const contentHash = hashSystem(sys, grounds);
 
       const { data: existingData, error: lookupErr } = await supabase
-        .from("storm_alerts").select("id, status, content_hash, name, classification")
+        .from("storm_alerts").select("id, status, content_hash, name, classification, raw")
         .eq("nhc_id", sys.nhcId).maybeSingle();
       if (lookupErr) {
         logger.error({ err: lookupErr, nhcId: sys.nhcId }, "storm-agent: alert lookup failed");
         continue;
       }
-      const existing = existingData as ({ id: string } & ExistingAlertState) | null;
+      const existing = existingData as ({ id: string; raw: unknown } & ExistingAlertState) | null;
 
-      const action = planScanAction(existing, sys, contentHash);
+      const marks = stormMarks(existing?.raw);
+      const lastSeen = existing ? asLastSeen(existing, marks) : null;
+      let action = planScanAction(lastSeen, { classification: sys.classification, name: sys.name, marine: sys.source === "nws_marine" }, contentHash);
+      const win = defaultWindow();
+
+      // No ships in the path → no draft and no nudge (storm-escalation.shouldHold). The test
+      // storm is exempt: it exists to show the whole flow.
+      const asksForReview = isThreat && !opts.test && action.kind !== "refresh" && (action.kind !== "touch" || existing?.status === "draft");
+      const ships = asksForReview ? await shipsInPath({ affected_grounds: grounds, raw: sys.raw }, win.start, win.end) : null;
+      const hold = ships !== null && shouldHold(action, existing?.status, ships);
+      const raw = {
+        ...(sys.raw as object),
+        peak: hold ? lastSeen?.peak ?? null : strongerClass(lastSeen?.peak, sys.classification),
+        ...(hold && lastSeen ? { held: { classification: lastSeen.classification, name: lastSeen.name } } : {}),
+      };
+      if (hold) {
+        result.held++;
+        logger.info({ nhcId: sys.nhcId, name: sys.name, grounds, would: action.kind, status: existing?.status ?? null }, "storm-agent: no ships in the path — nothing drafted, nobody told");
+        // Never seen: leave no row. If a ship comes into its path, that scan files it as new.
+        if (!existing) continue;
+        if (existing.status === "draft") await resolveActionsForSource("storm_alert", existing.id, "dismissed");
+        const live = (PUBLIC_STATUSES as readonly string[]).includes(existing.status ?? "");
+        if (live && existing.content_hash !== contentHash) {
+          action = { kind: "refresh" }; // the public page keeps following the storm
+        } else {
+          const { error } = await supabase.from("storm_alerts").update({
+            last_updated: new Date().toISOString(), raw,
+            ...(existing.status === "draft" ? { name: sys.name, classification: sys.classification, affected_grounds: grounds, window_start: win.start, window_end: win.end } : {}),
+          } as never).eq("id", existing.id);
+          if (error) logger.error({ err: error, nhcId: sys.nhcId }, "storm-agent: held alert update failed");
+          continue;
+        }
+      }
 
       // Unchanged system we've already seen → touch last_updated, and refresh
       // `raw` so the forecast track rides along (2026-09-26: Odalys and Nolo
       // kept box-based pins for a whole scan because nothing but their raw
       // had changed and raw was not written).
       if (action.kind === "touch" && existing) {
-        await supabase.from("storm_alerts").update({ last_updated: new Date().toISOString(), raw: sys.raw as object } as never)
+        await supabase.from("storm_alerts").update({ last_updated: new Date().toISOString(), raw } as never)
           .eq("id", existing.id);
         result.skipped++;
         continue;
@@ -255,7 +291,6 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
       const content = reDraftable || wantsPublicText ? await draft(sys, grounds) : null;
       const publicText = publicTextRefresh(action, existing?.status, wantsPublicText ? content : null);
 
-      const win = defaultWindow();
       const gfx = basinGraphics(sys.basin);
       const row = {
         nhc_id: sys.nhcId,
@@ -265,7 +300,7 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
         is_threat: isThreat,
         affected_grounds: grounds,
         formation_chance: sys.formationChance,
-        raw: sys.raw as object,
+        raw,
         content_hash: contentHash,
         window_start: win.start,
         window_end: win.end,
@@ -299,13 +334,14 @@ export async function runStormScan(opts: { test?: boolean } = {}): Promise<ScanR
 
       // Nudge Mark to review — for fresh drafts, changed drafts, and upgrades.
       if (reDraftable && isThreat) {
+        const shipCount = ships?.known ? ships.count : null;
         if (action.kind === "escalate") {
           // A stale pending nudge (old name/classification) would suppress the
           // upgrade notification via the actions dedup — supersede it first.
           await resolveActionsForSource("storm_alert", alertId, "dismissed");
-          await notifyReview(sys, grounds, content?.headline ?? sys.name, alertId, action);
+          await notifyReview(sys, grounds, content?.headline ?? sys.name, alertId, shipCount, action);
         } else {
-          await notifyReview(sys, grounds, content?.headline ?? sys.name, alertId);
+          await notifyReview(sys, grounds, content?.headline ?? sys.name, alertId, shipCount);
         }
       }
     } catch (err) {
@@ -373,23 +409,33 @@ async function notifyReview(
   grounds: string[],
   headline: string,
   alertId: string,
+  ships: number | null,
   escalation?: { from: string; to: string },
 ): Promise<void> {
   // ONE pipeline: an action row in public.actions → exactly one notification →
   // Mark approves/dismisses inline in the brief (or the notification buttons).
   // No email. No ad-hoc push. (Mark's directive 2026-07-06.)
   try {
+    // Where it is and when it was forecast: every nor'easter has the same name, so without
+    // these the item cannot be told from last week's (Mark, 2026-12-15).
+    const facts = stormCardFacts({ raw: sys.raw, affected_grounds: grounds });
+    const where = facts.place ? `, ${facts.place}` : "";
+    const item = {
+      title: escalation
+        ? `🌀⬆️ Storm upgraded: ${sys.name}${where}, is now a ${sys.classification}`
+        : `🌀 Review storm alert: ${sys.name}${where}`,
+      body: `${escalation ? `UPGRADED ${escalation.from} → ${escalation.to}` : sys.classification} · ${labelGrounds(grounds)}\n${stormCardLine(facts, ships)}\n${headline}\nApprove emails subscribers; nothing goes out until you act.`,
+      buttons: [
+        { label: "✅ Approve & send", method: "POST" as const, path: `/api/storm-alerts/${alertId}/approve` },
+        { label: "✕ Dismiss", method: "POST" as const, path: `/api/storm-alerts/${alertId}/dismiss` },
+      ],
+    };
+    // Still waiting on him from an earlier scan: bring that item up to date, no second ping.
+    if (await retitleActionsForSource("storm_alert", alertId, item)) return;
     await createAction({
       type: "storm_alert",
       source_ref: alertId,
-      title: escalation
-        ? `🌀⬆️ Storm upgraded: ${sys.name} is now a ${sys.classification}`
-        : `🌀 Review storm alert: ${sys.name}`,
-      body: `${escalation ? `UPGRADED ${escalation.from} → ${escalation.to}` : sys.classification} · ${labelGrounds(grounds)}\n${headline}\nApprove emails subscribers; nothing goes out until you act.`,
-      buttons: [
-        { label: "✅ Approve & send", method: "POST", path: `/api/storm-alerts/${alertId}/approve` },
-        { label: "✕ Dismiss", method: "POST", path: `/api/storm-alerts/${alertId}/dismiss` },
-      ],
+      ...item,
       tag: `storm-${sys.nhcId}`,
     });
   } catch (err) { logger.warn({ err }, "storm-agent: createAction failed"); }

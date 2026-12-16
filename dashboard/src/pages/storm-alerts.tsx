@@ -17,8 +17,12 @@ type Diversion = {
   from_slug: string | null; to_slug: string; from_name: string; to_name: string;
   raw: string | null; reason: string | null; detected_at: string; storm_names: string[]; intel: CruiseInfo[];
 };
+// Worked out on the server (lib/storm-card.ts), the same lines the "Waiting on you" item carries.
+type CardFacts = { issued_at: string | null; position: string | null; place: string | null; movement: string | null; held: boolean };
 type Alert = {
   id: string;
+  last_updated: string | null;
+  facts?: CardFacts;
   name: string;
   classification: string | null;
   status: string;
@@ -57,6 +61,33 @@ const KIND_LABEL: Record<string, string> = {
   new_port: "heading to a port it doesn’t normally call at",
   order_change: "changed its port order",
 };
+
+/** "Tue, Dec 15, 5:30 PM ET": Eastern, wherever the page is opened. */
+function easternTime(at: string | null | undefined): string | null {
+  const t = Date.parse(at ?? "");
+  if (!Number.isFinite(t)) return null;
+  return `${new Date(t).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET`;
+}
+
+/** Is it current, where is it, and who is in its way: the first thing on every card. */
+function WhenAndWhere({ alert }: { alert: Alert }) {
+  const f = alert.facts;
+  const issued = easternTime(f?.issued_at);
+  const updated = easternTime(alert.last_updated);
+  const ended = alert.status === "ended" ? easternTime(alert.ended_at) : null;
+  const ships = alert.sailings.length;
+  const where = [f?.place, f?.position ? (f.place ? `(${f.position})` : f.position) : null].filter(Boolean).join(" ");
+  return (
+    <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm space-y-1" data-testid="storm-when-where">
+      <p>
+        {issued && <><b>Forecast issued</b> {issued} · </>}
+        {ended ? <><b>Ended</b> {ended}</> : <><b>Updated</b> {updated ?? "not yet"}</>}
+      </p>
+      {where && <p><b>Location</b> {where}{f?.movement ? ` · ${f.movement}` : ""}</p>}
+      <p><b>{ships} {ships === 1 ? "ship" : "ships"}</b> in its path{!ended && f?.held && ships === 0 ? ". You were not alerted; you will be if one enters it." : ""}</p>
+    </div>
+  );
+}
 
 function formatCruiseInfo(arr: CruiseInfo[]): string {
   return (arr ?? []).map((a) => [a.line, a.note, a.url].filter(Boolean).join(" :: ")).join("\n");
@@ -229,6 +260,8 @@ function AlertCard({ alert, onChanged }: { alert: Alert; onChanged: () => void }
           )}
           {alert.grounds_label && <span className="text-sm text-muted-foreground">{alert.grounds_label}</span>}
         </div>
+
+        <WhenAndWhere alert={alert} />
 
         <Input value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="Headline" />
         <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={6} placeholder="What this means for you…" />

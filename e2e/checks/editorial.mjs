@@ -370,6 +370,17 @@ export default [
         for (const g of a.affected_grounds) t.ok(keys.includes(g), `storm "${a.name}" (${a.status}) is on ground "${g}", which the region list does not know`);
         t.equal(a.grounds_label, a.affected_grounds.map((g) => reg.regions[g]).join(", "), `storm "${a.name}" (${a.status}): grounds label`);
       }
+      // Every card says whether it is current: issue time, place and ship count (Mark 2026-12-15,
+      // "a nor'easter alert that I cannot tell if it is current").
+      for (const a of dash.alerts) {
+        t.fields(a, ["facts"], `storm "${a.name}" (${a.status})`);
+        t.ok("issued_at" in a.facts && "place" in a.facts, `storm "${a.name}" (${a.status}): its card has no issue time or place field`);
+        t.ok(Number.isFinite(ms(a.last_updated)), `storm "${a.name}" (${a.status}): no updated time`);
+        t.ok(Array.isArray(a.sailings), `storm "${a.name}" (${a.status}): no ship list to count`);
+      }
+      for (const a of live.filter((x) => Number.isFinite(x.raw?.lat) && Number.isFinite(x.raw?.lon))) {
+        t.nonEmpty(a.facts.place || a.facts.position, `live storm "${a.name}": where it is`);
+      }
       t.observe("region keys", keys.slice().sort().join(","));
       t.observe("declarable classifications", reg.classifications.join("|"));
       t.observe("live storms in queue", live.length, "info");
@@ -378,7 +389,7 @@ export default [
       // the declare form greys out grounds that are out of season.
       t.ok(Array.isArray(reg.outOfSeason), "the region list does not say which grounds are out of season (the declare form needs it; on prod this arrives with the 2026-10-08 promotion)");
       for (const g of reg.outOfSeason) t.ok(keys.includes(g), `out-of-season ground "${g}" is not a known region`);
-      // only Alaska has a season (storm-grounds GROUND_SEASONS); a list that greys out the Caribbean
+      // only Alaska and Canada & New England have a season (storm-grounds GROUND_SEASONS); a list that greys out the Caribbean
       // would block every manual declaration
       t.ok(reg.outOfSeason.length < keys.length, "the region list says every cruising ground is out of season, so Mark cannot declare a storm anywhere");
       for (const g of ["e_caribbean", "w_caribbean", "bahamas"]) t.ok(!reg.outOfSeason.includes(g), `the region list says "${g}" is out of season (Caribbean grounds are sailed all year)`);

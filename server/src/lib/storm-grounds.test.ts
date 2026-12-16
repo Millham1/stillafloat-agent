@@ -52,7 +52,7 @@ test("a storm within the approach margin of a box is that region's business", ()
 });
 
 test("only an outlook disturbance, which has no coordinates, falls back to its basin", () => {
-  assert.deepEqual(groundsFor({ lat: null, lon: null, basin: "atlantic" }),
+  assert.deepEqual(groundsFor({ lat: null, lon: null, basin: "atlantic" }, new Date("2026-09-15T12:00:00Z")),
     ["e_caribbean", "w_caribbean", "bahamas", "gulf", "bermuda", "us_east_coast", "canada_new_england"]);
   assert.deepEqual(groundsFor({ lat: null, lon: null, basin: "central_pacific" }), ["hawaii"]);
 });
@@ -86,9 +86,22 @@ test("Alaska is a ground from late April to early October and empty water the re
   assert.equal(groundActive("alaska", new Date("2026-11-20T12:00:00Z")), false);
   assert.equal(groundActive("alaska", new Date("2026-04-24T12:00:00Z")), false);
   assert.equal(groundActive("us_east_coast", new Date("2026-01-15T12:00:00Z")), true, "New York sails year-round");
-  assert.equal(groundActive("canada_new_england", new Date("2026-01-15T12:00:00Z")), true);
   assert.deepEqual(activeGrounds(["alaska", "hawaii"], new Date("2026-12-01T00:00:00Z")), ["hawaii"]);
   assert.deepEqual(groundsFor({ lat: 58, lon: -150, basin: "eastern_pacific" }, new Date("2026-12-01T00:00:00Z")), [], "a December Gulf of Alaska low threatens nowhere");
+});
+
+// 2026-12-15: winter lows over Labrador kept alerting Mark for a ground no ship sails in winter.
+test("Canada & New England is a ground from mid-April to mid-November", () => {
+  const at = (d: string) => groundActive("canada_new_england", new Date(`${d}T12:00:00Z`));
+  assert.equal(at("2026-12-15"), false);
+  assert.equal(at("2027-02-01"), false);
+  assert.equal(at("2027-04-10"), false);
+  assert.equal(at("2027-04-18"), true, "Norwegian Breakaway's first Boston call");
+  assert.equal(at("2026-10-05"), true);
+  assert.equal(at("2026-11-08"), true, "the last Boston call of 2026");
+  assert.equal(at("2026-11-16"), false);
+  assert.deepEqual(groundsFor({ lat: 53, lon: -58, basin: "atlantic" }, new Date("2026-12-15T22:00:00Z")).includes("canada_new_england"), false);
+  assert.ok(groundsFor({ lat: 39, lon: -72, basin: "atlantic" }, new Date("2026-12-15T22:00:00Z")).includes("us_east_coast"), "a December nor'easter off New Jersey still counts");
 });
 
 test("a positioned system reaches every ground its forecast track passes", () => {

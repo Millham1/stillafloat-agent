@@ -30,8 +30,9 @@
 //   A Gale Warning with no low behind it is weather, not a storm: ignored.
 //
 // IDENTITY: NWS gives a low no id. An event keeps the nhc_id of the prior NWS
-// alert whose last position (or 24 h forecast position) is within reach;
-// otherwise it is born as NWS-<basin>-<date>-<position>. Pure and tested.
+// alert whose last position (or 24 h forecast position, or the forecast track
+// between them) is within reach; otherwise it is born as
+// NWS-<basin>-<date>-<position>. Pure and tested.
 //
 // Pure functions first; the fetchers are at the bottom.
 
@@ -50,6 +51,8 @@ export interface MarineWarning {
   grade: WarningGrade;
   sender: string;
   areaDesc: string;
+  /** When the NWS office issued it. */
+  sent?: string | null;
   onset: string | null;
   ends: string | null;
   zones: string[];
@@ -70,6 +73,8 @@ export interface HighSeasLow {
   seas: string | null;
   forecast24: LowPosition | null;
   forecast48: LowPosition | null;
+  /** When the bulletin naming this low was issued (its header line). */
+  issuedAt?: string | null;
   text: string;
 }
 
@@ -86,6 +91,7 @@ export interface PriorMarineAlert {
     lat?: number | null;
     lon?: number | null;
     forecast24?: LowPosition | null;
+    forecast48?: LowPosition | null;
     regions?: string[];
   } | null;
 }
@@ -113,6 +119,12 @@ export const EVENT_MARGIN_DEG = 5;
 export const SAME_STORM_NM = 400;
 export const SAME_STORM_FORECAST_NM = 300;
 export const PRIOR_MAX_AGE_H = 48;
+/**
+ * The bulletin behind a prior alert can be this much older than the alert's last
+ * check: the High Seas Forecast is reissued every 6 h and describes the weather
+ * 4-5 h before that. A low may have run this much further along its track.
+ */
+export const TRACK_SLACK_H = 12;
 
 export const GRADE_LABEL: Record<WarningGrade, string> = {
   1: "Gale Warning",
@@ -187,6 +199,7 @@ export function parseMarineAlerts(json: unknown): MarineWarning[] {
       grade,
       sender: String(p["senderName"] ?? ""),
       areaDesc: String(p["areaDesc"] ?? ""),
+      sent: typeof p["sent"] === "string" ? p["sent"] : null,
       onset: typeof p["onset"] === "string" ? p["onset"] : (typeof p["effective"] === "string" ? p["effective"] : null),
       ends: typeof p["ends"] === "string" ? p["ends"] : (typeof p["expires"] === "string" ? p["expires"] : null),
       zones: Array.isArray(geocode) ? geocode.map(String) : [],
@@ -204,6 +217,18 @@ const SECTION_HEADER = /^\.(?!\d)[A-Z][A-Z ]+\.$/;
 const LOW_RE = /\.(?:COMPLEX |DEVELOPING |NEW )?LOW\b[^\n]*?\b(\d{1,2}(?:\.\d)?)N(\d{1,3}(?:\.\d)?)([EW])\s+(\d{3,4})\s*MB(?:\s+(MOVING|DRIFTING)\s+([NSEW]{1,3})\s+(\d{1,3})\s+KT|\s+(STATIONARY|QUASI-STATIONARY|NEARLY STATIONARY))?/;
 const FORECAST_RE = (h: 24 | 48) => new RegExp(`\\.${h} HOUR FORECAST\\s+(?:COMPLEX |DEVELOPING )?LOW\\b[^\\n]*?\\b(\\d{1,2}(?:\\.\\d)?)N(\\d{1,3}(?:\\.\\d)?)([EW])\\s+(\\d{3,4})\\s*MB`);
 
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** "2230 UTC TUE DEC 15 2026" — the issue line in a High Seas Forecast header. */
+export function parseIssuedAt(text: string): string | null {
+  const m = text.replace(/\r/g, "").match(/^(\d{2})(\d{2}) UTC [A-Z]{3} ([A-Z]{3}) (\d{1,2}) (\d{4})\s*$/m);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[3] ?? "");
+  if (month < 0) return null;
+  const at = new Date(Date.UTC(Number(m[5]), month, Number(m[4]), Number(m[1]), Number(m[2])));
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
 function signedLon(v: string, hemi: string): number {
   const n = Number(v);
   return hemi === "E" ? n : -n;
@@ -217,6 +242,7 @@ function signedLon(v: string, hemi: string): number {
  */
 export function parseHighSeasLows(text: string, basin: HighSeasLow["basin"]): HighSeasLow[] {
   const lines = text.replace(/\r/g, "").split("\n");
+  const issuedAt = parseIssuedAt(text);
   const out: HighSeasLow[] = [];
   let grade: WarningGrade | 0 = 0;
   let inBlock = false;
@@ -249,6 +275,7 @@ export function parseHighSeasLows(text: string, basin: HighSeasLow["basin"]): Hi
         winds: winds ? `${winds[1]}–${winds[2]} kt` : null,
         seas: seas ? `${seas[1]}–${seas[2]} m` : null,
         forecast24: fc(24), forecast48: fc(48),
+        issuedAt,
         text: part.trim().slice(0, 1200),
       });
     }
@@ -366,35 +393,107 @@ function newId(basin: HighSeasLow["basin"], now: Date, tail: string, taken: Set<
   return id;
 }
 
+/**
+ * Nautical miles from a low to the forecast track of a prior alert (last position
+ * → 24 h → 48 h), looking only at the stretch the storm can have reached in
+ * `hours`. Infinity when the prior has no track.
+ *
+ * The time limit is what keeps two storms apart: winter lows follow each other up
+ * the same coast a day or two apart, and a new one must never disappear into an
+ * old one Mark dismissed.
+ */
+export function nmToTrack(
+  ev: { lat: number; lon: number },
+  raw: { lat?: number | null; lon?: number | null; forecast24?: LowPosition | null; forecast48?: LowPosition | null },
+  hours: number,
+): number {
+  if (raw.lat == null || raw.lon == null) return Infinity;
+  const legs: Array<[{ lat: number; lon: number }, { lat: number; lon: number }]> = [];
+  if (raw.forecast24) legs.push([{ lat: raw.lat, lon: raw.lon }, raw.forecast24]);
+  if (raw.forecast24 && raw.forecast48) legs.push([raw.forecast24, raw.forecast48]);
+  let best = Infinity;
+  legs.forEach(([from, to], i) => {
+    for (let h = 0; h <= 24; h++) {
+      if (i * 24 + h > hours) break;
+      const f = h / 24;
+      best = Math.min(best, nmBetween(ev.lat, ev.lon, from.lat + (to.lat - from.lat) * f, from.lon + (to.lon - from.lon) * f));
+    }
+  });
+  return best;
+}
+
+type Identifiable = { lat: number | null; lon: number | null; grounds: string[]; kind: "low" | "region" };
+
+/** How well an event fits one prior alert (lower = better), or null when it is a different storm. */
+function priorScore(ev: Identifiable, p: PriorMarineAlert, now: Date): number | null {
+  if (!p.nhc_id.startsWith("NWS-")) return null;
+  const ageH = (now.getTime() - Date.parse(p.last_updated)) / 3_600_000;
+  if (!Number.isFinite(ageH) || ageH > PRIOR_MAX_AGE_H) return null;
+  const raw = p.raw ?? {};
+  const placed = ev.lat != null && ev.lon != null && raw.lat != null && raw.lon != null;
+  const overlap = (raw.regions ?? []).some((r) => ev.grounds.includes(r));
+  if (ev.kind === "low") {
+    if (!placed) return null;
+    const here = { lat: ev.lat as number, lon: ev.lon as number };
+    const d = nmBetween(here.lat, here.lon, raw.lat as number, raw.lon as number);
+    const f = raw.forecast24 ? nmBetween(here.lat, here.lon, raw.forecast24.lat, raw.forecast24.lon) : Infinity;
+    // 2026-12-15: a nor'easter Mark had dismissed came back as a new alert. Its center
+    // jumped 512 nm between two bulletins, from 49N 70W to 53N 58W: too far from where it
+    // was, and not yet near where it would be in 24 h, but right on the line between.
+    const t = nmToTrack(here, raw, Math.max(0, ageH) + TRACK_SLACK_H);
+    if (d <= SAME_STORM_NM || f <= SAME_STORM_FORECAST_NM || t <= SAME_STORM_FORECAST_NM) return Math.min(d, f, t);
+    // The zone warnings came first and the High Seas text has now named their low.
+    return raw.kind === "region" && overlap && d <= ATTACH_NM ? d : null;
+  }
+  // Same region continues a region event; it also continues a low-based
+  // alert whose low the High Seas text has stopped naming while the zone
+  // warnings persist — otherwise the storm would fork into a second alert.
+  const nearPrior = raw.kind === "region" ||
+    (placed && nmBetween(ev.lat as number, ev.lon as number, raw.lat as number, raw.lon as number) <= ATTACH_NM);
+  return overlap && nearPrior ? ageH : null;
+}
+
 /** Continuity with the prior scan's NWS alerts — see the header. */
-export function matchPrior(
-  ev: { lat: number | null; lon: number | null; grounds: string[]; kind: "low" | "region" },
-  prior: readonly PriorMarineAlert[], now: Date, used: Set<string>,
-): PriorMarineAlert | null {
+export function matchPrior(ev: Identifiable, prior: readonly PriorMarineAlert[], now: Date, used: Set<string>): PriorMarineAlert | null {
   let best: { p: PriorMarineAlert; score: number } | null = null;
   for (const p of prior) {
-    if (used.has(p.nhc_id) || !p.nhc_id.startsWith("NWS-")) continue;
-    const ageH = (now.getTime() - Date.parse(p.last_updated)) / 3_600_000;
-    if (!Number.isFinite(ageH) || ageH > PRIOR_MAX_AGE_H) continue;
-    const raw = p.raw ?? {};
-    let score: number | null = null;
-    if (ev.kind === "low" && ev.lat != null && ev.lon != null && raw.lat != null && raw.lon != null) {
-      const d = nmBetween(ev.lat, ev.lon, raw.lat, raw.lon);
-      const f = raw.forecast24 ? nmBetween(ev.lat, ev.lon, raw.forecast24.lat, raw.forecast24.lon) : Infinity;
-      if (d <= SAME_STORM_NM || f <= SAME_STORM_FORECAST_NM) score = Math.min(d, f);
-    } else if (ev.kind === "region") {
-      // Same region continues a region event; it also continues a low-based
-      // alert whose low the High Seas text has stopped naming while the zone
-      // warnings persist — otherwise the storm would fork into a second alert.
-      const overlap = (raw.regions ?? []).some((r) => ev.grounds.includes(r));
-      const nearPrior = raw.kind === "region" ||
-        (ev.lat != null && ev.lon != null && raw.lat != null && raw.lon != null && nmBetween(ev.lat, ev.lon, raw.lat, raw.lon) <= ATTACH_NM);
-      if (overlap && nearPrior) score = ageH;
-    }
+    if (used.has(p.nhc_id)) continue;
+    const score = priorScore(ev, p, now);
     if (score != null && (!best || score < best.score)) best = { p, score };
   }
   if (best) used.add(best.p.nhc_id);
   return best?.p ?? null;
+}
+
+/**
+ * Which prior alert each event continues. Lows are paired closest-first across the
+ * whole scan, not in bulletin order, so a second low cannot take the alert that
+ * belongs to the one sitting on it; region events then take what is left.
+ */
+export function assignPriors(events: readonly Identifiable[], prior: readonly PriorMarineAlert[], now: Date): Map<number, PriorMarineAlert> {
+  const out = new Map<number, PriorMarineAlert>();
+  const used = new Set<string>();
+  const pairs = events.flatMap((ev, i) => ev.kind !== "low" ? [] : prior.flatMap((p) => {
+    const score = priorScore(ev, p, now);
+    return score == null ? [] : [{ i, p, score }];
+  })).sort((a, b) => a.score - b.score);
+  for (const { i, p } of pairs) {
+    if (out.has(i) || used.has(p.nhc_id)) continue;
+    out.set(i, p);
+    used.add(p.nhc_id);
+  }
+  events.forEach((ev, i) => {
+    if (ev.kind !== "region") return;
+    const p = matchPrior(ev, prior, now, used);
+    if (p) out.set(i, p);
+  });
+  return out;
+}
+
+/** The newest issue time among the bulletin and the warnings behind an event. */
+function latestIssue(times: ReadonlyArray<string | null | undefined>): string | null {
+  const ms = times.map((t) => Date.parse(t ?? "")).filter((n) => Number.isFinite(n));
+  return ms.length ? new Date(Math.max(...ms)).toISOString() : null;
 }
 
 interface MarineEvent {
@@ -524,11 +623,11 @@ export function buildMarineSystems(input: MarineBuildInput): { systems: RawSyste
   }
 
   // Identity + RawSystem shape.
-  const usedPrior = new Set<string>();
+  const priors = assignPriors(events, input.prior, now);
   const taken = new Set<string>();
   const systems: RawSystem[] = [];
-  for (const ev of events) {
-    const prior = matchPrior(ev, input.prior, now, usedPrior);
+  for (const [i, ev] of events.entries()) {
+    const prior = priors.get(i);
     const tail = ev.kind === "low" && ev.lat != null && ev.lon != null
       ? `${Math.round(ev.lat)}N${Math.abs(Math.round(ev.lon))}W`
       : ev.grounds[0] ?? "region";
@@ -566,6 +665,8 @@ export function buildMarineSystems(input: MarineBuildInput): { systems: RawSyste
         grade: ev.grade,
         forecast24: ev.low?.forecast24 ?? null,
         forecast48: ev.low?.forecast48 ?? null,
+        // The low's own bulletin dates its position; the zone warnings stand in when there is no low.
+        issuedAt: ev.low?.issuedAt ?? latestIssue(ev.warnings.map((w) => w.sent)),
         // THE PATH (Mark, 2026-09-26: "we only ping a ship if the itinerary
         // says it's in the path of the storm"). Ships are pinned by distance
         // to these points, never by the region box — a nor'easter off New

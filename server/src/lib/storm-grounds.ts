@@ -89,6 +89,11 @@ export function groundsForPoint(lat: number, lon: number, marginDeg = 0): Region
  */
 export const GROUND_SEASONS: Partial<Record<RegionKey, { from: [number, number]; to: [number, number] }>> = {
   alaska: { from: [4, 25], to: [10, 10] },
+  // Canada & New England (2026-12-15): in the published itineraries the mainstream lines' first
+  // call is April 18 (Boston) and the last is November 8 (Boston), with none in between from
+  // December to March. A week is kept on each side for a late or early sailing. Winter
+  // nor'easters off New York and the Carolinas still count: those waters are us_east_coast.
+  canada_new_england: { from: [4, 11], to: [11, 15] },
 };
 
 export function groundActive(region: string, at: Date = new Date()): boolean {
