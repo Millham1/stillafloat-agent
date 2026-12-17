@@ -463,3 +463,10 @@ test("the friendly group emails carry no Cornerstone logo; the quote is signed M
   assert.match(q.text, /See my quote: https:\/\/dev\.example\.test\/price\.html\?r=x&k=y/);
   assert.equal(priceEmail({ ...base, lang: "es", pageUrl: "https://dev.example.test/es/price.html" }).subject, "Su cotización de Mark… Fam 2027");
 });
+test("an individual client's quote email speaks of their cruise, never of a group or a list of choices (Mark 2026-12-16)", () => {
+  const base = { firstName: "Ann", groupLabel: "Norwegian Aqua, February 14, 2027", hostNames: "Mark", publicSite: "https://dev.example.test", pageUrl: "https://dev.example.test/price.html?r=x", individual: true };
+  const en = priceEmail({ ...base, lang: "en" }), es = priceEmail({ ...base, lang: "es" });
+  assert.match(en.text, /I priced your cruise with the cruise line, and your quote is ready on your private page\./);
+  assert.match(es.text, /Coticé su crucero con la naviera/);
+  for (const m of [en, es]) assert.ok(!/\bgroup\b|\bgrupo\b|you picked|you chose/i.test(m.text), m.text);
+});

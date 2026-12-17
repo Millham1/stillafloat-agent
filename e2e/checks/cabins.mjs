@@ -981,17 +981,31 @@ export default [
     id: "cabins.bookings-are-marks-only",
     basis: "ruling: Mark 2026-12-09 — 'I need to be able to add individual bookings now ... mark it as a sale or prospect ... something on the dashboard to review my bookings and be able to send the documentation to the client, with choices of which documents to send'. code: server/src/routes/bookings.ts — every route answers only to Mark's token; each booking is a sale or a prospect; each traveler's choices name the documents to sign (the information form always in) and to keep; a send with nothing ticked, an unknown booking, an unknown stage, a close without yes or no and a made-up client link are refused (Mark 2026-12-09: 'I also need a way to close the booking when it has completed travel', then 'add not booking for prospects'). Real sends are walked by hand: the gate never emails a client.",
     title: "My Bookings opens only with Mark's token, every individual booking is a sale or a prospect with its client, every traveler's document choices are complete, and bad changes, empty sends and made-up client links are refused",
-    covers: ["GET /api/bookings", "GET /api/bookings/:id", "POST /api/bookings/:id/stage", "POST /api/bookings/:id/close", "POST /api/bookings/:id/lead", "POST /api/bookings/:id/send", "GET /api/bookings/:id/documents/:did", "GET /api/forms/docs/:token/:did"],
+    covers: ["GET /api/bookings", "POST /api/bookings", "GET /api/bookings/:id", "POST /api/bookings/:id/stage", "POST /api/bookings/:id/close", "POST /api/bookings/:id/lead", "POST /api/bookings/:id/send", "POST /api/bookings/:id/payments/:pid/paid", "POST /api/bookings/:id/home", "POST /api/groups/intake/:id/read-as", "GET /api/bookings/:id/quotes", "POST /api/bookings/:id/quotes", "POST /api/bookings/:id/quotes/:qid/skip", "GET /api/bookings/:id/documents/:did", "GET /api/forms/docs/:token/:did"],
     modes: ["dev"],
     devOnlyBecause: "the refusal probes on the stage and send routes are POSTs, and prod sweeps are read-only",
     run: async (t) => {
       const ZERO = "00000000-0000-4000-8000-000000000000";
       t.status(await t.get("/api/bookings"), 401);
+      // a trip with no cruise: closed to strangers, and a client with no name is refused by the box to fill, so nothing is ever made here
+      t.status(await t.send("POST", "/api/bookings", { body: { stage: "prospect", places: "Orlando, FL" } }), 401);
+      const noName = await t.send("POST", "/api/bookings", { auth: true, body: { stage: "prospect", places: "Orlando, FL", client: {} } });
+      t.status(noName, 400); t.ok(noName.json?.field === "first_name", "a trip with no client name must name the box to fill");
       t.status(await t.get(`/api/bookings/${ZERO}`), 401);
+      t.status(await t.get(`/api/bookings/${ZERO}/quotes`), 401);
+      t.status(await t.send("POST", `/api/groups/intake/${ZERO}/read-as`, { body: { as: "cruise" } }), 401);
+      t.status(await t.send("POST", `/api/groups/intake/${ZERO}/read-as`, { auth: true, body: { as: "cruise" } }), 404);
+      t.status(await t.get(`/api/bookings/${ZERO}/quotes`, { auth: true }), 404);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/quotes`, { auth: true, body: { filename: "x.pdf", data: "" } }), 404);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/quotes/${ZERO}/skip`, { auth: true, body: {} }), 404);
       const list = t.success(await t.get("/api/bookings", { auth: true }));
       t.ok(Array.isArray(list.bookings), "the bookings list is not a list");
       for (const b of list.bookings) {
-        t.fields(b, ["id", "name", "stage", "paperwork", "created_at", "closed"], "a booking");
+        t.fields(b, ["id", "name", "stage", "paperwork", "created_at", "closed", "path"], "a booking");
+        // the path Mark confirmed 2026-12-16: every booking is on one of the seven steps and says what it needs next
+        t.ok(Array.isArray(b.path.steps) && b.path.steps.length === 7 && b.path.step >= 0 && b.path.step < 7, `booking ${b.id}: it is on no step of the path`);
+        t.ok(!!b.path.status && !!b.path.next && ["mark", "client", "done"].includes(b.path.on), `booking ${b.id}: the path does not say where it stands and what is next`);
+        t.ok(b.closed === (b.path.step === 6), `booking ${b.id}: closed and the last step of the path disagree`);
         t.ok(["sale", "prospect"].includes(b.stage), `booking ${b.id}: "${b.stage}" is neither a sale nor a prospect`);
         const one = t.success(await t.get(`/api/bookings/${b.id}`, { auth: true }));
         t.ok(Array.isArray(one.travelers), `booking ${b.id}: its travelers are not a list`);
@@ -1029,6 +1043,16 @@ export default [
       t.status(await t.send("POST", `/api/bookings/${ZERO}/send`, { body: {} }), 401);
       const sendGone = await t.send("POST", `/api/bookings/${ZERO}/send`, { auth: true, body: { traveler_id: ZERO, sign: [], read: ["checklist"] } });
       t.ok(sendGone.status === 404, `a send on a booking that does not exist should be 404: ${sendGone.describe()}`);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/payments/${ZERO}/paid`, { body: { paid: true } }), 401);
+      const badPaid = await t.send("POST", `/api/bookings/${ZERO}/payments/${ZERO}/paid`, { auth: true, body: { paid: "yes" } });
+      t.ok(badPaid.status === 400, `a payment that is neither paid nor not paid should be 400: ${badPaid.describe()}`);
+      const paidGone = await t.send("POST", `/api/bookings/${ZERO}/payments/${ZERO}/paid`, { auth: true, body: { paid: true } });
+      t.ok(paidGone.status === 404, `a payment on a booking that does not exist should be 404: ${paidGone.describe()}`);
+      t.status(await t.send("POST", `/api/bookings/${ZERO}/home`, { body: { traveler_id: ZERO, city_state_zip: "Raleigh, NC 27601" } }), 401);
+      const badHome = await t.send("POST", `/api/bookings/${ZERO}/home`, { auth: true, body: { traveler_id: ZERO, city_state_zip: "Raleigh" } });
+      t.ok(badHome.status === 400, `a home without a state and ZIP should be 400: ${badHome.describe()}`);
+      const homeGone = await t.send("POST", `/api/bookings/${ZERO}/home`, { auth: true, body: { traveler_id: ZERO, city_state_zip: "Raleigh, NC 27601" } });
+      t.ok(homeGone.status === 404, `a home on a booking that does not exist should be 404: ${homeGone.describe()}`);
       t.status(await t.get(`/api/bookings/${ZERO}/documents/${ZERO}`), 401);
       const docGone = await t.get(`/api/bookings/${ZERO}/documents/${ZERO}`, { auth: true });
       t.ok(docGone.status === 404, `a document on a booking that does not exist should be 404: ${docGone.describe()}`);

@@ -98,3 +98,11 @@
 .pr-cov td:last-child{white-space:nowrap;text-align:right;font-weight:700}
 .pr-cov td span{display:block;font-size:18px;color:#4a5a7a}
 .pr-cov-src{color:#4a5a7a;margin:8px 0 0}
+/* An individual client's trip proposal (Mark 2026-12-16): what is new on a piece, and "I need changes" piece by piece. */
+.c-new{display:inline-block;margin-left:6px;padding:1px 10px;border-radius:999px;background:#fff6d6;border:2px solid #9a6b00;color:#07183f;font-style:normal;font-weight:700;font-size:16px;vertical-align:middle}
+.c-out{margin:10px 0 0;font-size:18px;font-weight:700;color:#07183f}
+.pc-row{margin:0 0 10px}
+.p-body textarea.pc-text{min-height:84px;margin-top:8px}
+.p-body textarea[hidden]{display:none}
+.pc-box{display:flex;flex-direction:column;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
+.pc-box .p-body{overflow-y:auto}

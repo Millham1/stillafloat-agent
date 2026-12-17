@@ -20,6 +20,7 @@
 import { BUSINESS } from "./group-secure";
 import { pagePhotos, type PagePhoto } from "./group-page-photos";
 import { guestGroupName } from "./group-marketing";
+import { noCruise } from "./no-cruise";
 import {
   addDays, cabinIsBooked, cabinOf, cabinPayments, clientChecklist, ctxFor, dayDiff, displayName, emailOf, fmtDate, fmtMoney, journeyAnswers,
   langOf, localToday, matesOf, missingItems, payee, personName, plain, ymd,
@@ -41,6 +42,9 @@ export const JOURNEY_TEMPLATE_VERSION = "2026-10-17.1";
 
 /** Group statuses the journey writes to. 'booked' is not a status in migration 0041; final-paid is the booked-and-paid state. */
 export const ACTIVE_GROUP_STATUSES = ["marketing", "booking", "final-paid"] as const;
+/** An individual booking is live while it is open (its status is "draft" until it closes, lib/bookings.ts): the same countdown and payment reminders
+ *  go to its travelers (Mark 2026-12-16). A prospect gets none of them: every message waits for a booked cabin. */
+export const isLiveFile = (g: Row): boolean => (ACTIVE_GROUP_STATUSES as readonly string[]).includes(g.status) || (g.booking_kind === "individual" && g.status === "draft" && !noCruise(g));   // the countdown is written for a cruise
 
 /** The kinds Mark approves. A change notice is composed and previewed by Mark himself, so sending it is its approval. */
 export const APPROVABLE_KINDS: MilestoneKind[] = ["confirmation", "t-120", "t-90", "t-45", "t-20", "t-10", "t-5", "t-2", "payment-due", "data-needed"];
@@ -161,7 +165,8 @@ export function planJourney(input: JourneyInput, now: Date, opts: PlanOptions = 
   const approved = opts.isApproved ?? (() => false);
   const sent = messageIndex(input.messages, now);
   let liveReason: string | null = null;
-  if (!(ACTIVE_GROUP_STATUSES as readonly string[]).includes(g.status)) liveReason = `The group is "${g.status}"; the journey writes to groups that are marketing, booking or final-paid.`;
+  if (noCruise(g)) liveReason = "There is no cruise on this booking, and the countdown emails are about the cruise.";
+  else if (!isLiveFile(g)) liveReason = g.booking_kind === "individual" ? `The booking is "${g.status}"; reminders go out while a booking is open.` : `The group is "${g.status}"; the journey writes to groups that are marketing, booking or final-paid.`;
   else if (!sail) liveReason = "The group has no sail date.";
   else if (days! < 0) liveReason = "The sailing has passed.";
   const live = liveReason === null;
@@ -373,7 +378,7 @@ function subjectFor(kind: MilestoneKind, ctx: Ctx, o: RenderOptions, has: Has): 
   switch (kind) {
     case "confirmation": return S.subject.confirmation({ ship, date: fmtDate(g.sail_date, ctx.lang) });
     case "payment-due": return S.subject.paymentDue({ date: fmtDate(o.payment?.due_date, ctx.lang), amount: fmtMoney(o.payment?.amount) });
-    case "change-notice": return S.subject.change({ group: plain(guestGroupName(g), 80) });
+    case "change-notice": return S.subject.change({ group: g.booking_kind === "individual" ? "" : plain(guestGroupName(g), 80) });
     case "data-needed": return S.subject.dataNeeded({ ship });
     default: {
       const n = kindDays(kind) ?? 0;

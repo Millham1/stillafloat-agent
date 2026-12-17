@@ -9,10 +9,15 @@ import { creditsForPictures, tidyCopy, type Lang } from "../lib/group-marketing"
 import { formUrl, issueToken, linkEmail, mailAllowed, packetStatuses } from "../lib/group-forms";
 import { DOC_SPECS } from "../lib/group-documents";
 import { pipelineStage } from "../lib/group-pipeline";
+import { leadFollowsBooking, markQuotesUsed, settlePayments, tripDatesFollow } from "../lib/booking-store";
+import { WHOLE_TRIP, noCruise, placesOf, readPlaces, whereText } from "../lib/no-cruise";
+import { fillItineraryVisas } from "../lib/visa-fill";
+import { CRUISE, PIECE_KINDS, askedNow, cruiseWord, newsOf, pieceDetails, pieceId, pieceProblem, pieceSig, pieceTitle, readChanges, staleProtection, storedAsked, storedNews, storedPieces, unsentOf, type Asked, type News, type Piece } from "../lib/trip-proposal";
 import { renderQuotePdf } from "../lib/group-quote-pdf";
 import { lineSource, pullLinePlanCoverage, readPolicyPdf, stateOf, type LinePullOutcome } from "../lib/line-protection";
 import { allianzCoverage, lineCoverage, loadCoverages, saveCoverage, type StoredCoverage } from "../lib/protection-store";
 import { resolvePublicDir } from "../lib/public-dir";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { sendMail } from "../lib/mailer";
@@ -554,12 +559,14 @@ export function packageLabel(r: { direction: string | null; provider: string | n
   const air = [r.provider, k?.air_class, out ? `out: ${out}` : "", back ? `back: ${back}` : ""].filter(Boolean).join(", ");
   const hotel = [k?.hotel, k?.hotel_city, [d(k?.check_in ?? null), d(k?.check_out ?? null)].filter(Boolean).join(" to "), k?.beds === "1" ? "1 bed" : k?.beds === "2" ? "2 beds" : "", k?.breakfast === true ? "breakfast included" : k?.breakfast === false ? "no breakfast" : ""].filter(Boolean).join(", ");
   const parts = [air ? `air (${air})` : "", hotel ? `hotel (${hotel})` : ""].filter(Boolean).join(" and ");
+  if (r.direction === WHOLE_TRIP) return `Package${parts ? `: ${parts}` : ""}`;   // there is no cruise for it to be before or after
   return `${r.direction === "post" ? "After" : "Before"} the cruise: package${parts ? `, ${parts}` : ""}`;
 }
 interface TripEntry { kind: string; direction: string | null; provider: string | null; from_place: string | null; to_place: string | null; starts_at: string | null; ends_at: string | null; label: string; confirmation: string | null; /** the quoted price of the whole line FOR THE BOOKING (Mark 2026-11-09): what the totals, the quote and the paperwork add up */ price: number | null;
   /** Mark 2026-11-12 ("the quoted price in this pane is for one person, not the booking"): a vendor quotes most travel per person. A line says which it
    *  is: "person" keeps the price as quoted (unit_price) and `price` is that times everyone on the booking; "booking" is one figure for everybody. */
-  per?: "person" | "booking"; unit_price?: number | null; /** A package (air and hotel sold as one, Mark 2026-11-09): the air and the hotel in their own fields; the line's price is the package price. */ pkg?: PackageDetail | null }
+  per?: "person" | "booking"; unit_price?: number | null; /** A piece of an individual client's proposal (lib/trip-proposal.ts): its lasting id, its name (an event, another item), what the client reads about it. */ id?: string; name?: string | null; about?: string | null; /** The supplier's PDF it was filled from, "<upload id>:<which piece of it>" (lib/piece-extract.ts). Mark's screen only. */ source?: string; /** A package (air and hotel sold as one, Mark 2026-11-09): the air and the hotel in their own fields; the line's price is the package price. */ pkg?: PackageDetail | null }
+const SOURCE_RE = /^[0-9a-f-]{36}:\d{1,2}$/i;
 const tripEntries = (formData: unknown): TripEntry[] => {
   const t = formData && typeof formData === "object" ? (formData as Record<string, unknown>)["trip"] : null;
   const list = t && typeof t === "object" ? (t as Record<string, unknown>)["chosen"] : null;
@@ -570,6 +577,7 @@ const tripEntries = (formData: unknown): TripEntry[] => {
     price: typeof r["price"] === "number" && Number.isFinite(r["price"]) ? r["price"] : null,
     per: r["per"] === "person" ? "person" : "booking", unit_price: r["per"] === "person" && typeof r["unit_price"] === "number" && Number.isFinite(r["unit_price"]) ? r["unit_price"] : null,
     ...(String(r["kind"] ?? "") === "package" ? { pkg: packageDetail(r["pkg"]) } : {}),
+    ...(pieceId(r["id"]) ? { id: pieceId(r["id"])!, name: text(r["name"], 120), about: text(r["about"], 600), ...(SOURCE_RE.test(String(r["source"] ?? "")) ? { source: String(r["source"]) } : {}) } : {}),
   })).map((e) => (e.kind === "package" ? { ...e, label: packageLabel(e) } : e));   // a package's line is always written from its fields
 };
 /** Each guest's price lines as the cruise line's quote prints them (Mark 2026-11-09: "read the quote, not make assumptions"): kept beside the travel. */
@@ -679,7 +687,7 @@ async function loadBooking(groupId: string, iid: string) {
   let signed: SignedView | null = null;
   if (quote?.paperwork && quote.paperwork !== "booking") signed = await signedFor(groupId, lead);
   // the sailing's protection quotes on the group file (the cruise line's plan and the Allianz plans, as Mark typed them there)
-  const { data: file, error: fe } = await db().from("groups").select("line_protection, insurance_plans, sail_date, return_date, cruise_line, ship_name, embark_port, nights, itinerary").eq("id", groupId).maybeSingle();
+  const { data: file, error: fe } = await db().from("groups").select("booking_kind, line_protection, insurance_plans, sail_date, return_date, cruise_line, ship_name, embark_port, nights, itinerary").eq("id", groupId).maybeSingle();
   if (fe) throw new Error(fe.message);
   // everyone on this booking (the lead and whoever shares the lead's cabin), for Mark's review of the customer
   const { data: party, error: pe } = lead.cabin_id
@@ -769,34 +777,44 @@ function carrierView(intake: Row | null) {
   };
 }
 
+/** An individual booking (My Bookings) goes through these same routes; only what was never true of it is worded apart. */
+const isIndividual = (g: Row | null | undefined): boolean => g?.["booking_kind"] === "individual";
+/** The button on Mark's list item: the booking where he works on it. */
+const bookingButton = (group: Row, iid: string) => (isIndividual(group)
+  ? { label: "Open the booking", href: `/bookings?open=${group["id"]}` }
+  : { label: "Open the booking confirmation", href: `/groups/${group["id"]}/booking/${iid}` });
 type BookingFile = NonNullable<Awaited<ReturnType<typeof loadBooking>>>;
 
 // ── The price, approved by the guest before the paperwork goes out (Mark 2026-11-09) ──
 // Kept on the reply's quote under "price": when Mark emailed it, when it was approved and by whom (the guest's "Book It", or Mark for a yes he got
 // another way), and what the guest asked to change. Sending the price again clears the approval and closes the open change request.
-interface PriceState { sent: string | null; sent_at: string | null; approved_at: string | null; approved_how: "guest" | "mark" | null; changes: Array<{ at: string; text: string }>; changes_open: boolean;
+interface PriceState { sent: string | null; sent_at: string | null; approved_at: string | null; approved_how: "guest" | "mark" | null; changes: Array<{ at: string; text: string; items?: Asked[]; /** beside the pieces: what else they wrote */ rest?: string }>; changes_open: boolean;
+  /** An individual client's proposal (lib/trip-proposal.ts): the pieces as last shown to them, what was new in it, and what Mark has changed since. */
+  seen?: Piece[]; news?: News; unsent?: string[];
   /** the travel protection the guest picked on the quote page with their "Book It" (null: not asked, or not answered yet) */
   protection: { key: string; label: string } | null }
 function storedPrice(quote: unknown): PriceState {
   const o = quote && typeof quote === "object" ? (quote as Row)["price"] : null;
   const p = o && typeof o === "object" ? (o as Row) : {};
   const changes = (Array.isArray(p["changes"]) ? p["changes"] : []).filter((c: unknown): c is Row => !!c && typeof c === "object")
-    .map((c: Row) => ({ at: String(c["at"] ?? ""), text: text(c["text"], 2000) ?? "" })).filter((c: { text: string }) => c.text);
+    .map((c: Row) => ({ at: String(c["at"] ?? ""), text: text(c["text"], 4000) ?? "", ...(storedAsked(c["items"]).length ? { items: storedAsked(c["items"]), rest: text(c["rest"], 2000) ?? "" } : {}) })).filter((c: { text: string }) => c.text);
   return {
     sent: text(p["sent"], 20), sent_at: text(p["sent_at"], 40), approved_at: text(p["approved_at"], 40),
     approved_how: p["approved_how"] === "guest" || p["approved_how"] === "mark" ? p["approved_how"] : null, changes, changes_open: p["changes_open"] === true && changes.length > 0,
+    ...(storedPieces(p["seen"]) ? { seen: storedPieces(p["seen"])! } : {}), ...(storedNews(p["news"]) ? { news: storedNews(p["news"])! } : {}),
+    ...(Array.isArray(p["unsent"]) && p["unsent"].length ? { unsent: (p["unsent"] as unknown[]).map((x) => text(x)).filter((x): x is string => !!x) } : {}),
     protection: ((o: unknown) => (o && typeof o === "object" && text((o as Row)["key"], 20) && text((o as Row)["label"], 200) ? { key: text((o as Row)["key"], 20)!, label: text((o as Row)["label"], 200)! } : null))(p["protection"]),
   };
 }
 const QUOTE_WORDS = {
-  en: { cruise: "Your cruise", travel: "Getting there", fare: "Cruise fare", packaging: "Packaging items", addons: "Add-ons", insurance: "Insurance", taxes: "Taxes", guest: "Total per guest",
+  en: { trip: "What is included", tripOnly: "Trip total", pkgOnly: "Air and hotel package", pieces: "Flights, hotels and extras", piecesTotal: "Trip total (the cruise and everything above)", cruise: "Your cruise", travel: "Getting there", fare: "Cruise fare", packaging: "Packaging items", addons: "Add-ons", insurance: "Insurance", taxes: "Taxes", guest: "Total per guest",
     cruiseTotal: "Cruise total", tripTotal: "Trip total (cruise and travel)", addonsAll: "Add-ons for each guest", addonsFor: (n: string) => `Add-ons for ${n}`, cabin: "Cabin",
     each: (price: string, n: number) => `${price} per person × ${n} travelers`,
     pkg: (post: boolean) => `Air and hotel package, ${post ? "after" : "before"} the cruise`, flights: "Flights", going: "Going", back: "Coming back", hotel: "Hotel", bed1: "1 bed", bed2: "2 beds",
     breakfast: "breakfast included", noBreakfast: "no breakfast", departs: "departs", arrives: "arrives", to: "to", flight: "flight",
     protect: "Travel protection", protectLede: "Priced for your trip. Pick one on your quote page before you tap Book It.", perPerson: "per person", linePlan: "The cruise line's protection plan",
     forParty: (n: number) => (n === 1 ? "total for 1 traveler" : `total for ${n} travelers`), inCruise: "already in your cruise total above", lineOwn: "the cruise line's own plan", own: "I have my own policy", none: "No insurance for us", tripWith: (n: string) => `Trip total with ${n}` },
-  es: { cruise: "Su crucero", travel: "Cómo llegar", fare: "Tarifa del crucero", packaging: "Paquetes", addons: "Complementos", insurance: "Seguro", taxes: "Impuestos", guest: "Total por pasajero",
+  es: { trip: "Lo que incluye", tripOnly: "Total del viaje", pkgOnly: "Paquete de vuelo y hotel", pieces: "Vuelos, hoteles y extras", piecesTotal: "Total del viaje (el crucero y todo lo anterior)", cruise: "Su crucero", travel: "Cómo llegar", fare: "Tarifa del crucero", packaging: "Paquetes", addons: "Complementos", insurance: "Seguro", taxes: "Impuestos", guest: "Total por pasajero",
     cruiseTotal: "Total del crucero", tripTotal: "Total del viaje (crucero y traslados)", addonsAll: "Complementos de cada pasajero", addonsFor: (n: string) => `Complementos de ${n}`, cabin: "Cabina",
     each: (price: string, n: number) => `${price} por persona × ${n} pasajeros`,
     pkg: (post: boolean) => `Paquete de vuelo y hotel, ${post ? "después" : "antes"} del crucero`, flights: "Vuelos", going: "Ida", back: "Regreso", hotel: "Hotel", bed1: "1 cama", bed2: "2 camas",
@@ -821,7 +839,7 @@ const clockTime = (hm: string | null | undefined, lang: Lang) => {
  *  each cruise extra as plain lines. Nothing here is worked out beyond the totals the booking confirmation already holds. */
 const ALLIANZ_SOURCE = { en: "As listed by Allianz for this trip. The policy itself governs.", es: "Según Allianz para este viaje. La póliza es la que manda." } as const;
 function quoteDoc(b: BookingFile, lang: Lang): QuoteDoc {
-  const v = bookingView(b), W = QUOTE_WORDS[lang];
+  const v = bookingView(b), W = QUOTE_WORDS[lang], own = isIndividual(b.file), none = noCruise(b.file);
   const guests = v.guestPrices;
   const asPrinted = guests.length > 0 && v.totals.cruise !== null && guests.every((g) => g.total !== null) && Math.abs(guests.reduce((n, g) => n + (g.total as number), 0) - v.totals.cruise) < 0.005;
   let matrix: QuoteDoc["matrix"] = null;
@@ -858,10 +876,12 @@ function quoteDoc(b: BookingFile, lang: Lang): QuoteDoc {
       };
       const air = [r.provider, k?.air_class].filter(Boolean).join(", ");
       const hotel = [k?.hotel, k?.hotel_city, [longDay(k?.check_in, lang), longDay(k?.check_out, lang)].filter(Boolean).join(` ${W.to} `), k?.beds === "1" ? W.bed1 : k?.beds === "2" ? W.bed2 : "", k?.breakfast === true ? W.breakfast : k?.breakfast === false ? W.noBreakfast : ""].filter(Boolean).join(" · ");
-      travel.push({ title: W.pkg(post), value: amount, details: [
+      travel.push({ ...(own ? { id: r.id } : {}), title: none ? W.pkgOnly : W.pkg(post), value: amount, details: [
         air ? `${W.flights}: ${air}` : "", leg(W.going, k?.flights, r.from_place, r.to_place, r.starts_at, k?.depart_time, k?.arrive_time),
         leg(W.back, k?.return_flights, k?.return_from, k?.return_to, r.ends_at, k?.return_depart_time, k?.return_arrive_time), hotel ? `${W.hotel}: ${hotel}` : "", each,
       ].filter(Boolean) });
+    } else if (own) {
+      travel.push({ id: r.id, title: pieceTitle(r, lang), value: amount, details: [...pieceDetails(r, lang, (d) => longDay(d, lang)), each].filter(Boolean) });
     } else {
       travel.push({ title: r.label, value: amount, details: [[r.provider, [r.from_place, r.to_place].filter(Boolean).join(` ${W.to} `)].filter(Boolean).join(" · "), [longDay(r.starts_at, lang), r.kind === "hotel" ? longDay(r.ends_at, lang) : ""].filter(Boolean).join(` ${W.to} `), each].filter(Boolean) });
     }
@@ -892,16 +912,44 @@ function quoteDoc(b: BookingFile, lang: Lang): QuoteDoc {
     withTotal: !insured.length && v.totals.trip !== null && count > 0 ? { label: W.tripWith(p.name), value: usd(cents(v.totals.trip + (p.total ?? (p.per_person ?? 0) * count))) } : null,
   }));
   return {
-    heads: { cruise: W.cruise, travel: W.travel }, cabin: text(b.cabin?.["category"]), matrix, cruise,
+    heads: { cruise: W.cruise, travel: none ? W.trip : own ? W.pieces : W.travel }, ...(own && travel.length ? { proposal: true } : {}), ...(none ? { noCruise: true } : {}), cabin: text(b.cabin?.["category"]), matrix, cruise,
     cruiseTotal: v.totals.cruise !== null ? { label: W.cruiseTotal, value: usd(v.totals.cruise) } : null,
     // the trip total shows whenever travel is priced, or protection is offered (the guest needs the figure the plans add to)
-    travel, tripTotal: (v.totals.travel !== null || plans.length > 0) && v.totals.trip !== null ? { label: W.tripTotal, value: usd(v.totals.trip) } : null,
+    travel, tripTotal: (v.totals.travel !== null || plans.length > 0) && v.totals.trip !== null ? { label: none ? W.tripOnly : own && travel.length ? W.piecesTotal : W.tripTotal, value: usd(v.totals.trip) } : null,
     protection: plans.length ? { head: W.protect, lede: W.protectLede, plans, own: W.own, none: W.none } : null,
   };
 }
+/** An individual client's proposal in pieces: the cruise, then each item as the client reads it. A piece's sig says when it reads differently. */
+function piecesOf(b: BookingFile): Piece[] {
+  const en = quoteDoc(b, "en"), lang: Lang = b.lead.lang === "es" ? "es" : "en", shown = lang === "en" ? en : quoteDoc(b, lang);
+  return [
+    ...(noCruise(b.file) ? [] : [{ id: CRUISE, title: cruiseWord(lang), value: en.cruiseTotal?.value ?? "", sig: pieceSig([en.cruiseTotal?.value ?? "", b.file?.["cruise_line"], b.file?.["ship_name"], b.file?.["sail_date"], b.file?.["return_date"]]) }]),
+    ...en.travel.map((t, i) => ({ id: String(t.id), title: shown.travel[i]!.title, value: t.value, sig: pieceSig([t.title, t.value, t.details]) })),
+  ];
+}
+/** What Mark's screen says about the proposal: each piece the client asked to change, what they have not been shown yet, and a protection price gone old. */
+function proposalOf(b: BookingFile) {
+  const price = storedPrice(b.reply.quote), now = piecesOf(b), seen = price.seen ?? null, last = price.changes_open ? price.changes.at(-1) : undefined;
+  return { asked: askedNow(last?.items ?? [], seen, now), said: last ? (last.items ? last.rest ?? "" : last.text) : "", unsent: unsentOf(seen, now), stale: protectionStale(b) };
+}
+function protectionStale(b: BookingFile): string | null {
+  if (!isIndividual(b.file)) return null;
+  const a = allianzRecord(b.lead.form_data);
+  return staleProtection(protectionPlans(b.lead.form_data), a ? { status: a.status, plans: a.plans, cost: a.input?.total_trip_cost ?? null } : null, bookingView(b).totals.trip);
+}
+/** Why there is nothing to show the client yet, in words that name the fix; null when there is a price. */
+const noPriceYet = (b: BookingFile, doc: QuoteDoc, to: "print" | "show" | "send"): string | null => noCruise(b.file)
+  ? (doc.tripTotal ? null : `There is no price to ${to} yet. On the "Flights, hotels, extras" tab, add each piece of the trip with its price and save, then press this again.`)
+  : doc.cruiseTotal ? null : `Enter the cabin fare and save the confirmation first: there is no price to ${to} yet.`;
 /** The travel lines on the booking that have no quoted price yet: the quote does not go out while there is one. */
 const unpricedTravel = (b: BookingFile): string[] => bookingView(b).trip.filter((r) => r.price === null).map((r) => r.label);
-const unpricedError = (lines: string[]) => `These travel lines have no quoted price, so they would be missing from the quote: ${lines.join("; ")}. Enter each price on the booking's "Flights, hotels, transfers" tab and save, then press this again. (A line priced at 0 is left off the quote.)`;
+const unpricedError = (lines: string[], own = false) => own ? `No price yet, so the client would not see: ${lines.join("; ")}. On the "Flights, hotels, extras" tab, enter each price and save, then press this again. (An item priced at 0 is left off.)` : `These travel lines have no quoted price, so they would be missing from the quote: ${lines.join("; ")}. Enter each price on the booking's "Flights, hotels, transfers" tab and save, then press this again. (A line priced at 0 is left off the quote.)`;
+/** What this send changes for an individual client, against what they were last shown; null on a first send or when nothing is different. */
+function nextNews(b: BookingFile): News | null {
+  const seen = isIndividual(b.file) ? storedPrice(b.reply.quote).seen : undefined;
+  const n = seen ? newsOf(seen, piecesOf(b)) : null;
+  return n && (n.updated.length || n.removed.length) ? n : null;
+}
 const priceKey = (iid: string) => `price:${iid}`;
 function pricePath(iid: string, lang: Lang, open?: "book" | "changes"): string | null {
   const linkKey = hubKey();
@@ -929,12 +977,14 @@ function reviewOf(b: BookingFile) {
   const today = new Date().toISOString().slice(0, 10);
   const price = storedPrice(b.reply.quote);
   const happened: Array<{ at: string | null; label: string }> = [
-    { at: text(b.reply.created_at, 40), label: "Answered the group page" },
-    { at: text(b.reply.quote_requested_at, 40), label: "Sent their choices" },
+    ...(isIndividual(b.file) ? [{ at: text(b.reply.created_at, 40), label: "Booking entered" }] : [
+      { at: text(b.reply.created_at, 40), label: "Answered the group page" },
+      { at: text(b.reply.quote_requested_at, 40), label: "Sent their choices" },
+    ]),
     ...(price.sent_at ? [{ at: price.sent_at, label: price.sent === "sent" ? "Quote emailed" : "Quote email did NOT go out" }] : []),
     ...price.changes.map((c) => ({ at: c.at || null, label: `Asked for changes: "${c.text}"` })),
     ...(price.approved_at ? [{ at: price.approved_at, label: price.approved_how === "mark" ? "Said yes (you recorded it)" : "Said Book It" }] : []),
-    ...(b.reply.booking_completed_at ? [{ at: text(b.reply.booking_completed_at, 40), label: "Booking confirmed with the cruise line and vendors" }] : []),
+    ...(b.reply.booking_completed_at ? [{ at: text(b.reply.booking_completed_at, 40), label: noCruise(b.file) ? "Booking confirmed with the suppliers" : "Booking confirmed with the cruise line and vendors" }] : []),
   ];
   return {
     travelers: b.party.map((t) => {
@@ -960,7 +1010,8 @@ function sheetOf(b: BookingFile, lang: Lang) {
   const g = (b.file ?? {}) as Row;
   const read = b.carrier && b.carrier["extracted"] && typeof b.carrier["extracted"] === "object" ? (b.carrier["extracted"] as Record<string, unknown>) : null;
   const guests = storedGuestPrices(b.lead.form_data);
-  const stops = (Array.isArray(g["itinerary"]) ? g["itinerary"] : []).filter((x: unknown): x is Row => !!x && typeof x === "object").slice(0, 40).map((x: Row) => {
+  const none = noCruise(g);   // the places of a trip with no cruise are one line, not a table of port days
+  const stops = (!none && Array.isArray(g["itinerary"]) ? g["itinerary"] : []).filter((x: unknown): x is Row => !!x && typeof x === "object").slice(0, 40).map((x: Row) => {
     const day = text(x["date"], 10);
     return {
       weekday: day ? new Date(`${day}T12:00:00Z`).toLocaleDateString(lang === "es" ? "es-US" : "en-US", { weekday: "short", timeZone: "UTC" }) : "",
@@ -976,6 +1027,7 @@ function sheetOf(b: BookingFile, lang: Lang) {
     // an optioned booking: the day (and hour) the cruise line holds the cabin until, as its quote prints it
     optionUntil: optionDay ? { day: optionDay, text: [longDay(optionDay, lang), text(read?.["option_until_time"], 30)].filter(Boolean).join(", ") } : null,
     trip: {
+      ...(none ? { where: whereText(g, lang) || null } : {}),
       line: text(g["cruise_line"], 80), ship: text(g["ship_name"], 80), from: text(g["embark_port"], 120), nights: Number.isFinite(Number(g["nights"])) && Number(g["nights"]) > 0 ? Number(g["nights"]) : null,
       departs: longDay(text(g["sail_date"], 10), lang) || null, returns: longDay(text(g["return_date"], 10), lang) || null, stops,
     },
@@ -990,9 +1042,10 @@ function sheetOf(b: BookingFile, lang: Lang) {
   };
 }
 /** What Mark's booking page is sent: the booking, and the money exactly as the guest's quote prints it (the per-guest lines, the travel, the totals). */
-const bookingPage = (b: BookingFile) => ({ ...bookingView(b), doc: quoteDoc(b, "en") });
+const bookingPage = (b: BookingFile) => ({ ...bookingView(b), doc: quoteDoc(b, "en"), ...(isIndividual(b.file) ? { proposal: proposalOf(b) } : {}) });
 function bookingView(b: BookingFile) {
-  const chosen = tripEntries(b.lead.form_data);
+  // a piece saved before pieces had ids is known by its place until the next save gives it one
+  const chosen = isIndividual(b.file) ? tripEntries(b.lead.form_data).map((r, i) => (r.id ? r : { ...r, id: `t${i}` })) : tripEntries(b.lead.form_data);
   const needs = ((b.lead.form_data as Record<string, any> | null)?.["trip"]?.["needs"] ?? {}) as Record<string, boolean>;
   const missing: string[] = [];
   // Mark 2026-11-07: the booking number and the cabin number are not needed before the paperwork goes out (he enters them when the
@@ -1007,15 +1060,16 @@ function bookingView(b: BookingFile) {
   const extrasTotal = cents(extras.reduce((n, x) => n + x.total, 0));
   const priced = chosen.filter((r) => r.price !== null);
   const travelTotal = priced.length ? cents(priced.reduce((n, r) => n + (r.price as number), 0)) : null;
-  const totals = { cabin: cruise !== null ? cents(cruise - extrasTotal) : null, extras: extrasTotal, cruise, travel: travelTotal, trip: cruise !== null ? cents(cruise + (travelTotal ?? 0)) : null };
+  const none = noCruise(b.file);
+  const totals = { cabin: cruise !== null ? cents(cruise - extrasTotal) : null, extras: extrasTotal, cruise, travel: travelTotal, trip: none ? (travelTotal || null) : cruise !== null ? cents(cruise + (travelTotal ?? 0)) : null };
   const fills = [
-    { label: "Cruise line booking number", value: text(b.cabin?.["booking_number"]) ?? "" },
+    ...(none ? [] : [{ label: "Cruise line booking number", value: text(b.cabin?.["booking_number"]) ?? "" },
     { label: "Cabin number", value: text(b.cabin?.["cabin_num"]) ?? "" },
     { label: "Deck", value: text(b.cabin?.["deck"]) ?? "" },
     ...extras.map((x) => ({ label: `Cruise extra: ${x.name}`, value: usd(x.total) })),
-    { label: "Total cruise price (cabin and cruise extras)", value: cruise !== null ? usd(cruise) : "" },
+    { label: "Total cruise price (cabin and cruise extras)", value: cruise !== null ? usd(cruise) : "" }]),
     ...chosen.map((r) => ({ label: r.label, value: [r.provider, [r.from_place, r.to_place].filter(Boolean).join(" to "), r.confirmation ? `conf. ${r.confirmation}` : "", r.price !== null ? usd(r.price) : ""].filter(Boolean).join(" · ") })),
-    ...(travelTotal !== null && totals.trip !== null ? [{ label: "Trip total (cruise and travel)", value: usd(totals.trip) }] : []),
+    ...(travelTotal !== null && totals.trip !== null ? [{ label: none ? "Trip total" : "Trip total (cruise and travel)", value: usd(totals.trip) }] : []),
   ];
   return {
     success: true,
@@ -1025,6 +1079,8 @@ function bookingView(b: BookingFile) {
     // the guest's own private quote page, once the quote has been emailed (it does not open before): for Mark to see exactly what they see
     guestPage: storedPrice(b.reply.quote).sent_at ? pricePath(String(b.reply.id), b.lead.lang === "es" ? "es" : "en") : null,
     paperwork: b.quote?.paperwork ?? "booking",
+    // a trip with no cruise (lib/no-cruise.ts): where it goes, as Mark types it
+    noCruise: none, places: none ? placesOf(b.file).join("; ") : null,
     // the price the guest approves before the paperwork goes out
     price: storedPrice(b.reply.quote),
     guestPrices: storedGuestPrices(b.lead.form_data),
@@ -1041,7 +1097,7 @@ function bookingView(b: BookingFile) {
     cabin: b.cabin, trip: chosen, extras, totals, needs, missing, ready: missing.length === 0, fills,
     carrier: onThisBooking(carrierView(b.carrier), b), signed: b.signed, completedAt: b.reply.booking_completed_at ?? null,
     // after the signatures: who Mark confirms the booking with, and FlexPay's appointment link when the guest asked for FlexPay
-    confirmWith: ["The cruise line", ...chosen.map((r) => [r.label, r.provider].filter(Boolean).join(" · "))],
+    confirmWith: [...(none ? [] : ["The cruise line"]), ...chosen.map((r) => [r.label, r.provider].filter(Boolean).join(" · "))],
     flexpay: b.quote?.answers?.flexpay === true ? { call: callView(storedCall(b.reply.quote), "en") } : null,
   };
 }
@@ -1105,6 +1161,9 @@ router.post("/groups/:id/interests/:iid/delete", requireToken, async (req: Reque
     const { data: reply, error } = await db().from("group_interests").select("id, traveler_id, quote, first_name, last_name, email, guests, created_at").eq("id", iid).eq("group_id", groupId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!reply) return res.status(404).json({ success: false, error: "Reply not found" });
+    const { data: kind, error: ke } = await db().from("groups").select("booking_kind").eq("id", groupId).maybeSingle();
+    if (ke) throw new Error(ke.message);
+    if (isIndividual(kind)) return res.status(409).json({ success: false, error: "This is an individual booking: close it on My Bookings instead. Nothing was deleted." });
     let cabinNote: string | null = null, travelersGone = 0;
     if (reply.traveler_id) {
       const { data: lead, error: le } = await db().from("group_travelers").select("id, cabin_id, created_at").eq("id", reply.traveler_id).maybeSingle();
@@ -1258,6 +1317,13 @@ router.put("/groups/:id/interests/:iid/booking", requireToken, async (req: Reque
     if (!b) return res.status(404).json({ success: false, error: "That guest has not sent their choices yet." });
     const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, any>;
     const bad = (error: string) => res.status(400).json({ success: false, error });
+    if (body["places"] !== undefined && noCruise(b.file) && String(body["places"]).trim() !== placesOf(b.file).join("; ")) {
+      const places = readPlaces(body["places"]);
+      if (!places.ok) return bad(places.error);
+      const { data: g, error } = await db().from("groups").update({ itinerary: places.stops, updated_at: new Date().toISOString() }).eq("id", groupId).select("*").single();
+      if (error) throw new Error(error.message);
+      void fillItineraryVisas(g as Row);
+    }
     if (body["cabin"] !== undefined) {
       if (!b.cabin) return bad("This guest is not on a cabin in the group file yet.");
       const c = (body["cabin"] && typeof body["cabin"] === "object" ? body["cabin"] : {}) as Record<string, unknown>;
@@ -1274,11 +1340,12 @@ router.put("/groups/:id/interests/:iid/booking", requireToken, async (req: Reque
     if (body["trip"] !== undefined) {
       if (!Array.isArray(body["trip"]) || body["trip"].length > 20) return bad("The travel list is not valid.");
       const chosen: TripEntry[] = [];
+      const own = isIndividual(b.file), kinds: readonly string[] = own ? PIECE_KINDS : TRIP_KINDS;
       const everyone = b.quote?.party && b.quote.party > 0 ? b.quote.party : 1;
       for (const r of body["trip"] as Array<Record<string, unknown>>) {
         const kind = String(r?.["kind"] ?? "");
-        if (!(TRIP_KINDS as readonly string[]).includes(kind)) return bad("Each travel line must be a flight, hotel, transfer or package.");
-        const dir = r["direction"] === "post" ? "post" : "pre";
+        if (!kinds.includes(kind)) return bad(own ? pieceProblem(r)! : "Each travel line must be a flight, hotel, transfer or package.");
+        const dir = noCruise(b.file) ? WHOLE_TRIP : r["direction"] === "post" ? "post" : "pre";
         const entry: TripEntry = {
           kind, direction: dir, provider: text(r["provider"]), from_place: text(r["from_place"]), to_place: text(r["to_place"]),
           starts_at: isoOrNull(r["starts_at"]), ends_at: isoOrNull(r["ends_at"]), confirmation: text(r["confirmation"]),
@@ -1287,6 +1354,15 @@ router.put("/groups/:id/interests/:iid/booking", requireToken, async (req: Reque
         };
         // a package says its air and its hotel in the line itself: the label is written from the fields, so the paperwork prints what was entered
         if (kind === "package") { entry.pkg = packageDetail(r["pkg"]); entry.label = packageLabel(entry); }
+        if (own) {
+          const id = pieceId(r["id"]);
+          entry.id = id && !chosen.some((x) => x.id === id) ? id : randomUUID();
+          entry.name = text(r["name"], 120); entry.about = text(r["about"], 600);
+          if (SOURCE_RE.test(String(r["source"] ?? ""))) entry.source = String(r["source"]);
+          const why = pieceProblem(entry);
+          if (why) return bad(why);
+          if (kind !== "package") entry.label = pieceTitle(entry, "en");
+        }
         // a per-person price is kept as quoted and counted once for everyone on the booking
         if (r["per"] === "person") { entry.per = "person"; entry.unit_price = entry.price; if (typeof entry.price === "number" && Number.isFinite(entry.price)) entry.price = cents(entry.price * everyone); }
         else entry.per = "booking";
@@ -1296,6 +1372,11 @@ router.put("/groups/:id/interests/:iid/booking", requireToken, async (req: Reque
       const fd = (b.lead.form_data && typeof b.lead.form_data === "object" ? b.lead.form_data : {}) as Record<string, any>;
       const { error } = await db().from("group_travelers").update({ form_data: { ...fd, trip: { ...(fd["trip"] ?? {}), chosen } } }).eq("id", b.lead.id);
       if (error) throw new Error(error.message);
+      if (own) await tripDatesFollow({ ...(b.file as Row), id: groupId }, chosen);
+      if (own) {
+        const had = new Set(tripEntries(fd).map((e) => e.source)), fresh = chosen.filter((e) => e.source && !had.has(e.source));
+        if (fresh.length) await markQuotesUsed(groupId, fresh.map((e) => ({ source: e.source!, piece: e.id! })));
+      }
     }
     if (body["guest_prices"] !== undefined) {
       if (body["guest_prices"] !== null && !Array.isArray(body["guest_prices"])) return bad("The per-guest price list is not valid.");
@@ -1347,7 +1428,20 @@ router.put("/groups/:id/interests/:iid/booking", requireToken, async (req: Reque
       const { error } = await db().from("group_travelers").update({ form_data: { ...fd, trip: { ...(fd["trip"] ?? {}), protection: plans } } }).eq("id", b.lead.id);
       if (error) throw new Error(error.message);
     }
-    const again = await loadBooking(groupId, iid);
+    if (isIndividual(b.file) && body["cabin"] !== undefined) {
+      await settlePayments(groupId);
+      if (b.cabin?.["status"] !== "booked" && (await loadBooking(groupId, iid))?.cabin?.["status"] === "booked") await leadFollowsBooking(groupId, "sale");
+    }
+    let again = await loadBooking(groupId, iid);
+    if (again && isIndividual(again.file)) {
+      // what the client has not been shown yet, kept with the quote: their page and the booking's step both read it
+      const price = storedPrice(again.reply.quote), unsent = unsentOf(price.seen ?? null, piecesOf(again));
+      if (price.sent_at && JSON.stringify(unsent) !== JSON.stringify(price.unsent ?? [])) {
+        const raw = (again.reply.quote ?? {}) as Row, { error } = await db().from("group_interests").update({ quote: { ...raw, price: { ...(raw["price"] ?? {}), unsent } }, updated_at: new Date().toISOString() }).eq("id", iid);
+        if (error) throw new Error(error.message);
+        again = await loadBooking(groupId, iid);
+      }
+    }
     return res.json(bookingPage(again ?? b));
   } catch (err) {
     return fail(req, res, err, "group booking save failed");
@@ -1362,12 +1456,12 @@ function allianzInputFor(b: BookingFile, party: Row[], today: string): TripQuote
   const v = bookingView(b), missing: string[] = [];
   const csz = text((b.lead.form_data as Record<string, any> | null)?.["city_state_zip"], 120) ?? "";
   const state = (/,\s*([A-Za-z]{2})\s+\d{5}/.exec(csz)?.[1] ?? "").toUpperCase();
-  if (!state) missing.push("the lead guest's home state (their address on the group file)");
-  if (v.totals.trip === null || v.totals.trip <= 0) missing.push("the cruise price (enter the cabin fare and save)");
+  if (!state) missing.push(isIndividual(b.file) ? "the client's home city, state and ZIP (under Travelers, below)" : "the lead guest's home state (their address on the group file)");
+  if (v.totals.trip === null || v.totals.trip <= 0) missing.push(noCruise(b.file) ? "a price on each piece of the trip" : "the cruise price (enter the cabin fare and save)");
   const days = [text(b.file?.["sail_date"], 10), text(b.file?.["return_date"], 10), ...v.trip.flatMap((r) => [r.starts_at, r.ends_at]).map((d) => (d ? d.slice(0, 10) : null))].filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-  if (!text(b.file?.["sail_date"], 10) || !text(b.file?.["return_date"], 10)) missing.push("the sailing dates on the group file");
+  if (!text(b.file?.["sail_date"], 10) || !text(b.file?.["return_date"], 10)) missing.push(noCruise(b.file) ? "the dates on the pieces of the trip" : "the sailing dates on the group file");
   const dobs = party.map((t) => text(t["dob"], 10)).filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d));
-  if (!dobs.length || dobs.length < party.length) missing.push("every traveler's birth date");
+  if (!dobs.length || dobs.length < party.length) missing.push(isIndividual(b.file) ? "every traveler's birth date (under Travelers, below)" : "every traveler's birth date");
   if (missing.length) return { missing };
   return { state, total_trip_cost: v.totals.trip as number, ages: dobs.map((d) => ageOnDay(d, today)), depart_date: days[0]!, return_date: days[days.length - 1]!, deposit_date: today };
 }
@@ -1525,8 +1619,9 @@ function quoteLogo(): Buffer | null {
 async function quotePdf(b: BookingFile, group: Row): Promise<{ bytes: Buffer; filename: string } | { error: string }> {
   const lang: Lang = b.lead.lang === "es" ? "es" : "en";
   const doc = quoteDoc(b, lang);
-  if (!doc.cruiseTotal) return { error: "Enter the cabin fare and save the confirmation first: there is no price to print yet." };
-  if (unpricedTravel(b).length) return { error: unpricedError(unpricedTravel(b)) };
+  const unready = noPriceYet(b, doc, "print");
+  if (unready) return { error: unready };
+  if (unpricedTravel(b).length) return { error: unpricedError(unpricedTravel(b), isIndividual(b.file)) };
   const facts = detailsFacts({ group, cabins: [] }, lang);
   const answer = pricePath(String(b.reply.id), lang);
   const who = [b.lead.first_name, b.lead.last_name].filter(Boolean).join(" ") || nameOf(b.reply) || "Guest";
@@ -1595,13 +1690,16 @@ router.get("/groups/:id/interests/:iid/price-preview", requireToken, async (req:
     if (!b) return res.status(404).json({ success: false, error: "That guest has not sent their choices yet." });
     const lang: Lang = b.lead.lang === "es" ? "es" : "en";
     const doc = quoteDoc(b, lang);
-    if (!doc.cruiseTotal) return res.status(409).json({ success: false, error: "Enter the cabin fare and save the confirmation first: there is no price to show yet." });
-    if (unpricedTravel(b).length) return res.status(409).json({ success: false, error: unpricedError(unpricedTravel(b)) });
+    const unready = noPriceYet(b, doc, "show");
+    if (unready) return res.status(409).json({ success: false, error: unready });
+    if (unpricedTravel(b).length) return res.status(409).json({ success: false, error: unpricedError(unpricedTravel(b), isIndividual(b.file)) });
+    const old = protectionStale(b);
+    if (old) return res.status(409).json({ success: false, error: old });
     const { data: group, error: ge } = await db().from("groups").select("*").eq("id", groupId).maybeSingle();
     if (ge) throw new Error(ge.message);
     if (!group) return res.status(404).json({ success: false, error: "Group not found" });
     const facts = detailsFacts({ group, cabins: [] }, lang);
-    const mail = priceEmail({ firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), pageUrl: "#" });
+    const mail = priceEmail({ individual: isIndividual(group), proposal: !!doc.proposal, noCruise: noCruise(group), news: nextNews(b), firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), pageUrl: "#" });
     return res.json({ success: true, subject: mail.subject, html: mail.html, to: (b.lead.email ?? b.reply.email ?? "").trim() });
   } catch (err) {
     return fail(req, res, err, "group price preview failed");
@@ -1619,8 +1717,11 @@ router.post("/groups/:id/interests/:iid/price-email", requireToken, async (req: 
     if (b.quote?.paperwork && b.quote.paperwork !== "booking") return res.status(409).json({ success: false, error: "The paperwork is already out to this guest." });
     const lang: Lang = b.lead.lang === "es" ? "es" : "en";
     const doc = quoteDoc(b, lang);
-    if (!doc.cruiseTotal) return res.status(409).json({ success: false, error: "Enter the cabin fare and save the confirmation first: there is no price to send yet." });
-    if (unpricedTravel(b).length) return res.status(409).json({ success: false, error: unpricedError(unpricedTravel(b)) });
+    const unready = noPriceYet(b, doc, "send");
+    if (unready) return res.status(409).json({ success: false, error: unready });
+    if (unpricedTravel(b).length) return res.status(409).json({ success: false, error: unpricedError(unpricedTravel(b), isIndividual(b.file)) });
+    const old = protectionStale(b);
+    if (old) return res.status(409).json({ success: false, error: old });
     const book = pricePath(iid, lang, "book"), changes = pricePath(iid, lang, "changes");
     if (!book || !changes) return res.status(409).json({ success: false, error: "The link key is not set on this box (GROUP_PII_KEY), so there is no link to send." });
     const { data: group, error: ge } = await db().from("groups").select("*").eq("id", groupId).maybeSingle();
@@ -1634,7 +1735,7 @@ router.post("/groups/:id/interests/:iid/price-email", requireToken, async (req: 
       await db().from("group_messages").insert({ group_id: groupId, traveler_id: b.lead.id, audience: "client", template: "price-confirmation", to_email: to, subject: null, status: "skipped", error: "held: this box only emails its test addresses" });
       sent = "held";
     } else {
-      const mail = priceEmail({ firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), pageUrl: `${publicSite()}${pricePath(iid, lang)}` });
+      const mail = priceEmail({ individual: isIndividual(group), proposal: !!doc.proposal, noCruise: noCruise(group), news: nextNews(b), firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), pageUrl: `${publicSite()}${pricePath(iid, lang)}` });
       const ok = await sendMail({ to, subject: mail.subject, html: mail.html, text: mail.text, fromName: BUSINESS.agentName, replyTo: BUSINESS.email });
       const at = new Date().toISOString();
       await db().from("group_messages").insert({ group_id: groupId, traveler_id: b.lead.id, audience: "client", template: "price-confirmation", to_email: to, subject: mail.subject, status: ok ? "sent" : "failed", sent_at: ok ? at : null, error: ok ? null : "mail sender refused or was unreachable" });
@@ -1642,6 +1743,8 @@ router.post("/groups/:id/interests/:iid/price-email", requireToken, async (req: 
     }
     const before = storedPrice(b.reply.quote);
     const price: PriceState = { ...before, sent, sent_at: new Date().toISOString(), approved_at: null, approved_how: null, changes_open: false, protection: null };
+    // what they are now shown is the new starting point; a send that did not go out showed them nothing, so it changes nothing here
+    if (isIndividual(group) && (sent === "sent" || sent === "held")) { price.seen = piecesOf(b); price.news = nextNews(b) ?? { updated: [], removed: [] }; price.unsent = []; }
     const { error } = await db().from("group_interests").update({ quote: { ...((b.reply.quote ?? {}) as Row), price }, updated_at: new Date().toISOString() }).eq("id", iid);
     if (error) throw new Error(error.message);
     await resolveActionsForSource("lead", `group-price-change-${iid}`, "done");
@@ -1661,7 +1764,7 @@ router.post("/groups/:id/interests/:iid/price-approved", requireToken, async (re
     if (!b) return res.status(404).json({ success: false, error: "That guest has not sent their choices yet." });
     const before = storedPrice(b.reply.quote);
     if (before.approved_at) return res.json({ success: true, price: before, already: true });
-    const price: PriceState = { ...before, approved_at: new Date().toISOString(), approved_how: "mark", changes_open: false };
+    const price: PriceState = { ...before, approved_at: new Date().toISOString(), approved_how: "mark", changes_open: false, ...(isIndividual(b.file) ? { seen: piecesOf(b), unsent: [] } : {}) };
     const { error } = await db().from("group_interests").update({ quote: { ...((b.reply.quote ?? {}) as Row), price }, updated_at: new Date().toISOString() }).eq("id", iid);
     if (error) throw new Error(error.message);
     await resolveActionsForSource("lead", `group-price-change-${iid}`, "done");
@@ -1686,8 +1789,10 @@ async function loadPrice(iid: unknown, key: unknown): Promise<{ b: BookingFile; 
   if (!group) return null;
   return { b, group, lang: b.lead.lang === "es" ? "es" : "en", price };
 }
-const priceState = (b: BookingFile, p: PriceState): "approved" | "changes" | "open" | "paperwork" =>
-  b.quote?.paperwork && b.quote.paperwork !== "booking" ? "paperwork" : p.approved_at ? "approved" : p.changes_open ? "changes" : "open";
+const priceState = (b: BookingFile, p: PriceState): "approved" | "changes" | "open" | "paperwork" | "updating" =>
+  b.quote?.paperwork && b.quote.paperwork !== "booking" ? "paperwork"
+    // an individual client's proposal that is not the one they were shown: no Book It until Mark emails it. Once the cruise is booked on their yes, the yes stands.
+    : isIndividual(b.file) && !p.changes_open && !(p.approved_at && b.cabin?.["status"] === "booked") && unsentOf(p.seen ?? null, piecesOf(b)).length ? "updating" : p.approved_at ? "approved" : p.changes_open ? "changes" : "open";
 
 router.get("/price-confirm/:iid/:key", async (req: Request, res: Response) => {
   try {
@@ -1699,7 +1804,7 @@ router.get("/price-confirm/:iid/:key", async (req: Request, res: Response) => {
     }
     const { b, group, lang, price } = loaded;
     const facts = detailsFacts({ group, cabins: [] }, lang);
-    return res.json({ success: true, firstName: firstWord(b.lead.first_name), label: facts.label, lang, doc: quoteDoc(b, lang), state: priceState(b, price), protection: price.protection?.key ?? null, sheet: sheetOf(b, lang), businessPhone: BUSINESS.phone, pdf: pdfPath(String(req.params["iid"])), video: insuranceVideo(lang) });
+    return res.json({ success: true, firstName: firstWord(b.lead.first_name), label: facts.label, lang, doc: quoteDoc(b, lang), state: priceState(b, price), protection: price.protection?.key ?? null, sheet: sheetOf(b, lang), businessPhone: BUSINESS.phone, pdf: pdfPath(String(req.params["iid"])), video: insuranceVideo(lang), individual: isIndividual(group), ...(isIndividual(group) ? { pieces: piecesOf(b).map((x) => ({ id: x.id, title: x.title })), news: price.news ?? null } : {}) });
   } catch (err) {
     return fail(req, res, err, "price confirm read failed");
   }
@@ -1753,6 +1858,7 @@ router.post("/price-confirm/:iid/:key", async (req: Request, res: Response) => {
     }
     if (action === "book") {
       if (state === "approved" || state === "paperwork") return res.json({ success: true, state, already: true });
+      if (state === "updating") return res.json({ success: true, state });   // Mark is changing it: the page says so, and nothing is approved
       // Mark 2026-11-10: when the quote offers travel protection, the guest picks one (a plan, their own policy, or none) with their "Book It"
       const offer = quoteDoc(b, "en").protection, stored = protectionPlans(b.lead.form_data);
       let picked: PriceState["protection"] = null, protectNote = "";
@@ -1797,30 +1903,33 @@ router.post("/price-confirm/:iid/:key", async (req: Request, res: Response) => {
         const shown = picked ? quoteDoc(b, lang).protection : null;
         const pickText = !picked || !shown ? null : picked.key === "own" ? shown.own : picked.key === "none" ? shown.none : ((p) => (p ? `${p.name}, ${p.price}` : null))(shown.plans.find((p) => p.key === picked!.key));
         const facts = detailsFacts({ group, cabins: [] }, lang);
-        const mail = decisionEmail({ firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), protection: pickText });
+        const mail = decisionEmail({ firstName: firstWord(b.lead.first_name), groupLabel: facts.label, hostNames: facts.hostNames, lang, publicSite: publicSite(), protection: pickText, noCruise: noCruise(group) });
         const ok = await sendMail({ to, subject: mail.subject, html: mail.html, text: mail.text, fromName: BUSINESS.agentName, replyTo: BUSINESS.email });
         await db().from("group_messages").insert({ ...row, subject: mail.subject, status: ok ? "sent" : "failed", sent_at: ok ? new Date().toISOString() : null, error: ok ? null : "mail sender refused or was unreachable" });
       })().catch((e: unknown) => logger.warn({ err: e instanceof Error ? e.message : String(e) }, "group details: the Book It confirmation email could not be sent"));
       void createAction({
         type: "lead", source_ref: `group-price-ok-${iid}`, title: `Price approved: book it · ${who}`, priority: "lead",
-        body: `${label} · ${who} tapped "Book It" on the price you sent.${protectNote} Do this: book it with the cruise line and the vendors, enter the confirmation numbers on the booking confirmation, then send the paperwork.`,
-        buttons: [{ label: "Open the booking confirmation", href: `/groups/${group.id}/booking/${iid}` }],
+        body: `${label} · ${who} tapped "Book It" on the price you sent.${protectNote} Do this: ${noCruise(group) ? "open the booking, press Sale, book each piece and type its confirmation number on it" : "book it with the cruise line and the vendors, enter the confirmation numbers on the booking confirmation"}, then send the paperwork.`,
+        buttons: [bookingButton(group, iid)],
       }).then(async (made) => { if (made.created) await resolveActionsForSource("lead", `group-price-change-${iid}`, "done"); })
         .catch((e: unknown) => logger.warn({ err: e instanceof Error ? e.message : String(e) }, "group details: the price approval could not be put on the list"));
       return;
     }
     if (action === "changes") {
       if (state === "paperwork") return res.status(409).json({ success: false, error: lang === "es" ? `Sus documentos ya salieron. Para cambiar algo, llame o escriba a Mark al ${BUSINESS.phone}.` : `Your paperwork is already out. To change anything, call or text Mark at ${BUSINESS.phone}.` });
-      const said = text(body["text"], 2000);
+      const own = isIndividual(group) ? readChanges(body, piecesOf(b), lang) : null;
+      if (own && !own.ok) return res.status(400).json({ success: false, error: own.error });
+      const said = own?.ok ? own.text : text(body["text"], 2000), items = own?.ok ? own.items : [];
       if (!said || said.length < 3) return res.status(400).json({ success: false, error: lang === "es" ? "Díganos qué desea cambiar." : "Please tell us what you would like changed." });
       const now = new Date().toISOString();
-      await save({ ...price, approved_at: null, approved_how: null, changes: [...price.changes, { at: now, text: said }].slice(-10), changes_open: true });
+      await save({ ...price, approved_at: null, approved_how: null, changes: [...price.changes, { at: now, text: said, ...(own?.ok && items.length ? { items, rest: own.rest } : {}) }].slice(-10), changes_open: true });
       res.json({ success: true, state: "changes" });
       await resolveActionsForSource("lead", `group-price-change-${iid}`, "done");   // a second request replaces the first on Mark's list
       void createAction({
         type: "lead", source_ref: `group-price-change-${iid}`, title: `Changes asked on the price · ${who}`, priority: "lead",
-        body: `${label} · ${who} tapped "I need changes" and wrote: "${said}". Do this: re-quote, update the booking confirmation, then email the price again.`,
-        buttons: [{ label: "Open the booking confirmation", href: `/groups/${group.id}/booking/${iid}` }],
+        body: isIndividual(group) ? `${label} · ${who} tapped "I need changes" and wrote:\n${said}\nDo this: open the booking, update each piece they named, then email the proposal again.`
+          : `${label} · ${who} tapped "I need changes" and wrote: "${said}". Do this: re-quote, update the booking confirmation, then email the price again.`,
+        buttons: [bookingButton(group, iid)],
       }).catch((e: unknown) => logger.warn({ err: e instanceof Error ? e.message : String(e) }, "group details: the change request could not be put on the list"));
       return;
     }

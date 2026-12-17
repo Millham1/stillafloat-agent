@@ -26,6 +26,7 @@ import { BUSINESS } from "./group-secure";
 import { ROOM_CLAUSE, ROOM_SENTENCE } from "./room-reasons";
 import { buildFacts, cabinPrices, formatDate, formatMoney, normalizeAnswers, pageLook, type Lang } from "./group-marketing";
 import { US_STATES } from "./address-lookup";
+import { noCruise, whereText } from "./no-cruise";
 
 export type { Lang };
 
@@ -111,7 +112,8 @@ export function detailsFacts(file: { group: Row; cabins: Row[] }, lang: Lang): D
   const lowest = facts.cabins.map((c) => c.depositPerPerson).filter((x): x is number => x !== null && x > 0).sort((a, b) => a - b)[0];
   const deposit = Number.isFinite(own) && own > 0 ? own : lowest ?? null;
   return {
-    label: look.label || String(g["name"] ?? ""),
+    // an individual booking has no group name for the client to read (its file name is Mark's own): it is called by its trip
+    label: noCruise(g) ? [whereText(g, lang), facts.sailDateText].filter(Boolean).join(", ") || (lang === "es" ? "su viaje" : "your trip") : g["booking_kind"] === "individual" ? [facts.ship, facts.sailDateText].filter(Boolean).join(", ") || (lang === "es" ? "su crucero" : "your cruise") : look.label || String(g["name"] ?? ""),
     ship: facts.ship,
     sailDateText: facts.sailDateText,
     returnDateText: facts.returnDateText,
@@ -507,7 +509,12 @@ export interface QuoteDoc {
   /** the cruise in plain lines when there is no matrix */
   cruise: Array<{ label: string; value: string }>;
   cruiseTotal: { label: string; value: string } | null;
-  travel: Array<{ title: string; value: string; details: string[] }>;
+  /** id: the piece of an individual client's proposal (lib/trip-proposal.ts) */
+  travel: Array<{ id?: string; title: string; value: string; details: string[] }>;
+  /** an individual client's cruise with other items beside it: called a proposal, not a quote */
+  proposal?: boolean;
+  /** a trip with no cruise (lib/no-cruise.ts): nothing about a ship or a cabin is printed */
+  noCruise?: boolean;
   tripTotal: { label: string; value: string } | null;
   /** travel protection Mark priced for this booking (Mark 2026-11-10); the guest picks one on the quote page. null when none is offered. */
   protection?: null | { head: string; lede: string; plans: Array<{ key: string; name: string; price: string; note: string | null; withTotal: { label: string; value: string } | null;
@@ -518,7 +525,32 @@ export interface QuoteDoc {
 }
 /** Mark 2026-11-12: "the email tells them the quote is ready and provide a link to the secured page." The email carries no figure and no Book It
  *  button: the quote, the travel protection choice, the PDF and the two answers are all on the guest's own private page (pageUrl). */
-export interface PriceInput extends MailBase { pageUrl: string }
+/** individual: the client asked Mark himself for the quote; there was no group page and no list of choices to speak of (Mark 2026-12-16). */
+export interface PriceInput extends MailBase { pageUrl: string; individual?: boolean; proposal?: boolean; noCruise?: boolean; news?: { updated: Array<{ title: string }>; removed: string[] } | null }
+/** The same letter for a trip in several pieces (Mark 2026-12-16: "present a proposal"), and for one he has changed. First drafts for Mark to read. */
+const PRICE_PROPOSAL = {
+  en: { subject: (label: string) => `Your trip proposal from Mark… ${label}`, title: "Your trip proposal is ready!", open: "See my proposal",
+    p1: "I put your whole trip together in one proposal: the cruise and everything that goes with it. It is ready on your private page.",
+    p2: "On that page you can read every piece and its price, choose your travel protection, download the whole proposal as a PDF, and tap Book It or I need changes. Changes go piece by piece: tick the one you want changed and say how.",
+    footer: (label: string) => `This email is about the trip proposal Mark prepared for you: ${label}. Not you? Reply and we will take you off the list.` },
+  es: { subject: (label: string) => `Su propuesta de viaje de Mark… ${label}`, title: "¡Su propuesta de viaje está lista!", open: "Ver mi propuesta",
+    p1: "Reuní todo su viaje en una sola propuesta: el crucero y todo lo que lo acompaña. Está lista en su página privada.",
+    p2: "En esa página puede ver cada parte y su precio, elegir su protección de viaje, descargar la propuesta completa en PDF y tocar Reservar o Necesito cambios. Los cambios van parte por parte: marque la que quiere cambiar y diga cómo.",
+    footer: (label: string) => `Este correo es sobre la propuesta de viaje que Mark le preparó: ${label}. ¿No fue usted? Responda y le quitamos de la lista.` },
+} as const;
+/** A trip with no cruise on it (Mark 2026-12-16). First drafts for Mark to read. */
+const PRICE_TRIP = {
+  en: { p1: "I put your whole trip together in one proposal, and it is ready on your private page.", close: "Travel smarter, laugh more!" },
+  es: { p1: "Reuní todo su viaje en una sola propuesta, y está lista en su página privada.", close: "Viaje con inteligencia, ¡y ría más!" },
+} as const;
+const PRICE_NEWS = {
+  en: { subject: (p: boolean, label: string) => `Your updated ${p ? "proposal" : "quote"} from Mark… ${label}`, title: (p: boolean) => `Your updated ${p ? "proposal" : "quote"} is ready!`, p1: (p: boolean) => `I updated your ${p ? "proposal" : "quote"}, and the new one is ready on your private page.`, changed: "What changed", out: "Taken out" },
+  es: { subject: (p: boolean, label: string) => `Su ${p ? "propuesta actualizada" : "cotización actualizada"} de Mark… ${label}`, title: (p: boolean) => `¡Su ${p ? "propuesta actualizada" : "cotización actualizada"} está lista!`, p1: (p: boolean) => `Actualicé su ${p ? "propuesta" : "cotización"}, y la nueva está lista en su página privada.`, changed: "Lo que cambió", out: "Ya no incluye" },
+} as const;
+const PRICE_INDIVIDUAL = {
+  en: { p1: "I priced your cruise with the cruise line, and your quote is ready on your private page.", footer: (label: string) => `This email is about the quote Mark prepared for you: ${label}. Not you? Reply and we will take you off the list.` },
+  es: { p1: "Coticé su crucero con la naviera, y su cotización está lista en su página privada.", footer: (label: string) => `Este correo es sobre la cotización que Mark le preparó: ${label}. ¿No fue usted? Responda y le quitamos de la lista.` },
+} as const;
 const PRICE = {
   en: {
     subject: (label: string) => `Your quote from Mark… ${label}`,
@@ -592,13 +624,17 @@ function quoteText(d: QuoteDoc): string {
 }
 
 export function priceEmail(i: PriceInput): { subject: string; html: string; text: string } {
-  const T = PRICE[i.lang];
+  const base = i.individual ? { ...PRICE[i.lang], ...PRICE_INDIVIDUAL[i.lang], ...(i.proposal ? PRICE_PROPOSAL[i.lang] : {}), ...(i.noCruise ? PRICE_TRIP[i.lang] : {}) } : PRICE[i.lang];
+  const N = PRICE_NEWS[i.lang], own = !!i.proposal;
+  const T = i.individual && i.news ? { ...base, subject: (label: string) => N.subject(own, label), title: N.title(own), p1: N.p1(own) } : base;
+  // what is new, by name and never by price (the email carries no figure)
+  const news = i.individual && i.news ? [i.news.updated.length ? `${N.changed}: ${i.news.updated.map((x) => x.title).join("; ")}.` : "", i.news.removed.length ? `${N.out}: ${i.news.removed.join("; ")}.` : ""].filter(Boolean) : [];
   const first = i.firstName.trim(), label = i.groupLabel.trim();
   const sign = "Mark";   // Mark 2026-11-10: "this is a quote from me, not Mark and Ceci"
-  const text = [T.hi(first), T.p1, `${T.open}: ${i.pageUrl}`, T.p2, T.note, T.close, sign, `${BUSINESS.legalName}\n${T.footer(label)}\n${SELLER_OF_TRAVEL}`].join("\n\n") + "\n";
+  const text = [T.hi(first), T.p1, ...news, `${T.open}: ${i.pageUrl}`, T.p2, T.note, T.close, sign, `${BUSINESS.legalName}\n${T.footer(label)}\n${SELLER_OF_TRAVEL}`].join("\n\n") + "\n";
   const pill = "display:inline-block;font-weight:bold;border-radius:999px;padding:14px 28px;text-decoration:none;font-size:20px;font-family:Arial,Helvetica,sans-serif";
   const button = `<a href="${esc(i.pageUrl)}" style="${pill};background:#f5c33b;color:#07183f;border:2px solid #f5c33b">${esc(T.open)}</a>`;
-  const body = [para(esc(T.hi(first))), para(esc(T.p1)), para(button), para(esc(T.p2)), para(esc(T.note)), para(esc(T.close))].join("\n    ");
+  const body = [para(esc(T.hi(first))), para(esc(T.p1)), ...news.map((x) => para(esc(x))), para(button), para(esc(T.p2)), para(esc(T.note)), para(esc(T.close))].join("\n    ");
   return { subject: T.subject(label), html: mailFrame(i, T.title, body, T.footer(label), { sign, cornerstone: true }), text };
 }
 
@@ -606,7 +642,7 @@ export function priceEmail(i: PriceInput): { subject: string; html: string; text
 // "a confirmation email needs to go to the client once they hit 'book it' telling them I have their decision and that the paperwork will arrive
 // within 24 hours." From Mark alone, with the Cornerstone logo and the Seller of Travel numbers (a business letter, like the quote). It names the
 // travel protection they picked when the quote offered one. The wording is a first draft for Mark to read.
-export interface DecisionInput extends MailBase { groupLabel: string; protection: string | null }
+export interface DecisionInput extends MailBase { groupLabel: string; protection: string | null; noCruise?: boolean }
 const DECISION = {
   en: {
     subject: (label: string) => `I have your decision… ${label}`,
@@ -634,7 +670,7 @@ const DECISION = {
 export function decisionEmail(i: DecisionInput): { subject: string; html: string; text: string } {
   const T = DECISION[i.lang];
   const first = i.firstName.trim(), label = i.groupLabel.trim(), sign = "Mark";
-  const parts = [T.hi(first), T.p1, ...(i.protection ? [T.protect(i.protection)] : []), T.p2, T.p3(BUSINESS.phone), T.close];
+  const parts = [T.hi(first), T.p1, ...(i.protection ? [T.protect(i.protection)] : []), T.p2, T.p3(BUSINESS.phone), i.noCruise ? PRICE_TRIP[i.lang].close : T.close];
   const text = [...parts, sign, `${BUSINESS.legalName}\n${T.footer(label)}\n${SELLER_OF_TRAVEL}`].join("\n\n") + "\n";
   return { subject: T.subject(label), html: mailFrame(i, T.title, parts.map((x) => para(esc(x))).join("\n    "), T.footer(label), { sign, cornerstone: true }), text };
 }

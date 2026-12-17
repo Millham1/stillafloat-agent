@@ -17,6 +17,7 @@
 // Everything in this file is pure (no I/O) and unit-tested.
 
 import { BUSINESS } from "./group-secure";
+import { noCruise, whereText } from "./no-cruise";
 
 export type Lang = "en" | "es";
 type Row = Record<string, any>;
@@ -216,6 +217,8 @@ export function pageLabel(answers: Record<string, string | boolean>): string | n
 /** The group's name as guests see it on every page and email (Mark 2026-10-26): the page label ("Friends and Family 2027"), else the file's name. */
 export function guestGroupName(group: { name?: unknown; marketing?: unknown }): string {
   const m = group.marketing && typeof group.marketing === "object" ? (group.marketing as Record<string, string | boolean>) : {};
+  // a client's trip with no cruise is called by where it goes: the file's name is Mark's own
+  if (noCruise(group)) return pageLabel(m) ?? (whereText(group) || "your trip");
   return pageLabel(m) ?? (typeof group.name === "string" ? group.name : "");
 }
 

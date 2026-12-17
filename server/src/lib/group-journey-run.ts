@@ -75,7 +75,7 @@ export interface RunDeps {
   /** GROUP_FORMS_MAIL_ALLOW. */
   allow: string | undefined;
   send: (m: { to: string; subject: string; html: string; text: string }) => Promise<boolean>;
-  requestApproval: (a: { groupId: string; groupName: string; kind: MilestoneKind; count: number }) => Promise<void>;
+  requestApproval: (a: { groupId: string; groupName: string; kind: MilestoneKind; count: number; individual?: boolean }) => Promise<void>;
   clearApproval: (groupId: string, kinds: string[]) => Promise<void>;
   warn: (obj: Row, msg: string) => void;
 }
@@ -228,7 +228,7 @@ export async function tick(deps: RunDeps, only?: { groupId: string }): Promise<T
       for (const [kind, w] of waiting) {
         out.waiting.push({ group: guestGroupName(input.group) || id, kind, reason: w.reason, count: w.count });
         if (w.reason.includes("not approved")) {
-          await deps.requestApproval({ groupId: id, groupName: guestGroupName(input.group), kind, count: w.count })
+          await deps.requestApproval({ groupId: id, groupName: guestGroupName(input.group), kind, count: w.count, ...(input.group.booking_kind === "individual" ? { individual: true } : {}) })
             .catch((e: unknown) => deps.warn({ err: errText(e) }, "group journey: the approval request could not be filed"));
         }
       }

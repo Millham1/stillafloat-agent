@@ -10,7 +10,7 @@ import type { QuoteDoc } from "./group-details";
 
 export interface QuoteSheet {
   bookingNumber: string | null; optionUntil: { day: string; text: string } | null;
-  trip: { line: string | null; ship: string | null; from: string | null; nights: number | null; departs: string | null; returns: string | null; stops: Array<{ weekday: string; date: string; port: string; arrive: string | null; depart: string | null }> };
+  trip: { /** where a trip with no cruise goes */ where?: string | null; line: string | null; ship: string | null; from: string | null; nights: number | null; departs: string | null; returns: string | null; stops: Array<{ weekday: string; date: string; port: string; arrive: string | null; depart: string | null }> };
   cabin: { number: string | null; deck: string | null; type: string | null };
   travelers: Array<{ name: string; lead: boolean; items: string[] }>;
 }
@@ -36,20 +36,20 @@ const M = 56;
 
 const WORDS = {
   en: {
-    title: "Your quote", for: "Prepared for", group: "Trip", date: "Quoted on", from: "From",
+    title: "Your quote", proposal: "Your trip proposal", openProposal: "Open my proposal page", for: "Prepared for", group: "Trip", date: "Quoted on", from: "From",
     booking: "Booking number", none: "Not assigned yet", held: "Cabin held until", hTrip: "Trip details", hBooking: "Booking details", hPay: "Payment details",
     ship: "Ship", departure: "Departure", ret: "Return", duration: "Duration", nights: (n: number) => `${n} nights`, room: "Stateroom", deck: "deck", items: "Additional items",
-    cols: ["Day", "Date", "Port", "Arrival", "Departure"],
+    cols: ["Day", "Date", "Port", "Arrival", "Departure"], where: "Where", starts: "Starts", ends: "Ends", travelers: "Travelers",
     note: "These are the prices quoted on the date above; they can change until the booking is made. This document charges nothing and books nothing.",
     answer: "To choose your travel protection, book it or ask for changes:", open: "Open my quote page",
     call: (phone: string) => `Questions? Call or text Mark at ${phone}.`,
     with: "with",
   },
   es: {
-    title: "Su cotización", for: "Preparada para", group: "Viaje", date: "Cotizada el", from: "De",
+    title: "Su cotización", proposal: "Su propuesta de viaje", openProposal: "Abrir la página de mi propuesta", for: "Preparada para", group: "Viaje", date: "Cotizada el", from: "De",
     booking: "Número de reserva", none: "Aún sin asignar", held: "Cabina apartada hasta el", hTrip: "Detalles del viaje", hBooking: "Detalles de la reserva", hPay: "Detalles de pago",
     ship: "Barco", departure: "Salida", ret: "Regreso", duration: "Duración", nights: (n: number) => `${n} noches`, room: "Cabina", deck: "cubierta", items: "Adicionales",
-    cols: ["Día", "Fecha", "Puerto", "Llegada", "Salida"],
+    cols: ["Día", "Fecha", "Puerto", "Llegada", "Salida"], where: "Destino", starts: "Empieza", ends: "Termina", travelers: "Viajeros",
     note: "Estos son los precios cotizados en la fecha indicada; pueden cambiar hasta que se haga la reserva. Este documento no cobra ni reserva nada.",
     answer: "Para elegir su protección de viaje, reservar o pedir cambios:", open: "Abrir la página de mi cotización",
     call: (phone: string) => `¿Preguntas? Llame o escriba a Mark al ${phone}.`,
@@ -59,7 +59,7 @@ const WORDS = {
 
 export function renderQuotePdf(i: QuotePdfInput): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const W = WORDS[i.lang], d = i.doc;
+    const d = i.doc, W = d.proposal ? { ...WORDS[i.lang], title: WORDS[i.lang].proposal, open: WORDS[i.lang].openProposal } : WORDS[i.lang];
     const pdf = new PDFDocument({ size: "LETTER", margins: { top: M, bottom: M, left: M, right: M }, info: { Title: `${W.title}: ${i.groupLabel}`, Author: i.businessName } });
     const chunks: Buffer[] = [];
     pdf.on("data", (c: Buffer) => chunks.push(c));
@@ -125,7 +125,14 @@ export function renderQuotePdf(i: QuotePdfInput): Promise<Buffer> {
     };
 
     // ── the two facts on top: the booking number, and how long the cabin is held ──
-    if (sh) {
+    if (sh && d.noCruise) {
+      // a trip with no cruise: where, when and who; each piece carries its own details below
+      head(W.hTrip);
+      kv(W.where, sh.trip.where);
+      kv(W.starts, sh.trip.departs);
+      kv(W.ends, sh.trip.returns);
+      kv(W.travelers, sh.travelers.map((t) => t.name).join(", "));
+    } else if (sh) {
       pdf.moveDown(0.8);
       const y = pdf.y, half = (width - 24) / 2;
       pdf.moveTo(M, y).lineTo(M + half, y).strokeColor(NAVY).lineWidth(2).stroke();

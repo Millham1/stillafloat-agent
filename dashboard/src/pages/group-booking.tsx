@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { SupplierQuotes, type QuotePiece } from "@/components/supplier-quotes";
 import { ask, askTyped } from "@/components/confirm";
 import { Link, useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,20 @@ import { useToast } from "@/hooks/use-toast";
 type TripLine = { kind: string; direction: string | null; provider: string | null; from_place: string | null; to_place: string | null; starts_at: string | null; ends_at: string | null; label: string; confirmation: string | null; price: number | string | null; pkg?: Pkg | null;
   // Mark 2026-11-12: a vendor quotes most travel per person. "person": the box holds the price for one traveler and the booking pays it once each;
   // "booking": one figure for everybody. The server keeps both the price as quoted and the booking's amount.
-  per?: "person" | "booking"; unit_price?: number | null };
+  per?: "person" | "booking"; unit_price?: number | null;
+  // an individual client's proposal (Mark 2026-12-16): each item is a piece with its own id, a name (an event, another item) and what the client reads about it
+  id?: string; name?: string | null; about?: string | null; source?: string };
+// The pieces Mark can add to an individual client's proposal, and the boxes each one asks for. A box with no label here is not shown for that kind.
+type PieceForm = { add: string; provider: string; from: string; to?: string; start: string; end?: string; name?: string; about: string; when?: boolean; per: "person" | "booking" };
+const PIECES: Record<string, PieceForm> = {
+  flight: { add: "Flight", provider: "Airline", from: "From", to: "To", start: "Date", end: "Coming back (round trip)", about: "Flight numbers, times, class, bags", when: true, per: "person" },
+  hotel: { add: "Hotel", provider: "Hotel", from: "City", start: "Check in", end: "Check out", about: "Room type, beds, breakfast, parking", when: true, per: "booking" },
+  transfer: { add: "Transfer", provider: "Company", from: "From", to: "To", start: "Date", about: "Pick-up time, private or shared", when: true, per: "person" },
+  car: { add: "Car rental", provider: "Company", from: "Pick up at", to: "Return to", start: "Pick-up date", end: "Return date", about: "Size of car, times, what is included", per: "booking" },
+  ticket: { add: "Event tickets", name: "Event", provider: "Bought from (the client does not see this)", from: "Venue", start: "Date", about: "Time, seats, how many tickets", per: "person" },
+  package: { add: "Air and hotel package", provider: "", from: "", start: "", about: "", per: "person" },
+  other: { add: "Something else", name: "What it is", provider: "Company", from: "Where", start: "Date", end: "Last day, if more than one", about: "What the client should know", per: "booking" },
+};
 // Mark 2026-11-12 ("I need information at my fingertips"): everything about the customer in one block, for the booking's first screen
 type Review = {
   travelers: Array<{ name: string; dob: string | null; age: number | null; lead: boolean }>; email: string | null; phone: string | null; lang: "en" | "es"; home: string | null; note: string | null;
@@ -37,10 +51,11 @@ type Plan = { name: string; price: string; party: boolean; line: boolean };
 type GuestPrice = { name: string; cruise: number; packaging: number; addons: number; insurance: number; taxes: number; total: number | null; items: string[] };
 type Cabin = { id: string; cabin_num: string | null; deck: string | null; category: string | null; status: string; booking_number: string | null; price_total: number | null; deposit_amount: number | null };
 export type Booking = {
-  success: boolean; guest: { name: string; email: string | null }; review?: Review; guestPage?: string | null;
+  success: boolean; /** a trip with no cruise on it (an individual booking only), and where it goes as Mark types it */ noCruise?: boolean; places?: string | null;
+  guest: { name: string; email: string | null }; review?: Review; guestPage?: string | null;
   // the booking's facts as the cruise line's confirmation lays them out, and the money as the guest's quote prints it (Mark 2026-11-12)
   sheet?: { bookingNumber: string | null; optionUntil: { day: string; text: string } | null;
-    trip: { line: string | null; ship: string | null; from: string | null; nights: number | null; departs: string | null; returns: string | null; stops: Array<{ weekday: string; date: string; port: string; arrive: string | null; depart: string | null }> };
+    trip: { where?: string | null; line: string | null; ship: string | null; from: string | null; nights: number | null; departs: string | null; returns: string | null; stops: Array<{ weekday: string; date: string; port: string; arrive: string | null; depart: string | null }> };
     cabin: { number: string | null; deck: string | null; type: string | null }; travelers: Array<{ name: string; lead: boolean; items: string[] }> };
   doc?: { matrix: null | { names: string[]; rows: Array<{ label: string; values: string[]; strong?: boolean }> }; cruise: Array<{ label: string; value: string }>; cruiseTotal: { label: string; value: string } | null;
     travel: Array<{ title: string; value: string; details: string[] }>; tripTotal: { label: string; value: string } | null };
@@ -50,6 +65,8 @@ export type Booking = {
   // the Allianz quote the agent fetched for this trip: each plan with its one price for the party
   allianz?: null | { on?: "mac" | "box"; status: "pending" | "ready" | "unavailable"; requested_at: string; quoted_at: string | null; plans: Array<{ name: string; total: number }>; hidden?: number; reason: string | null; travelers: number | null; trip_cost: number | null };
   protectionOnFile?: Array<{ name: string; per_person: number; line: boolean }>;
+  // an individual client's proposal: what they asked to change on each piece, what they have not been shown yet, a protection price gone out of date
+  proposal?: { asked: Array<{ id: string; title: string; text: string; done: boolean }>; said: string; unsent: string[]; stale: string | null };
   price?: { protection?: { key: string; label: string } | null; sent: string | null; sent_at: string | null; approved_at: string | null; approved_how: "guest" | "mark" | null; changes: Array<{ at: string; text: string }>; changes_open: boolean };
   quote: { category: string; party: number; total: string; deposit: string | null } | null;
   paperwork: string; cabin: Cabin | null; trip: TripLine[]; extras: Array<{ name: string; total: number }>; totals: { cabin: number | null; extras: number; cruise: number | null; travel: number | null; trip: number | null }; needs: Record<string, boolean>; missing: string[]; ready: boolean; fills: Array<{ label: string; value: string }>;
@@ -76,7 +93,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 // The booking is one page of its own with a tab per piece of work (one piece on screen at a time), and the save bar never leaves the bottom of the screen.
 export type BookingTab = "summary" | "cruise" | "travel" | "protection" | "quote" | "paperwork";
 
-export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: string; iid: string; initialTab?: BookingTab; stage?: BookingStage | null }) {
+// individual (Mark 2026-12-16): the same quote screen inside an individual booking on My Bookings. There the new quote is dropped on the booking, the
+// documents go out from its Send box, and it is closed rather than deleted, so those three are not offered a second time here. onChanged tells the page.
+export function BookingForm({ groupId, iid, initialTab, stage, individual = false, status, onChanged }: { groupId: string; iid: string; initialTab?: BookingTab; stage?: BookingStage | null; individual?: boolean; status?: string; onChanged?: () => void }) {
   const guest = { id: iid };
   const [, go] = useLocation();
   // Mark 2026-11-13: "the summary should be closed. If I want to see it I will select it": a booking opens with every tab closed (status, steps and
@@ -87,7 +106,12 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
   // Mark 2026-11-13 (opening the Cruise tab into a form of boxes: "the presentation is wrong. we fixed this yesterday"): every detail tab opens as a
   // clean read page in the confirmation layout, like the Summary. The boxes appear only after "Edit" on that tab.
   const [editing, setEditing] = useState<BookingTab | null>(null);
-  const openEdit = (t: BookingTab) => { setTab(t); setEditing(t); };
+  // one piece of a proposal is opened at a time; null shows them all
+  const [only, setOnly] = useState<string | null>(null);
+  // the supplier's PDF the open piece was just filled from, and what to check on it
+  const [from, setFrom] = useState<{ piece: string; file: string; notes: string[] } | null>(null);
+  const openEdit = (t: BookingTab) => { setTab(t); setOnly(null); setEditing(individual && t === "travel" ? null : t); };   // a proposal's pieces each have their own Edit
+  const openPiece = (id: string) => { if (id === "cruise") { openEdit("cruise"); return; } setTab("travel"); setOnly(id); setEditing("travel"); };
   const qc = useQueryClient();
   const { toast } = useToast();
   const key = ["group-booking", groupId, guest.id];
@@ -106,11 +130,12 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
   const [allianzStop, setAllianzStop] = useState<string | null>(null);   // every hook sits above the early returns below
   // Mark 2026-11-10: a button that cannot go ahead SAYS what has to be done first, in red beside it, when it is pressed. No silent grey buttons.
   const [stop, setStop] = useState<{ at: "price" | "paperwork"; text: string } | null>(null);
-  const UNSAVED = 'The current quote has not been saved. Press "Save the confirmation" at the bottom of the screen, then press this again.';
+  const UNSAVED = individual ? 'There are changes that are not saved. Press "Save" at the bottom of the screen, then press this again.' : 'The current quote has not been saved. Press "Save the confirmation" at the bottom of the screen, then press this again.';
   const [preview, setPreview] = useState<{ html: string; subject: string; to: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   // Mark 2026-11-14: the day the cruise line holds the cabin until, typed here when it differs from the uploaded quote's (yyyy-mm-dd)
   const [hold, setHold] = useState("");
+  const [places, setPlaces] = useState("");   // a trip with no cruise: where they are going
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!data || dirty) return;   // a refresh never overwrites what is typed and not yet saved
@@ -119,14 +144,14 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
     setTrip(data.trip.map((r) => (r.per === "person" ? { ...r, price: r.unit_price ?? r.price } : r)));   // a per-person line shows the price for one traveler
     setExtras((data.extras ?? []).map((x) => ({ name: x.name, total: String(x.total) })));
     setGuestPrices(data.guestPrices ?? []);
-    setHold(data.sheet?.optionUntil?.day ?? "");
+    setHold(data.sheet?.optionUntil?.day ?? ""); setPlaces(data.places ?? "");
     setPlans((data.protection ?? []).map((x) => ({ name: x.name, price: String(x.total ?? x.per_person ?? ""), party: x.total != null, line: x.line })));
     setDirty(false);
     // Mark 2026-11-10: the quote's add-ons (the dining and drink packages) belong in the Cruise extras section. When the quote has been read with
     // add-ons and this booking has no extras saved yet, the section fills from the quote by itself (unsaved, for Mark to check), with no button to press.
     const read = data.carrier?.status === "ready" ? data.carrier.read : null;
     if (data.paperwork === "booking" && (data.extras ?? []).length === 0 && read && read.addons.length > 0) fillFromRead(true);
-  }, [data?.cabin, data?.trip, data?.extras, data?.carrier, data?.protection]);
+  }, [data?.cabin, data?.trip, data?.extras, data?.carrier, data?.protection, data?.places]);
   // The cruise line's quote has been read: its figures go into the form, unsaved, for Mark to check.
   const fillFromRead = (force = false) => {
     const r = data?.carrier?.status === "ready" ? data.carrier.read : null;
@@ -147,10 +172,23 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
 
   if (isLoading) return <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>;
   if (error || !data) return <p className="px-4 py-3 text-sm text-destructive">Could not load this booking: {(error as Error)?.message}</p>;
-  const sent = data.paperwork !== "booking";
+  const sent = data.paperwork !== "booking", none = !!data.noCruise;
 
   const setC = (k: string, v: string) => { setCabin((c) => ({ ...c, [k]: v })); setDirty(true); };
   const setT = (i: number, k: keyof TripLine, v: string) => { setTrip((t) => t.map((r, j) => (j === i ? { ...r, [k]: v || null } : r))); setDirty(true); };
+  const addPiece = (kind: string) => {
+    const id = crypto.randomUUID();
+    setTrip((t) => [...t, { id, kind, direction: none ? "trip" : "pre", provider: null, from_place: null, to_place: null, starts_at: null, ends_at: null, label: PIECES[kind]!.add, name: null, about: null, confirmation: null, price: null, per: PIECES[kind]!.per, ...(kind === "package" ? { pkg: { ...NO_PKG } } : {}) }]);
+    setDirty(true); openPiece(id);
+  };
+  // a supplier's PDF fills a piece: a new one, or one already on the proposal, which keeps its place (and the client's request) and takes the new facts
+  const fillPiece = (p: QuotePiece, q: { quote: string; n: number; file: string }, replace: string | null) => {
+    const id = replace ?? crypto.randomUUID();
+    const line: TripLine = { id, kind: p.kind, direction: none ? "trip" : p.direction, provider: p.provider, from_place: p.from_place, to_place: p.to_place, starts_at: p.starts_at, ends_at: p.ends_at, label: PIECES[p.kind]?.add ?? p.kind,
+      name: p.name, about: p.about, confirmation: p.confirmation, price: p.price, per: p.per, source: `${q.quote}:${q.n}`, ...(p.kind === "package" ? { pkg: { ...NO_PKG, ...(p.pkg as Partial<Pkg> | undefined) } } : {}) };
+    setTrip((t) => (replace ? t.map((r) => (r.id === replace ? line : r)) : [...t, line]));
+    setFrom({ piece: id, file: q.file, notes: p.notes }); setDirty(true); openPiece(id);
+  };
   const addLine = (kind: string) => { setTrip((t) => [...t, { kind, direction: "pre", provider: null, from_place: null, to_place: null, starts_at: null, ends_at: null, label: kind === "flight" ? "Flight" : kind === "hotel" ? "Hotel" : kind === "package" ? "Package" : "Transfer", confirmation: null, price: null, per: kind === "hotel" ? "booking" : "person", ...(kind === "package" ? { pkg: { ...NO_PKG } } : {}) }]); setDirty(true); };
   const setP = (i: number, k: keyof Pkg, v: string | boolean | null) => { setTrip((t) => t.map((r, j) => (j === i ? { ...r, pkg: { ...NO_PKG, ...(r.pkg ?? {}), [k]: v === "" ? null : v } } : r))); setDirty(true); };
   const setPl = (i: number, patch: Partial<Plan>) => { setPlans((x) => x.map((r, j) => (j === i ? { ...r, ...patch } : r))); setDirty(true); };
@@ -173,8 +211,36 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
   );
   const perMath = (r: TripLine) => (String(r.price ?? "").trim() === "" ? null
     : <p className="text-sm">{r.per === "person" ? <>{usd(amount(r.price))} per person × {party} traveler{party === 1 ? "" : "s"} = <b>{usd(lineAmount(r))} for the booking</b></> : <><b>{usd(lineAmount(r))} for the booking</b> ({party} traveler{party === 1 ? "" : "s"} together)</>}</p>);
+  const removePiece = (i: number) => { setTrip((t) => t.filter((_, j) => j !== i)); setOnly(null); setDirty(true); };
+  // one piece of an individual client's proposal: only the boxes its kind needs
+  const pieceForm = (r: TripLine, i: number) => {
+    const F = PIECES[r.kind] ?? PIECES["other"]!, big = "w-full border rounded px-3 py-2 text-base bg-card", noPrice = r.price === null || String(r.price).trim() === "";
+    const box = (label: string, k: "name" | "provider" | "from_place" | "to_place" | "confirmation") => <label className="block text-base">{label}<input className={`${big} mt-1`} value={r[k] ?? ""} onChange={(e) => setT(i, k, e.target.value)} disabled={sent} /></label>;
+    const date = (label: string, k: "starts_at" | "ends_at") => <label className="block text-base">{label}<input type="date" className={`${big} mt-1`} value={day(r[k])} onChange={(e) => setT(i, k, e.target.value)} disabled={sent} /></label>;
+    return (
+      <div key={r.id ?? i} className="border rounded-md p-4 space-y-4" data-testid="piece-form">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-lg font-bold">{F.add}</p>
+          {!sent && <button className={actBtn} onClick={() => removePiece(i)}><Trash2 className="w-4 h-4" /> Take it out</button>}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {F.name && box(F.name, "name")}{box(F.provider, "provider")}{box(F.from, "from_place")}{F.to && box(F.to, "to_place")}
+          {date(F.start, "starts_at")}{F.end && date(F.end, "ends_at")}
+          {F.when && !none && <label className="block text-base">Before or after the cruise<select className={`${big} mt-1`} value={r.direction ?? "pre"} onChange={(e) => setT(i, "direction", e.target.value)} disabled={sent}><option value="pre">Before the cruise</option><option value="post">After the cruise</option></select></label>}
+        </div>
+        <label className="block text-base">Details for the client<textarea className={`${big} mt-1`} rows={3} maxLength={600} placeholder={F.about} value={r.about ?? ""} onChange={(e) => setT(i, "about", e.target.value)} disabled={sent} /></label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label className="block text-base">Price ($){noPrice && <span className="ml-2 font-semibold text-red-500">needed</span>}<input className={`${big} mt-1 ${noPrice ? "border-red-500" : ""}`} inputMode="decimal" value={r.price ?? ""} onChange={(e) => setT(i, "price", e.target.value)} disabled={sent} /></label>
+          <label className="block text-base">The price is<select className={`${big} mt-1`} value={r.per === "person" ? "person" : "booking"} onChange={(e) => { setTrip((t) => t.map((x, j) => (j === i ? { ...x, per: e.target.value === "person" ? "person" : "booking" } : x))); setDirty(true); }} disabled={sent}><option value="person">per person</option><option value="booking">for everyone together</option></select></label>
+          {box("Confirmation number, once booked", "confirmation")}
+        </div>
+        {perMath(r)}
+      </div>
+    );
+  };
   const quoteTotal = data.carrier?.status === "ready" ? data.carrier.read?.booking_total ?? null : null;
   const price = data.price, approved = !!price?.approved_at;
+  const word = individual && (none || data.trip.length) ? "proposal" : "quote";
   const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
   // Mark 2026-11-12: "we need to build it into a PDF for download"
@@ -221,8 +287,8 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
   const onFile = (data.protectionOnFile ?? []).filter((q) => q.line || data.allianz?.status !== "ready");
   const actBtn = "text-base px-4 py-2.5 rounded-md border bg-card hover:bg-muted/40 disabled:opacity-50 inline-flex items-center gap-2";
   const TABS: Array<{ key: BookingTab; label: string }> = [
-    { key: "summary", label: "Summary" }, { key: "cruise", label: "Cruise" }, { key: "travel", label: "Flights, hotels, transfers" }, { key: "protection", label: "Travel protection" },
-    { key: "paperwork", label: "Paperwork" },
+    { key: "summary", label: "Summary" }, ...(none ? [] : [{ key: "cruise" as const, label: "Cruise" }]), { key: "travel", label: individual ? "Flights, hotels, extras" : "Flights, hotels, transfers" }, { key: "protection", label: "Travel protection" },
+    ...(individual ? [] : [{ key: "paperwork" as const, label: "Paperwork" }]),
   ];
   // what each tab still needs, in a word beside its name (red when it stops the quote)
   const tabNote = (k: BookingTab): { text: string; bad?: boolean } | null => {
@@ -248,18 +314,21 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
     setBusy(true);
     try {
       const clean = (v: unknown) => (v === null || v === "" ? null : String(v).replace(/[$,\s]/g, ""));
-      const body: Record<string, unknown> = { guest_prices: guestPrices, ...(hold !== (data.sheet?.optionUntil?.day ?? "") ? { option_until: hold } : {}), trip: trip.map((r) => ({ ...r, price: clean(r.price) })), extras: extras.filter((x) => x.name.trim() || x.total.trim()).map((x) => ({ name: x.name.trim(), total: clean(x.total) })),
+      const body: Record<string, unknown> = { guest_prices: guestPrices, ...(hold !== (data.sheet?.optionUntil?.day ?? "") ? { option_until: hold } : {}), trip: trip.map((r) => ({ ...r, price: clean(r.price) })), ...(none ? { places } : {}), extras: extras.filter((x) => x.name.trim() || x.total.trim()).map((x) => ({ name: x.name.trim(), total: clean(x.total) })),
         protection: plans.filter((x) => x.name.trim() || x.price.trim()).map((x) => ({ name: x.name.trim(), ...(x.party ? { total: clean(x.price) } : { per_person: clean(x.price) }), line: x.line })) };
       // the cabin row keeps the whole cruise price: the cabin fare and the cruise line's extras together
-      if (data.cabin) { const { fare, ...rest } = cabin; body["cabin"] = { ...rest, price_total: fare === "" && !extras.length ? "" : String(cruiseSum) }; }
+      if (data.cabin && !none) { const { fare, ...rest } = cabin; body["cabin"] = { ...rest, price_total: fare === "" && !extras.length ? "" : String(cruiseSum) }; }
       const next = await api<Booking>(`/groups/${groupId}/interests/${guest.id}/booking`, "PUT", body);
       qc.setQueryData(key, next);
       qc.invalidateQueries({ queryKey: ["group", groupId] });
       qc.invalidateQueries({ queryKey: ["group-pipeline", groupId] });
-      setDirty(false); setStop(null);
-      toast({ title: "Booking confirmation saved" });
+      setDirty(false); setStop(null); onChanged?.();
+      if (individual) void qc.invalidateQueries({ queryKey: ["supplier-quotes", groupId] });
+      toast({ title: individual ? "Saved" : "Booking confirmation saved" });
       // Mark 2026-11-10: once the costs are saved the agent goes to Allianz with the whole trip and brings the plans back (the same trip is not asked twice)
-      if ((next.totals?.trip ?? 0) > 0 && next.paperwork === "booking") void askAllianz(false);
+      // A proposal is saved a piece at a time, so there Allianz is asked once, when he says the pieces are all in.
+      if ((next.totals?.trip ?? 0) > 0 && next.paperwork === "booking" && !(individual && tab === "travel")) void askAllianz(false);
+      if (individual && tab === "travel") { setOnly(null); setEditing(null); }
       return true;
     } catch (e) { toast({ variant: "destructive", title: "Not saved", description: (e as Error).message }); return false; }
     finally { setBusy(false); }
@@ -268,7 +337,13 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
     setBusy(true);
     try {
       const b64 = await new Promise<string>((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => no(new Error("The file could not be read")); fr.readAsDataURL(file); });
-      await api(`/groups/${groupId}/interests/${guest.id}/carrier-quote`, "POST", { filename: file.name, data: b64 });
+      const sent = await api<{ extra?: boolean }>(`/groups/${groupId}/interests/${guest.id}/carrier-quote`, "POST", { filename: file.name, data: b64 });
+      if (sent.extra) {   // not the cruise: a flight, hotel, car or ticket PDF
+        await qc.invalidateQueries({ queryKey: ["supplier-quotes", groupId] });
+        setEditing(null); setTab("travel");
+        toast({ title: "This is not the cruise", description: "It is waiting here, under Flights, hotels, extras." });
+        return;
+      }
       filled.current = `wait:${guest.id}`;
       await qc.invalidateQueries({ queryKey: key });
       toast({ title: "Reading the cruise line's quote…" });
@@ -311,10 +386,10 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
   };
   // Mark 2026-11-09: the price goes to the guest first ("Book It" / "I need changes"); the paperwork waits for their yes
   // what stops a price button, in words; null when it can go ahead
-  const priceStop = (): string | null => (dirty ? UNSAVED : cruiseSum <= 0 ? "There is no price to send yet. Enter the cabin fare, then save the confirmation." : null);
+  const priceStop = (): string | null => (dirty ? UNSAVED : none ? (data.trip.length ? null : "There is nothing on the proposal yet. Add a flight, hotel or anything else under Flights, hotels, extras, then press Save.") : cruiseSum <= 0 ? "There is no price to send yet. Enter the cabin fare, then save the confirmation." : null);
   const emailPrice = async () => {
     const why = priceStop(); setStop(why ? { at: "price", text: why } : null); if (why) return;
-    if (!await ask(`Send this quote to ${data.guest.name}${data.guest.email ? ` at ${data.guest.email}` : ""} now? It is a real email. They answer with "Book It" or "I need changes".`)) return;
+    if (!await ask(`Send this ${word} to ${data.guest.name}${data.guest.email ? ` at ${data.guest.email}` : ""} now? It is a real email. They answer with "Book It" or "I need changes".`)) return;
     setBusy(true);
     try {
       const r = await api<{ price: { sent: string } }>(`/groups/${groupId}/interests/${guest.id}/price-email`, "POST");
@@ -324,11 +399,12 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
         held: "The quote was NOT sent: this is the test site, and it only emails its test addresses. This guest's address is not one of them.",
         "no-email": "The quote was NOT sent: this guest has no email address on file. Add one to the reply, then send again.",
       };
+      onChanged?.();
       if (r.price.sent === "sent") { setStop(null); toast({ title: "Quote emailed to the guest" }); }
       else { setStop({ at: "price", text: WHY[r.price.sent] ?? `The quote was NOT sent (${r.price.sent}).` }); toast({ variant: "destructive", title: "Quote not sent" }); }
       qc.invalidateQueries({ queryKey: key });
       qc.invalidateQueries({ queryKey: ["group-pipeline", groupId] });
-    } catch (e) { toast({ variant: "destructive", title: "Not sent", description: (e as Error).message }); }
+    } catch (e) { if (individual) setStop({ at: "price", text: (e as Error).message }); toast({ variant: "destructive", title: "Not sent", description: (e as Error).message }); }
     finally { setBusy(false); }
   };
   // Mark 2026-11-13: "there is also no way for me to send the email that I see": the preview opens on this page with its own Send button
@@ -345,6 +421,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
     setBusy(true);
     try {
       await api(`/groups/${groupId}/interests/${guest.id}/price-approved`, "POST");
+      onChanged?.();
       toast({ title: "Price approval recorded" });
       qc.invalidateQueries({ queryKey: key });
       qc.invalidateQueries({ queryKey: ["group-pipeline", groupId] });
@@ -415,21 +492,42 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
       {/* Mark 2026-11-13: what can be done with the quote is on EVERY tab, not only the first: after adding plans there was no button to send from */}
       <div className="px-5 py-3 border-b space-y-2">
         <div className="flex flex-wrap gap-3 items-center">
-          {!sent && <button className="text-base font-semibold px-5 py-2.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 inline-flex items-center gap-2" disabled={busy} onClick={emailPrice}><Send className="w-4 h-4" /> {price?.sent_at ? "Email the quote again" : "Email the quote"}</button>}
+          {!sent && <button className="text-base font-semibold px-5 py-2.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 inline-flex items-center gap-2" disabled={busy} onClick={emailPrice}><Send className="w-4 h-4" /> {price?.sent_at ? `Email the ${word} again` : `Email the ${word}`}</button>}
           <button className={actBtn} disabled={busy} onClick={previewPrice}>Preview the email</button>
           {data.guestPage && <a className={actBtn} href={data.guestPage} target="_blank" rel="noopener noreferrer">See the guest's page</a>}
           <button className={actBtn} disabled={busy} onClick={downloadPdf}><Download className="w-4 h-4" /> Download the PDF</button>
           {!sent && !approved && <button className={actBtn} disabled={busy} onClick={recordYes}>They said yes another way</button>}
-          {!sent && approved && <button className="text-base font-semibold px-5 py-2.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 inline-flex items-center gap-2" disabled={busy} onClick={send}><Send className="w-4 h-4" /> Send the paperwork</button>}
+          {!sent && approved && !individual && <button className="text-base font-semibold px-5 py-2.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 inline-flex items-center gap-2" disabled={busy} onClick={send}><Send className="w-4 h-4" /> Send the paperwork</button>}
         </div>
         {dirty && <p className="text-base font-semibold text-amber-500">You have changes that are not saved. Save them first: the email and the guest's page show the saved booking.</p>}
         {!stage && stop && <p className="text-base font-semibold text-red-500" role="alert">{stop.text}</p>}
+        {data.proposal && !sent && (price?.changes_open || data.proposal.unsent.length > 0 || data.proposal.stale) && (
+          <div className="rounded-md border-2 border-amber-500/60 p-4 space-y-3" data-testid="proposal-changes">
+            {price?.changes_open && (
+              <div className="space-y-2">
+                <p className="text-lg font-bold">The client asked for changes · {when(price.changes[price.changes.length - 1]?.at)}</p>
+                {data.proposal.asked.map((a) => (
+                  <div key={a.id} className="flex items-start justify-between gap-4 flex-wrap border-b pb-2">
+                    <p className="text-base min-w-0 flex-1"><b>{a.title}</b><span className="block whitespace-pre-wrap">"{a.text}"</span></p>
+                    <span className="flex items-center gap-3">
+                      <span className={`text-base font-semibold ${a.done ? "text-green-500" : "text-red-500"}`}>{a.done ? "✓ Changed" : "Not changed yet"}</span>
+                      {(a.id === "cruise" || data.trip.some((r) => r.id === a.id)) && <button className={actBtn} onClick={() => openPiece(a.id)}>Open it</button>}
+                    </span>
+                  </div>
+                ))}
+                {data.proposal.said && <p className="text-base whitespace-pre-wrap"><b>{data.proposal.asked.length ? "They also wrote" : "They wrote"}:</b> "{data.proposal.said}"</p>}
+              </div>
+            )}
+            {data.proposal.unsent.length > 0 && <p className="text-base"><b>Changed since the client last saw it:</b> {data.proposal.unsent.join("; ")}. They can answer again once you email it.</p>}
+            {data.proposal.stale && <p className="text-base font-semibold text-red-500">{data.proposal.stale}</p>}
+          </div>
+        )}
       </div>
       {preview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Preview of the quote email">
           <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-lg bg-card">
             <div className="border-b px-5 py-3">
-              <p className="text-lg font-bold">Preview of the quote email</p>
+              <p className="text-lg font-bold">Preview of the {word} email</p>
               <p className="text-base text-muted-foreground">To: {preview.to || "no email address on file"} · Subject: {preview.subject}</p>
             </div>
             <iframe title="The quote email" srcDoc={preview.html} className="min-h-[50vh] flex-1 bg-[#eef2f8]" />
@@ -459,7 +557,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
         // one total. No typing and no warnings among the facts: each section has an Edit that opens its detail, and the actions sit above the page.
         const rv = data.review, sh = data.sheet, doc = data.doc;
         const unpriced = data.trip.filter((r) => r.price === null);
-        const complete = (data.totals.cruise ?? 0) > 0 && unpriced.length === 0;
+        const complete = (none ? data.trip.length > 0 : (data.totals.cruise ?? 0) > 0) && unpriced.length === 0;
         const today = new Date().toISOString().slice(0, 10);
         const lapsed = !!sh?.optionUntil && sh.optionUntil.day < today && !sent;
         const picked = price?.protection?.label ?? null;
@@ -483,20 +581,20 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
             <div className="rounded-md bg-white text-[#07183f] px-6 py-7 sm:px-10">
               <div className="grid gap-6 sm:grid-cols-2">
                 <div className="border-t-[3px] border-[#07183f] pt-2">
-                  <p className="text-base text-[#4a5a7a]">Booking number</p>
-                  <p className="text-3xl font-extrabold leading-tight">{sh?.bookingNumber ?? <span className="text-xl text-red-600">not entered yet</span>}</p>
+                  <p className="text-base text-[#4a5a7a]">{none ? "Where" : "Booking number"}</p>
+                  <p className="text-3xl font-extrabold leading-tight">{none ? sh?.trip.where : sh?.bookingNumber ?? <span className="text-xl text-red-600">not entered yet</span>}</p>
                 </div>
                 <div className="border-t-[3px] border-[#07183f] pt-2">
                   <p className="text-base text-[#4a5a7a]">Status</p>
-                  <p className="text-3xl font-extrabold leading-tight">{stage?.status ?? (sent ? "Paperwork sent" : approved ? "Said Book It" : price?.sent_at ? "Quote emailed" : "Choices are in")}</p>
+                  <p className="text-3xl font-extrabold leading-tight">{status ?? stage?.status ?? (sent ? "Paperwork sent" : approved ? "Said Book It" : price?.sent_at ? "Quote emailed" : "Choices are in")}</p>
                   {sh?.optionUntil && <p className={`text-base font-bold ${lapsed ? "text-red-600" : "text-[#8a5f00]"}`}>{lapsed ? "The cruise line's hold ended " : "The cruise line holds the cabin until "}{sh.optionUntil.text}</p>}
                 </div>
               </div>
 
-              <H>Trip details</H>
+              <H {...(none ? { edit: "travel" as const } : {})}>Trip details</H>
               {kv("Ship", [sh?.trip.ship, sh?.trip.line].filter(Boolean).join(" · "))}
-              {kv("Departure", [sh?.trip.from, sh?.trip.departs].filter(Boolean).join(", "))}
-              {kv("Return", sh?.trip.returns)}
+              {kv(none ? "Starts" : "Departure", [sh?.trip.from, sh?.trip.departs].filter(Boolean).join(", "))}
+              {kv(none ? "Ends" : "Return", sh?.trip.returns)}{none && !sh?.trip.departs && <p className="text-base text-[#4a5a7a]">The dates come from the flights and hotels you add.</p>}
               {kv("Duration", sh?.trip.nights ? `${sh.trip.nights} nights` : null)}
               {(sh?.trip.stops ?? []).length > 0 && (
                 <table className="mt-3 w-full text-base">
@@ -505,8 +603,8 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
                 </table>
               )}
 
-              <H edit="cruise">Booking details</H>
-              {kv("Stateroom", [sh?.cabin.number, sh?.cabin.type, sh?.cabin.deck ? `deck ${sh.cabin.deck}` : null].filter(Boolean).join(" · ") || missing)}
+              {none ? <H>Who is going</H> : <H edit="cruise">Booking details</H>}
+              {!none && kv("Stateroom", [sh?.cabin.number, sh?.cabin.type, sh?.cabin.deck ? `deck ${sh.cabin.deck}` : null].filter(Boolean).join(" · ") || missing)}
               {(sh?.travelers ?? []).map((t, n) => {
                 const age = rv?.travelers.find((x) => x.name === t.name)?.age;
                 return (
@@ -543,11 +641,11 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
                 </div>
               )}
 
-              <H edit="travel">Getting there</H>
-              {data.trip.length === 0 && <p className="text-base text-[#4a5a7a]">No flights, hotels or transfers on this booking.</p>}
+              <H edit="travel">{individual ? "Flights, hotels and extras" : "Getting there"}</H>
+              {data.trip.length === 0 && <p className="text-base text-[#4a5a7a]">{none ? "Nothing on the proposal yet. Press Edit to add a flight, hotel, car, tickets or anything else." : individual ? "Only the cruise so far. Press Edit to add a flight, hotel, car, tickets or anything else." : "No flights, hotels or transfers on this booking."}</p>}
               {data.trip.map((r, n) => (
                 <div key={n} className="grid gap-4 border-b border-[#dde5f1] py-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-                  <div><p className="text-lg font-extrabold">{r.kind === "package" ? `Air and hotel package, ${r.direction === "post" ? "after" : "before"} the cruise` : r.label}</p>{r.provider && <p className="text-base text-[#4a5a7a]">{r.provider}</p>}</div>
+                  <div><p className="text-lg font-extrabold">{r.kind === "package" ? `Air and hotel package${none ? "" : `, ${r.direction === "post" ? "after" : "before"} the cruise`}` : r.label}</p>{r.provider && !(individual && r.label.includes(r.provider)) && <p className="text-base text-[#4a5a7a]">{r.provider}</p>}</div>
                   <div>
                     <p className="text-base"><span className="text-[#4a5a7a]">Price:</span> <b>{tripPrice(r) ?? <span className="text-red-600">no price yet</span>}</b></p>
                     <p className="text-base"><span className="text-[#4a5a7a]">Confirmation:</span> <b>{r.confirmation ?? missing}</b></p>
@@ -574,15 +672,15 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
                   {doc.matrix!.rows.filter((r) => r.strong).map((r, k) => <React.Fragment key={k}>{pay(`${r.label} · ${name}`, r.values[n], "sub")}</React.Fragment>)}
                 </React.Fragment>
               )) : (doc?.cruise ?? []).map((l, n) => <React.Fragment key={n}>{pay(l.label, l.value)}</React.Fragment>)}
-              {pay("Cruise total", doc?.cruiseTotal?.value ?? <span className="text-red-600">no price yet</span>, "sub")}
+              {!none && pay("Cruise total", doc?.cruiseTotal?.value ?? <span className="text-red-600">no price yet</span>, "sub")}
               {data.trip.map((r, n) => <React.Fragment key={n}>{pay(<>{r.kind === "package" ? "Air and hotel package" : r.label}{r.per === "person" && r.unit_price != null ? <span className="text-[#4a5a7a]"> · {usd(Number(r.unit_price))} per person × {party}</span> : null}</>, r.price != null ? usd(Number(r.price)) : <span className="font-bold text-red-600">no price yet</span>)}</React.Fragment>)}
               {picked && pplan && pay(<>Travel protection · {pplan.name}</>, pcost != null ? usd(pcost) : <span className="font-bold text-red-600">no price yet</span>)}
               {picked && !pplan && pay("Travel protection", pkey === "included" ? "in the cruise total" : picked)}
-              {pay(`Trip total · ${pcost != null ? "cruise, travel and travel protection" : "cruise and travel"}, ${party} traveler${party === 1 ? "" : "s"}`, complete && data.totals.trip != null && !(pplan && pcost == null) ? usd(data.totals.trip + (pcost ?? 0)) : <span className="text-red-600">not finished</span>, "total")}
+              {pay(`Trip total${none ? (pcost != null ? " with travel protection" : "") : ` · ${pcost != null ? "cruise, travel and travel protection" : "cruise and travel"}`}, ${party} traveler${party === 1 ? "" : "s"}`, complete && data.totals.trip != null && !(pplan && pcost == null) ? usd(data.totals.trip + (pcost ?? 0)) : <span className="text-red-600">not finished</span>, "total")}
               {data.cabin?.deposit_amount != null && <p className="mt-2 text-base text-[#4a5a7a]">Deposit: <b className="text-[#07183f]">{usd(Number(data.cabin.deposit_amount))}</b></p>}
             </div>
             {dirty && <p className="text-base text-amber-500">You have changes that are not saved: this page shows the saved booking.</p>}
-            {!sent && <div className="flex justify-end"><button className="text-sm px-3 py-1.5 rounded-md border border-red-500/50 text-red-500 hover:bg-red-500/10 inline-flex items-center gap-1 disabled:opacity-50" disabled={busy} onClick={removeBooking}><Trash2 className="w-4 h-4" /> Delete this quote</button></div>}
+            {!sent && !individual && <div className="flex justify-end"><button className="text-sm px-3 py-1.5 rounded-md border border-red-500/50 text-red-500 hover:bg-red-500/10 inline-flex items-center gap-1 disabled:opacity-50" disabled={busy} onClick={removeBooking}><Trash2 className="w-4 h-4" /> Delete this quote</button></div>}
           </div>
         );
       })()}
@@ -637,7 +735,8 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
           <h4 className="text-sm font-semibold">1. The cruise line's quote</h4>
           <p className="text-sm text-muted-foreground">Re-quote this guest's choices in the cruise line's system, then upload the quote (PDF). It fills the booking confirmation below for you to check.</p>
           <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
-          <button className={btn} disabled={busy || (!!data.carrier && READING.includes(data.carrier.status))} onClick={() => fileRef.current?.click()}><Upload className="w-3 h-3" /> {data.carrier ? "Upload a different quote" : "Upload the cruise line's quote"}</button>
+          {individual ? <p className="text-sm text-muted-foreground">A new quote or confirmation from the cruise line? Press "Drop a new confirmation or quote" at the top of this booking.</p>
+          : <button className={btn} disabled={busy || (!!data.carrier && READING.includes(data.carrier.status))} onClick={() => fileRef.current?.click()}><Upload className="w-3 h-3" /> {data.carrier ? "Upload a different quote" : "Upload the cruise line's quote"}</button>}
           {data.carrier && READING.includes(data.carrier.status) && <p className="text-sm text-muted-foreground">Reading {data.carrier.filename}… about a minute.</p>}
           {data.carrier?.status === "failed" && <p className="text-sm text-destructive">{data.carrier.filename} could not be read: {data.carrier.error ?? "no reason given"}. Upload it again, or type the figures below.</p>}
           {data.carrier?.status === "ready" && data.carrier.read && (
@@ -664,7 +763,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
           )}
         </div>
       )}
-      {!data.cabin && <p className="text-sm text-amber-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> This guest is not on a cabin in the group file. Place them on one first: <Link href={`/groups/${groupId}/details/travelers`} className="underline">the group's travelers</Link>.</p>}
+      {!data.cabin && <p className="text-sm text-amber-700 flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> {individual ? <>This booking has no cabin on file yet, so there is nothing to price. Drop the cruise line's quote or confirmation on the booking, or add the cabin on <Link href={`/groups/${groupId}/details/cabins`} className="underline">the full booking file</Link>.</> : <>This guest is not on a cabin in the group file. Place them on one first: <Link href={`/groups/${groupId}/details/travelers`} className="underline">the group's travelers</Link>.</>}</p>}
       {data.cabin && (
         <div className="grid sm:grid-cols-3 gap-3">
           <Field label="Cruise line booking #"><input className={input} value={cabin["booking_number"] ?? ""} onChange={(e) => setC("booking_number", e.target.value)} disabled={sent} /></Field>
@@ -742,7 +841,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
             {data.allianz?.status === "ready" ? <>Allianz priced this trip {when(data.allianz.quoted_at)}: {usd(data.allianz.trip_cost ?? 0)}, {data.allianz.travelers} traveler{data.allianz.travelers === 1 ? "" : "s"}. Tick the plans to offer.</>
               : data.allianz?.status === "pending" ? <span className="inline-flex items-center gap-1"><Loader2 className="w-4 h-4 animate-spin" /> {data.allianz.on === "mac" ? "Waiting for your Mac to ask Allianz. It checks every minute and must be on and awake; the prices land here about 2 minutes after." : "Getting the Allianz prices… (about a minute)"}</span>
               : data.allianz?.status === "unavailable" ? <span className="font-semibold text-red-600">Allianz could not be priced: {data.allianz.reason ?? "no reason given"}. Nothing was made up.</span>
-              : "Allianz has not been asked yet. Save the booking with the cruise and travel costs in, and the agent asks."}
+              : none ? "Allianz has not been asked yet. Once every piece is in and saved, press Ask Allianz now." : "Allianz has not been asked yet. Save the booking with the cruise and travel costs in, and the agent asks."}
           </p>
           {!sent && <button className={btn} disabled={busy || data.allianz?.status === "pending"} onClick={() => { if (dirty) { setAllianzStop(UNSAVED); return; } void askAllianz(true); }}>{data.allianz ? "Ask Allianz again" : "Ask Allianz now"}</button>}
         </div>
@@ -752,7 +851,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
           const offered: Plan[] = (data.allianz?.status === "ready" ? data.allianz.plans : []).map((q) => ({ name: `${q.name} (Allianz)`, price: String(q.total), party: true, line: false }));
           const onFileRows: Plan[] = (data.protectionOnFile ?? []).filter((q) => q.line).map((q) => ({ name: q.name, price: String(q.per_person), party: false, line: true }));
           // the cruise line's own plan always has a line: its price is the cruise line's, typed in once it is ticked
-          const lineRow: Plan[] = plans.some((x) => x.line) || onFileRows.length ? [] : [{ name: `${data.sheet?.trip.line ?? "The cruise line"} travel protection`, price: "", party: false, line: true }];
+          const lineRow: Plan[] = none || plans.some((x) => x.line) || onFileRows.length ? [] : [{ name: `${data.sheet?.trip.line ?? "The cruise line"} travel protection`, price: "", party: false, line: true }];
           const notOffered = [...offered, ...onFileRows, ...lineRow].filter((c) => !plans.some((x) => same(x, c)));
           const grid = "grid grid-cols-[2rem_1fr_8rem_11rem_10rem] gap-2 items-end";
           const tick = "h-5 w-5 mb-2";
@@ -760,13 +859,16 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
             <div className="space-y-2">
               <div className={`${grid} text-xs text-muted-foreground`}><span>Offer</span><span>Plan</span><span>Quoted price ($)</span><span>The price is</span><span>This plan is from</span></div>
               {plans.map((x, i) => (
-                <div key={`on${i}`} className={grid}>
+                <React.Fragment key={`on${i}`}>
+                <div className={grid}>
                   <input type="checkbox" className={tick} checked aria-label={`${x.name || "This plan"} is offered on the quote`} disabled={sent} onChange={() => { setPlans((v) => v.filter((_, j) => j !== i)); setDirty(true); }} />
                   <input className={input} placeholder="Plan name" value={x.name} onChange={(e) => setPl(i, { name: e.target.value })} disabled={sent} />
                   <input className={`${input} ${x.price.trim() ? "" : "border-red-500"}`} inputMode="decimal" placeholder={x.line ? "the cruise line's price" : ""} value={x.price} onChange={(e) => setPl(i, { price: e.target.value })} disabled={sent} />
                   <select className={input} value={x.party ? "party" : "person"} onChange={(e) => setPl(i, { party: e.target.value === "party" })} disabled={sent}><option value="person">per person</option><option value="party">for the whole party</option></select>
                   <select className={input} value={x.line ? "line" : "allianz"} onChange={(e) => setPl(i, { line: e.target.value === "line" })} disabled={sent}><option value="allianz">Allianz</option><option value="line">the cruise line</option></select>
                 </div>
+                {individual && !sent && (() => { const q = offered.find((o) => same(o, x)); return q && amount(q.price) !== amount(x.price) ? <p className="pl-10 text-base font-semibold text-red-500">Allianz now says {usd(amount(q.price))} for this trip. <button className="underline" onClick={() => setPl(i, { price: q.price, party: true })}>Use the new price</button></p> : null; })()}
+                </React.Fragment>
               ))}
               {notOffered.map((c, i) => (
                 <div key={`off${i}`} className={`${grid} opacity-80`}>
@@ -788,34 +890,59 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
         const unpriced = data.trip.filter((r) => r.price === null).length;
         return (
           <div className={PAPER}>
-            {editBtn("travel", "Edit flights, hotels, transfers")}
-            <H>Flights, hotels and transfers</H>
-            {data.trip.length === 0 && <p className="text-base text-[#4a5a7a]">None on this booking.</p>}
+            {individual ? !sent && (
+              <div className="space-y-2" data-testid="add-pieces">
+                {none && <label className="block text-base font-semibold pb-3">Where they are going<input className="mt-1 w-full rounded border border-[#9fb0cc] bg-white px-3 py-2 text-base font-normal" value={places} placeholder="Orlando, FL; Cancun, Mexico" onChange={(e) => { setPlaces(e.target.value); setDirty(true); }} /></label>}
+                <p className="text-base font-semibold">Add to the proposal</p>
+                <div className="flex flex-wrap gap-2">{Object.keys(PIECES).map((k) => <button key={k} className="text-base font-semibold px-4 py-2 rounded-md border-2 border-[#07183f] hover:bg-[#eef2f8] inline-flex items-center gap-1.5" onClick={() => addPiece(k)}><Plus className="w-4 h-4" /> {PIECES[k]!.add}</button>)}</div>
+                <SupplierQuotes bookingId={groupId} client={data.guest.name} trip={data.trip} blocked={dirty ? UNSAVED : null} onUse={fillPiece} />
+              </div>
+            ) : editBtn("travel", "Edit flights, hotels, transfers")}
+            {individual && sent && <p id="supplier-quotes" className="text-base text-[#4a5a7a]">The paperwork is out, so nothing more can be added to this proposal.</p>}
+            <H>{individual ? "Flights, hotels and extras" : "Flights, hotels and transfers"}</H>
+            {data.trip.length === 0 && <p className="text-base text-[#4a5a7a]">{none ? "Nothing on the proposal yet." : individual ? "Only the cruise so far." : "None on this booking."}</p>}
             {data.trip.map((r, n) => (
               <div key={n} className="border-b border-[#dde5f1] py-3">
-                {pay(<span className="text-lg font-extrabold">{r.kind === "package" ? `Air and hotel package, ${r.direction === "post" ? "after" : "before"} the cruise` : r.label}</span>,
+                {pay(<span className="text-lg font-extrabold">{r.kind === "package" ? `Air and hotel package${none ? "" : `, ${r.direction === "post" ? "after" : "before"} the cruise`}` : r.label}</span>,
                   r.price != null ? <b>{usd(Number(r.price))}</b> : <span className="font-bold text-red-600">no price yet</span>)}
-                {r.provider && !(same && lines[n]!.details.some((x) => x.includes(r.provider!))) && <p className="text-base text-[#4a5a7a]">{r.provider}</p>}
+                {r.provider && !(individual && r.label.includes(r.provider)) && !(same && lines[n]!.details.some((x) => x.includes(r.provider!))) && <p className="text-base text-[#4a5a7a]">{individual && r.kind === "ticket" ? "Bought from (only you see this): " : ""}{r.provider}</p>}
                 {same && lines[n]!.details.map((x, k) => <p key={k} className="text-base leading-7">{x}</p>)}
-                {r.per === "person" && r.unit_price != null && <p className="text-base text-[#4a5a7a]">{usd(Number(r.unit_price))} per person × {party}</p>}
+                {r.per === "person" && r.unit_price != null && !(individual && same && party > 1) && <p className="text-base text-[#4a5a7a]">{usd(Number(r.unit_price))} per person × {party}</p>}
                 <p className="text-base leading-7"><span className="text-[#4a5a7a]">Confirmation:</span> <b>{r.confirmation ?? missing}</b></p>
+                {individual && (() => { const a = data.proposal?.asked.find((x) => x.id === r.id); return a ? <p className={`text-base font-semibold ${a.done ? "text-green-700" : "text-red-600"}`}>{a.done ? "✓ Changed. They asked" : "They asked"}: "{a.text}"</p> : null; })()}
+                {individual && !sent && <button className="mt-1 text-base font-semibold underline text-[#0b4fa8]" onClick={() => openPiece(r.id!)}>Edit this one</button>}
               </div>
             ))}
             {data.trip.length > 0 && pay("Travel total", unpriced === 0 && data.totals.travel != null ? usd(data.totals.travel) : <span className="text-red-600">not finished</span>, "total")}
+            {individual && !sent && data.trip.length > 0 && (data.proposal?.stale || !data.allianz) && (
+              <div className="mt-4 rounded-md bg-[#eef2f8] p-4 space-y-2">
+                <p className="text-base">Allianz prices the whole trip. Once every piece is in, ask for the travel protection prices.</p>
+                <button className="text-base font-semibold px-4 py-2 rounded-md border-2 border-[#07183f] bg-white hover:bg-[#f7fbff]" disabled={busy} onClick={() => { if (dirty) { setAllianzStop(UNSAVED); return; } void askAllianz(false); }}>The pieces are all in: price the travel protection</button>
+                {data.allianz?.status === "pending" && <p className="text-base">Asked. The prices land on the Travel protection tab.</p>}
+                {allianzStop && <p className="text-base font-semibold text-red-600" role="alert">{allianzStop}</p>}
+              </div>
+            )}
           </div>
         );
       })()}
       {tab === "travel" && editing === "travel" && (
       <div>
-      <div className="mb-3">{backBtn("Back to flights, hotels, transfers")}</div>
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+      <div className="mb-3">{backBtn(individual ? "Back to every piece" : "Back to flights, hotels, transfers")}</div>
+        {individual && only && from?.piece === only && dirty && (
+          <div className="mb-3 rounded-md border-2 border-amber-500/60 p-3 space-y-1" data-testid="filled-from">
+            <p className="text-base font-semibold">Filled in from {from.file}. Check it against the PDF, then press Save.</p>
+            {from.notes.map((x) => <p key={x} className="text-base font-semibold text-red-500">{x}</p>)}
+          </div>
+        )}
+        {individual && only && (() => { const a = data.proposal?.asked.find((x) => x.id === only); return a ? <p className="mb-3 text-base font-semibold text-amber-500">The client asked: "{a.text}"</p> : null; })()}
+        <div className={individual ? "hidden" : "flex items-center justify-between gap-2 flex-wrap mb-1"}>
           <h4 className="text-sm font-semibold">Flights, hotels, transfers and packages</h4>
           {!sent && <div className="flex gap-2">{["flight", "hotel", "transfer", "package"].map((k) => <button key={k} className={btn} onClick={() => addLine(k)}><Plus className="w-3 h-3" /> {k}</button>)}</div>}
         </div>
         {Object.entries(data.needs).filter(([, v]) => v).length > 0 && <p className="text-xs text-muted-foreground mb-1">The guest asked you to quote: {Object.entries(data.needs).filter(([, v]) => v).map(([k]) => k).join(", ")}.</p>}
         {trip.length === 0 && <p className="text-sm text-muted-foreground">None on this booking.</p>}
         <div className="space-y-2">
-          {trip.map((r, i) => r.kind === "package" ? (
+          {trip.map((r, i) => individual && only && r.id !== only ? null : individual && r.kind !== "package" ? pieceForm(r, i) : r.kind === "package" ? (
             <div key={i} className="border rounded-md p-4 space-y-5">
               {/* Mark 2026-11-09: a package is a form of its own, in sections (the air, the hotel, the price), never one row of boxes */}
               <div className="flex items-center justify-between">
@@ -823,7 +950,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
                 {!sent && <button className={btn} aria-label="Remove this package" onClick={() => { setTrip((t) => t.filter((_, j) => j !== i)); setDirty(true); }}><Trash2 className="w-3 h-3" /> Remove</button>}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Field label="Before or after the cruise"><select className={input} value={r.direction ?? "pre"} onChange={(e) => setT(i, "direction", e.target.value)} disabled={sent}><option value="pre">Before the cruise</option><option value="post">After the cruise</option></select></Field>
+                {!none && <Field label="Before or after the cruise"><select className={input} value={r.direction ?? "pre"} onChange={(e) => setT(i, "direction", e.target.value)} disabled={sent}><option value="pre">Before the cruise</option><option value="post">After the cruise</option></select></Field>}
               </div>
               <div className="space-y-3">
                 <p className="text-sm font-semibold border-b pb-1">Air</p>
@@ -989,7 +1116,7 @@ export function BookingForm({ groupId, iid, initialTab, stage }: { groupId: stri
         <div data-save-bar className="sticky -bottom-4 md:-bottom-6 z-10 flex items-center justify-between gap-3 flex-wrap border-t bg-card px-4 py-3 rounded-b-lg shadow-[0_-4px_12px_rgba(0,0,0,0.25)]">
           <p className={`text-sm font-medium ${dirty ? "text-amber-500" : "text-muted-foreground"}`}>{dirty ? "You have changes on this booking that are not saved." : "Everything on this booking is saved."}</p>
           <button className="text-base font-semibold px-6 py-2.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50 inline-flex items-center gap-2" disabled={busy || !dirty} onClick={save}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} {dirty ? "Save the confirmation" : "Saved"}
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} {dirty ? (individual ? "Save" : "Save the confirmation") : "Saved"}
           </button>
         </div>
       )}

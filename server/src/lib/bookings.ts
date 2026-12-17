@@ -18,6 +18,7 @@ import { CHOOSABLE_DOCUMENTS, ALWAYS_CHOSEN, BOOKING_DOCUMENT, CARD_DOCUMENT, DO
 import { insuranceDocFor } from "./group-document-specs";
 import { fmtLong } from "./group-document-kit";
 import { displayName } from "./group-marketing";
+import { noCruise, tripWords } from "./no-cruise";
 
 type Row = Record<string, any>;
 
@@ -61,6 +62,7 @@ export function closeRefusal(group: Row, cabins: Row[], today: string): string |
   if (isClosed(group)) return null;
   if (stageOf(cabins) !== "sale") return null;
   const end = tripEnd(group);
+  if (!end && noCruise(group)) return 'Nothing on this trip has a date yet. Type the dates on its pieces, under "The quote or proposal", then close it.';
   if (!end) return "There is no return date on the booking. Type it on the full booking file, then close it.";
   if (end > today) return `The trip returns ${fmtLong(end)}. Close it once they are home.`;
   return null;
@@ -73,12 +75,13 @@ export function leadTraveler(travelers: Row[]): Row | null {
 
 export const personName = (t: Row | null | undefined): string => [t?.first_name, t?.middle_name, t?.last_name].filter(Boolean).join(" ");
 
-/** The booking's total as the cruise line printed it, else the cabins' prices added up. null = nothing known. */
+/** The booking's total: the cabins' prices (the intake puts the cruise line's printed total there, and the quote screen saves Mark's changes there),
+ *  else the total the document printed. null = nothing known. */
 export function bookingTotal(group: Row, cabins: Row[]): number | null {
-  const printed = Number(group?.terms?.total_price);
-  if (Number.isFinite(printed) && printed > 0) return printed;
   const sum = cabins.reduce((n, c) => n + (Number(c.price_total) || 0), 0);
-  return sum > 0 ? Math.round(sum * 100) / 100 : null;
+  if (sum > 0) return Math.round(sum * 100) / 100;
+  const printed = Number(group?.terms?.total_price);
+  return Number.isFinite(printed) && printed > 0 ? printed : null;
 }
 
 /** The next unpaid payment line, soonest first. */
@@ -120,6 +123,7 @@ export function signChoices(input: { group: Row; cabin: Row | null; traveler: Ro
   const choices: SignChoice[] = CHOOSABLE_DOCUMENTS.map((key) => {
     const real = key === "insurance" ? ins : key;
     const notFor = minor ? `${personName(lead)} signs for this traveler, who is under 18.`
+      : key === BOOKING_DOCUMENT && noCruise(group) ? "There is no cruise on this booking."
       : key === BOOKING_DOCUMENT && !isLead ? "Only the cabin's lead signs the booking agreement."
       : key === CARD_DOCUMENT && !isLead ? "Only the cabin's lead signs the card authorization."
       : key === CARD_DOCUMENT && cardHolderOf(traveler) === "other" ? "The card is someone else's: its owner signs this on their own link."
@@ -172,6 +176,7 @@ export function planSend(body: Row, choices: { sign: SignChoice[]; read: ReadCho
 
 /** The trip as the client reads it: "Norwegian Aqua, sailing Sunday, February 14, 2027". */
 export function tripLine(group: Row, lang: "en" | "es"): string {
+  if (noCruise(group)) return tripWords(group, lang);
   const when = fmtLong(group.sail_date);
   return [displayName(group.ship_name) || group.cruise_line || (lang === "es" ? "su crucero" : "the cruise"), when ? (lang === "es" ? `zarpa ${when}` : `sailing ${when}`) : ""].filter(Boolean).join(", ");
 }
@@ -181,7 +186,7 @@ export function tripLine(group: Row, lang: "en" | "es"): string {
  * and his own note when he wrote one. Mark's register: warm, one cruise-smart tip, the facts. No line opens with "You".
  */
 export function bookingDocsEmail(input: {
-  lang: "en" | "es"; firstName: string; trip: string; note: string | null;
+  lang: "en" | "es"; firstName: string; trip: string; note: string | null; noCruise?: boolean;
   sign: { url: string; titles: string[] } | null; read: Array<{ title: string; url: string }>;
 }): { subject: string; text: string; html: string } {
   const es = input.lang === "es";
@@ -189,12 +194,14 @@ export function bookingDocsEmail(input: {
   const opening = es ? `Aquí están los documentos de ${input.trip}.` : `Here are the documents for ${input.trip}.`;
   const signHead = es ? "Para firmar, en su enlace privado (unos diez minutos; tenga el pasaporte a mano):" : "To sign, on a private link (about ten minutes; keep the passport handy):";
   const readHead = es ? "Para guardar:" : "To keep:";
-  const tip = es
+  const tip = input.noCruise ? (es
+    ? "Consejo de viajero: guarde todo en una sola carpeta con la copia del pasaporte. El día del viaje, cada papel en su lugar."
+    : "Smart-traveler tip: keep all of it in one folder with a copy of the passport. Travel day goes faster when every paper has a home.") : es
     ? "Consejo de crucerista: guarde todo en una sola carpeta con la copia del pasaporte. El día del embarque, cada papel en su lugar."
     : "Smart-cruiser tip: keep all of it in one folder with a copy of the passport. Boarding day goes faster when every paper has a home.";
   const privacy = es ? "Los enlaces son solo para usted; por favor no los reenvíe." : "The links are private, so please don't forward them.";
   const fix = es ? `¿Preguntas o algo que corregir? Responda a este correo o llame al ${BUSINESS.phone}.` : `Questions, or something to fix? Reply to this email or call ${BUSINESS.phone}.`;
-  const bye = es ? "¡Nos vemos a bordo!" : "See you on board!";
+  const bye = input.noCruise ? (es ? "¡Buen viaje!" : "Safe travels!") : es ? "¡Nos vemos a bordo!" : "See you on board!";
   const sign = [BUSINESS.agentName, BUSINESS.tradeName, BUSINESS.contactLine.split(" · ").slice(1).join(" · ")];
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

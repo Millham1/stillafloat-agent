@@ -40,6 +40,7 @@ import { fmtLong, type Advisory, type EntryRequirement } from "./group-document-
 import { looksLikeCardNumber } from "./group-file";
 import { QUOTE_NOTE, fetchAllianzQuote, planLabel, plansFromText, quoteInputFor, type QuoteEnv, type QuoteRecord } from "./allianz-quote";
 import { displayName, guestGroupName } from "./group-marketing";
+import { noCruise, tripWords } from "./no-cruise";
 import { pagePhotos } from "./group-page-photos";
 
 export type Reply = { status: number; json: Record<string, unknown> };
@@ -271,6 +272,7 @@ export function publicPacket(loaded: Loaded, deps: Pick<FormsDeps, "piiKey" | "i
     ...(loaded.kind === "cardholder" ? { cardholder: { for: personName(traveler), travelers: [personName(traveler), ...loaded.mates.map(personName)].filter(Boolean) } } : {}),
     card: cardPublic(loaded),
     group: {
+      ...(noCruise(group) ? { no_cruise: true } : {}),
       name: guestGroupName(group) || null, cruise_line: displayName(group.cruise_line) || null, ship_name: displayName(group.ship_name) || null,
       sail_date_text: fmtLong(group.sail_date) || null, return_date_text: fmtLong(group.return_date) || null,
       nights: group.nights ?? null, embark_port: group.embark_port ?? null,
@@ -497,11 +499,11 @@ export async function signDocument(deps: FormsDeps, token: unknown, body: SignBo
           first_name: String(patch["first_name"] ?? traveler.first_name ?? "").trim() || signerName.split(" ")[0],
           last_name: String(patch["last_name"] ?? traveler.last_name ?? "").trim(),
           email, phone: String(patch["phone"] ?? traveler.phone ?? "").trim() || null,
-          destination: `${loaded.group.ship_name ?? "Group cruise"} — ${guestGroupName(loaded.group)}`,
+          destination: noCruise(loaded.group) ? guestGroupName(loaded.group) : `${loaded.group.ship_name ?? "Group cruise"} — ${guestGroupName(loaded.group)}`,
           preferred_lang: traveler.lang === "es" ? "es" : "en",
           cruise_line_pref: loaded.group.cruise_line ?? null,
           referral_source: "group-paperwork", source: "paperwork",
-          notes: `Group: ${guestGroupName(loaded.group)}. Ticked the newsletter box on the paperwork form.`,
+          notes: `${noCruise(loaded.group) ? "Trip" : "Group"}: ${guestGroupName(loaded.group)}. Ticked the newsletter box on the paperwork form.`,
           status: "new",
         });
         patch["newsletter_opt_in"] = true;
@@ -641,7 +643,7 @@ export function copiesAllUrl(publicSite: string, token: string): string {
 }
 
 /** The email that carries the signer's copies: warm, one tip, the facts. Mark's register (a laugh and a cruise-smart tip in every beat). */
-export function copiesEmail(input: { lang: "en" | "es"; firstName: string; groupName: string; trip: string; docs: Array<{ title: string; url: string }>; sealed: boolean; allUrl?: string }): { subject: string; text: string; html: string } {
+export function copiesEmail(input: { lang: "en" | "es"; firstName: string; groupName: string; trip: string; noCruise?: boolean; docs: Array<{ title: string; url: string }>; sealed: boolean; allUrl?: string }): { subject: string; text: string; html: string } {
   const es = input.lang === "es"; const n = input.docs.length;
   // one link for all of them, offered first, when there is more than one
   const all = input.allUrl && n > 1 ? { label: es ? `Descargar los ${n} documentos en un solo archivo (ZIP)` : `Download all ${n} documents in one file (ZIP)`, url: input.allUrl } : null;
@@ -649,15 +651,16 @@ export function copiesEmail(input: { lang: "en" | "es"; firstName: string; group
   const opening = es
     ? `¡Firmado, sellado… y entregado! ${n === 1 ? "Su documento" : `Los ${n} documentos`} de ${input.trip} ${n === 1 ? "está listo" : "están listos"}. Aquí ${n === 1 ? "tiene su copia" : "tiene sus copias, un PDF por documento"}:`
     : `Signed, sealed… and here it is, delivered! ${n === 1 ? "Your document" : `All ${n} documents`} for ${input.trip} ${n === 1 ? "is" : "are"} done. ${n === 1 ? "Your copy is" : "Your copies are"} below${n === 1 ? "" : ", one PDF each"}:`;
+  const traveler = input.noCruise === true;   // nobody is called a cruiser on a trip with no cruise
   const tip = es
-    ? "Consejo de crucerista: guárdelos en la misma carpeta que la copia de su pasaporte, así todo el viaje vive en un solo lugar."
-    : "Smart-cruiser tip: save them in the same folder as your passport scan, so the whole trip lives in one place.";
+    ? `Consejo de ${traveler ? "viajero" : "crucerista"}: guárdelos en la misma carpeta que la copia de su pasaporte, así todo el viaje vive en un solo lugar.`
+    : `Smart-${traveler ? "traveler" : "cruiser"} tip: save them in the same folder as your passport scan, so the whole trip lives in one place.`;
   const seal = input.sealed
     ? (es ? "Cada PDF lleva nuestro sello digital: cualquier cambio al archivo después de hoy quedaría a la vista. Los enlaces son solo suyos; por favor no los reenvíe."
           : "Each PDF is sealed with our certificate, which means any change to the file after today would show. The links are yours alone, so please don't forward them.")
     : (es ? "Los enlaces son solo suyos; por favor no los reenvíe." : "The links are yours alone, so please don't forward them.");
   const fix = es ? `¿Algo que corregir? Responda a este correo o llame al ${BUSINESS.phone} y lo resolvemos juntos.` : `Spot something that needs fixing? Reply to this email or call ${BUSINESS.phone}, and we'll sort it together.`;
-  const bye = es ? "¡Nos vemos a bordo!" : "See you on board!";
+  const bye = traveler ? (es ? "¡Buen viaje!" : "Safe travels!") : es ? "¡Nos vemos a bordo!" : "See you on board!";
   const sign = [BUSINESS.agentName, BUSINESS.tradeName, BUSINESS.contactLine.split(" · ").slice(1).join(" · ")]; // Mark 2026-10-30: the signature reads "Still Afloat Cruising"
   const text = [hello, opening, ...(all ? [`${all.label}\n${all.url}`] : []), ...input.docs.map((d) => `${d.title}\n${d.url}`), tip, seal, fix, bye, sign.join("\n")].join("\n\n") + "\n";
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -686,8 +689,8 @@ async function sendCopies(deps: FormsDeps, loaded: Loaded): Promise<void> {
   const docs = loaded.packet.map((key) => ({ key, sig: loaded.signed.get(key) })).filter((d): d is { key: string; sig: Row } => !!d.sig)
     .map((d) => ({ title: renderDocument(d.key, loaded.ctx).title, url: copiesUrl(deps.publicSite, token, String(d.sig.id)) }));
   const when = fmtLong(g.sail_date);
-  const trip = [guestGroupName(g), [displayName(g.ship_name), when ? (loaded.ctx.lang === "es" ? `zarpa ${when}` : `sailing ${when}`) : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
-  const mail = copiesEmail({ lang: loaded.ctx.lang, firstName: owner ? firstOf(cardOf(t).name) : String((t ? t.first_name : g.organizer_name) ?? ""), groupName: guestGroupName(g), trip, docs, sealed: !!deps.seal, allUrl: copiesAllUrl(deps.publicSite, token) });
+  const trip = noCruise(g) ? tripWords(g, loaded.ctx.lang) : [guestGroupName(g), [displayName(g.ship_name), when ? (loaded.ctx.lang === "es" ? `zarpa ${when}` : `sailing ${when}`) : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
+  const mail = copiesEmail({ lang: loaded.ctx.lang, firstName: owner ? firstOf(cardOf(t).name) : String((t ? t.first_name : g.organizer_name) ?? ""), groupName: guestGroupName(g), trip, noCruise: noCruise(g), docs, sealed: !!deps.seal, allUrl: copiesAllUrl(deps.publicSite, token) });
   const ok = await deps.mail({ to, subject: mail.subject, html: mail.html, text: mail.text });
   await deps.store.logMessage({
     group_id: g.id, cabin_id: t?.cabin_id ?? null, traveler_id: t?.id ?? null, audience: "client", template: owner ? "paperwork-copies-cardholder" : "paperwork-copies",
@@ -709,20 +712,20 @@ export function checklistUrl(publicSite: string, token: string): string {
 }
 
 /** The email that carries the checklist: what we filled in, what is theirs, one tip, the link. */
-export function checklistEmail(input: { lang: "en" | "es"; firstName: string; groupName: string; trip: string; url: string }): { subject: string; text: string; html: string } {
+export function checklistEmail(input: { lang: "en" | "es"; firstName: string; groupName: string; trip: string; noCruise?: boolean; url: string }): { subject: string; text: string; html: string } {
   const es = input.lang === "es";
   const hello = es ? (input.firstName ? `Hola ${input.firstName},` : "Hola,") : (input.firstName ? `Hi ${input.firstName},` : "Hi,");
   const lines = es
     ? [
         `Aquí está su lista de pasaporte y documentos de viaje para ${input.trip}. Ya llenamos lo que sabemos: su pasaporte en nuestro expediente, lo que cada país del itinerario pide a un viajero de EE. UU. (visas y vacunas), su elección de seguro de viaje y su contacto de emergencia. El resto es suyo para ir marcando.`,
         input.url,
-        "Consejo de crucerista: imprímala y guárdela con su pasaporte. Es la única lista que se acorta a medida que se acerca el crucero.",
+        `Consejo de ${input.noCruise ? "viajero" : "crucerista"}: imprímala y guárdela con su pasaporte. Es la única lista que se acorta a medida que se acerca el ${input.noCruise ? "viaje" : "crucero"}.`,
         `El enlace es solo suyo. Muestra la lista tal como está hoy y se actualiza cuando algo cambia en su expediente. ¿Preguntas? Responda a este correo o llame al ${BUSINESS.phone}.`,
       ]
     : [
         `Here is your passport and travel document checklist for ${input.trip}. We filled in what we already know: your passport on file, what each country on the itinerary asks of a U.S. traveler (visas and vaccinations), your travel insurance choice and your emergency contact. The rest is yours to tick off as you go.`,
         input.url,
-        "Smart-cruiser tip: print it and keep it with your passport. It is the one list that gets shorter as the sailing gets closer.",
+        `Smart-${input.noCruise ? "traveler" : "cruiser"} tip: print it and keep it with your passport. It is the one list that gets shorter as the ${input.noCruise ? "trip" : "sailing"} gets closer.`,
         `The link is yours alone. It shows the checklist as it stands today and is updated whenever something on your file changes. Questions? Reply to this email or call ${BUSINESS.phone}.`,
       ];
   const sign = [BUSINESS.agentName, BUSINESS.tradeName, BUSINESS.contactLine.split(" · ").slice(1).join(" · ")];
@@ -746,8 +749,8 @@ export async function sendChecklist(deps: FormsDeps, group: Row, traveler: Row):
   await deps.store.updateTraveler(traveler.id, { checklist_token_hash: hash, checklist_sent_at: now });
   const when = fmtLong(group.sail_date);
   const lang: "en" | "es" = traveler.lang === "es" ? "es" : "en";
-  const trip = [guestGroupName(group), [displayName(group.ship_name), when ? (lang === "es" ? `zarpa ${when}` : `sailing ${when}`) : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
-  const mail = checklistEmail({ lang, firstName: String(traveler.first_name ?? ""), groupName: guestGroupName(group), trip, url: checklistUrl(deps.publicSite, token) });
+  const trip = noCruise(group) ? tripWords(group, lang) : [guestGroupName(group), [displayName(group.ship_name), when ? (lang === "es" ? `zarpa ${when}` : `sailing ${when}`) : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
+  const mail = checklistEmail({ lang, firstName: String(traveler.first_name ?? ""), groupName: guestGroupName(group), trip, noCruise: noCruise(group), url: checklistUrl(deps.publicSite, token) });
   const ok = await deps.mail({ to, subject: mail.subject, html: mail.html, text: mail.text });
   await deps.store.logMessage({
     group_id: group.id, cabin_id: traveler.cabin_id ?? null, traveler_id: traveler.id, audience: "client", template: "paperwork-checklist",
@@ -962,9 +965,9 @@ export function issueToken(): { token: string; hash: string } {
 }
 
 /** The plain, short email that carries a traveler's link. The business signature is the legal name. */
-export function linkEmail(input: { firstName: string; groupName: string; ship: string | null; sailDate: string | null; url: string }): { subject: string; text: string; html: string } {
+export function linkEmail(input: { firstName: string; groupName: string; noCruise?: boolean; ship: string | null; sailDate: string | null; url: string }): { subject: string; text: string; html: string } {
   const when = fmtLong(input.sailDate);
-  const trip = [input.groupName, [displayName(input.ship), when ? `sailing ${when}` : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
+  const trip = [input.groupName, [displayName(input.ship), when ? `${input.noCruise ? "starting" : "sailing"} ${when}` : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
   const hello = input.firstName ? `Hello ${input.firstName},` : "Hello,";
   const lines = [
     hello,
@@ -1023,9 +1026,9 @@ export function packetStatuses(input: { group: Row; cabins: Row[]; travelers: Ro
 // ── Whose card (Mark 2026-10-30): the lead says, and the owner of someone else's card gets a link of their own ──
 
 /** The email that carries the card owner's link: who asked, what for, what the form takes, and that the number is never asked. */
-export function cardLinkEmail(input: { name: string; leadName: string; groupName: string; ship: string | null; sailDate: string | null; url: string }): { subject: string; text: string; html: string } {
+export function cardLinkEmail(input: { name: string; leadName: string; groupName: string; noCruise?: boolean; ship: string | null; sailDate: string | null; url: string }): { subject: string; text: string; html: string } {
   const when = fmtLong(input.sailDate);
-  const trip = [input.groupName, [displayName(input.ship), when ? `sailing ${when}` : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
+  const trip = [input.groupName, [displayName(input.ship), when ? `${input.noCruise ? "starting" : "sailing"} ${when}` : ""].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
   const first = firstOf(input.name);
   const lines = [
     first ? `Hello ${first},` : "Hello,",
@@ -1039,7 +1042,7 @@ export function cardLinkEmail(input: { name: string; leadName: string; groupName
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#07183f">${lines
     .map((l) => (l === input.url ? `<p><a href="${esc(l)}">${esc(l)}</a></p>` : `<p>${esc(l)}</p>`)).join("")}<p>${sign.map(esc).join("<br>")}</p></div>`;
-  return { subject: `Credit card authorization for ${input.leadName ? `${input.leadName}'s` : "a"} cruise booking`, text, html };
+  return { subject: `Credit card authorization for ${input.leadName ? `${input.leadName}'s` : "a"} ${input.noCruise ? "trip" : "cruise booking"}`, text, html };
 }
 
 /** Mark 2026-11-14: another adult on the lead's cabin signs their own documents. Their link goes to the address the lead gave on the
@@ -1059,7 +1062,7 @@ export async function sendCompanionLinks(deps: FormsDeps, group: Row, lead: Row)
     const now = deps.now().toISOString();
     const { token, hash } = issueToken();
     await deps.store.updateTraveler(mate.id, { form_token_hash: hash, form_sent_at: now });
-    const mail = linkEmail({ firstName: String(mate.first_name ?? ""), groupName: guestGroupName(group), ship: group.ship_name ?? null, sailDate: group.sail_date ?? null, url: formUrl(deps.publicSite, token) });
+    const mail = linkEmail({ firstName: String(mate.first_name ?? ""), groupName: guestGroupName(group), noCruise: noCruise(group), ship: group.ship_name ?? null, sailDate: group.sail_date ?? null, url: formUrl(deps.publicSite, token) });
     const ok = await deps.mail({ to, subject: mail.subject, html: mail.html, text: mail.text });
     await deps.store.logMessage({
       group_id: group.id, cabin_id: mate.cabin_id ?? null, traveler_id: mate.id, audience: "client", template: "paperwork-link",
@@ -1086,7 +1089,7 @@ export async function sendCardLink(deps: FormsDeps, group: Row, lead: Row): Prom
   const now = deps.now().toISOString();
   const { token, hash } = issueToken();
   await deps.store.updateTraveler(lead.id, { card_token_hash: hash, card_link_sent_at: now });
-  const mail = cardLinkEmail({ name: card.name, leadName: personName(lead), groupName: guestGroupName(group), ship: group.ship_name ?? null, sailDate: group.sail_date ?? null, url: formUrl(deps.publicSite, token) });
+  const mail = cardLinkEmail({ name: card.name, leadName: personName(lead), groupName: guestGroupName(group), noCruise: noCruise(group), ship: group.ship_name ?? null, sailDate: group.sail_date ?? null, url: formUrl(deps.publicSite, token) });
   const ok = await deps.mail({ to: card.email, subject: mail.subject, html: mail.html, text: mail.text });
   await deps.store.logMessage({
     group_id: group.id, cabin_id: lead.cabin_id ?? null, traveler_id: lead.id, audience: "client", template: "card-link",
