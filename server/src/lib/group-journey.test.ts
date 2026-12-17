@@ -817,3 +817,12 @@ test("'today' is the business's calendar day, not the server's", () => {
   assert.equal(ymd("2027-03-01T10:00:00Z"), "2027-03-01");
   assert.equal(dayDiff("2027-02-27", "2027-03-02"), 3);
 });
+
+test("an open individual booking is live, a closed one and a draft group are not (Mark 2026-12-16)", () => {
+  const now = before(100), input = fixtureInput();
+  const with_ = (over: Row) => planJourney({ ...input, group: { ...input.group, ...over } }, now, { isApproved: approvedAll });
+  assert.equal(item(with_({ booking_kind: "individual", status: "draft" }), "t1", "t-120")!.status, "due");
+  assert.equal(item(with_({ booking_kind: "individual", status: "draft" }), "t5", "t-120")!.reason, "cabin not booked yet", "a prospect gets nothing");
+  for (const over of [{ booking_kind: "individual", status: "closed" }, { booking_kind: "group", status: "draft" }]) assert.equal(with_(over).live, false, JSON.stringify(over));
+  assert.equal(with_({ booking_kind: "individual", status: "draft" }).live, true);
+});

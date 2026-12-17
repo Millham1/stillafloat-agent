@@ -10,9 +10,11 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   });
   const json = await r.json().catch(() => ({}));
   if (r.status === 401) throw new Error("This browser's access token was not accepted. Open the sign-in link again.");
-  if (!r.ok) throw new Error(json?.error || `Request failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(json?.error || `Request failed (${r.status})`), { body: json });
   return json as T;
 }
+/** What the server sent with a refusal besides its words: which box to fix, the booking that is already there. */
+export const refusalOf = (e: unknown): Record<string, any> => ((e as { body?: Record<string, any> } | null)?.body ?? {});
 
 /** The one dataset behind the Group Bookings Workspace and the big picture on the Group Bookings tab. */
 export const ANALYTICS_KEY = ["groups-analytics"] as const;

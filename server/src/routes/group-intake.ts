@@ -13,6 +13,9 @@ import { confirmationTerms, paymentRowsFromConfirmation, travelerNote } from "..
 import { registerPdfReader } from "../lib/line-protection";
 import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusions";
 import { CABIN_STATUS_OF, LEAD_STATUS_OF, isStage, type Stage } from "../lib/bookings";
+import { mergePayments } from "../lib/booking-path";
+import { ensureReply, readBooking, sameBookingOnFile, updateBooking } from "../lib/booking-store";
+import { CLOSED_REFUSAL, bookingTotal, isClosed } from "../lib/bookings";
 import { leadFromBooking } from "../lib/lead-store";
 
 // "Enter a booking" (Mark, 2026-10-02): drop the cruise line's contract or
@@ -25,11 +28,20 @@ import { leadFromBooking } from "../lib/lead-store";
 //   POST /api/groups/intake/:id/retry  → re-run the reader
 //   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...], stage?, client?, lead_id? } → { group, lead_id }
 //                                       an individual booking also takes stage ("sale" | "prospect", Mark 2026-12-09), the client's
-//                                       { first_name, last_name, email, phone }, and the lead it was opened from
+//                                       { first_name, last_name, email, phone }, and the lead it was opened from.
+//                                       booking_id: the document belongs to that booking, which is brought up to date instead of a second one
+//                                       being made (Mark 2026-12-16; lib/booking-store.ts). A document for a booking already on file is refused with
+//                                       same_booking, so the page can offer the update; new_booking: true saves it apart all the same (never for
+//                                       a reservation number already on file)
 //   GET  /api/groups/intake/:id/file   → short-lived signed URL to the PDF
 //   POST /api/groups/:id/interests/:iid/carrier-quote { filename, data } → the cruise line's quote for ONE guest (Mark 2026-11-05): read the same way,
 //                                       and the booking confirmation (routes/group-details.ts) fills from it
+//   GET  /api/bookings/:id/quotes        → { quotes, elsewhere }: the suppliers' PDFs read for one client's proposal, and those read for other clients
+//   POST /api/bookings/:id/quotes { filename, data } → a hotel's, airline's, car company's or ticket seller's PDF, read into pieces (Mark 2026-12-16)
+//   POST /api/bookings/:id/quotes/:qid/skip { skip } → not needed for this client, or needed after all
+//   POST /api/groups/intake/:id/read-as { as: "cruise" | "pieces", booking_id? } → Mark says what the document is, or whose trip a supplier's PDF is for
 
+import { extractPieces, isPiecesRead, sortDocument, soundsLike, storedRead, type ForTrip } from "../lib/piece-extract";
 // the booking routes read a cruise line's plan document with this same reader (lib/line-protection.ts)
 registerPdfReader(extractPdfText);
 const router: IRouter = Router();
@@ -74,6 +86,22 @@ async function packageRows(read: BookingExtraction): Promise<PackageRow[]> {
   return (data ?? []) as PackageRow[];
 }
 
+/** The reader for a supplier's PDF, swappable in tests (no model there). */
+let piecesReader: typeof extractPieces = extractPieces;
+export function setPiecesReaderForTests(f: typeof extractPieces | null): void { piecesReader = f ?? extractPieces; }
+/** Until a client's document is read, `extracted` holds only how to read it: work out what it is, or read it as the cruise because Mark said so. */
+const toSort = (reads: "sort" | "cruise", booking: string | null) => ({ reads, booking });
+let bookingReader: typeof extractBooking = extractBooking;
+export function setBookingReaderForTests(f: typeof extractBooking | null): void { bookingReader = f ?? extractBooking; }
+/** The trip a supplier's PDF is checked against: the sailing's days and how many travel. */
+async function tripOfBooking(groupId: string): Promise<ForTrip> {
+  const [{ data: g, error }, { data: party, error: pe }] = await Promise.all([
+    db().from("groups").select("sail_date, return_date").eq("id", groupId).maybeSingle(), db().from("group_travelers").select("id").eq("group_id", groupId)]);
+  if (error || pe) throw new Error((error ?? pe).message);
+  const day = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+  return { sail: day(g?.sail_date), back: day(g?.return_date), party: (party ?? []).length || null };
+}
+
 /** Download → text → model → extracted. Runs after the upload request returns. */
 async function processIntake(id: string): Promise<void> {
   try {
@@ -92,9 +120,25 @@ async function processIntake(id: string): Promise<void> {
       return;
     }
     await setStatus(id, { status: "extracting", text_chars: text.length });
+    // a supplier's PDF for a client's proposal: the same reader with other questions (lib/piece-extract.ts)
+    const asPieces = async (bookingId: string | null): Promise<void> => {
+      const empty = { reads: "pieces", pieces: [], warnings: [] };
+      // no booking yet: the screen says what it is and asks whose trip it is for, and it is read against that trip
+      if (!bookingId) return setStatus(id, { status: "ready", extracted: { ...empty, looks: soundsLike(text) }, model: READ_BY_PROGRAM });
+      await setStatus(id, { group_id: bookingId, extracted: empty });
+      const asked: ReaderProvider[] = [];
+      const read = await piecesReader(text, await tripOfBooking(bookingId), (p) => { asked.push(p); });
+      await setStatus(id, { status: "ready", extracted: read, model: asked.length ? describeProviders(asked) : READ_BY_PROGRAM });
+      logger.info({ intake: id, pieces: read.pieces.length, chars: text.length }, "supplier quote read");
+    };
+    if (isPiecesRead(intake.extracted)) return await asPieces(intake.group_id ?? null);
+    const how = (intake.extracted ?? {}) as Row, sorting = how["reads"] === "sort", forBooking = typeof how["booking"] === "string" ? how["booking"] : null;
+    if (sorting && sortDocument(text) === "pieces") return await asPieces(forBooking);
 
     let providers: ReaderProvider[] = [];
-    const read = await extractBooking(text, intake.booking_kind, (ps) => { providers = ps; });
+    const read = await bookingReader(text, intake.booking_kind, (ps) => { providers = ps; });
+    // read as a cruise and it names no ship and no sailing: it is not one
+    if (sorting && !read.ship_name && !read.sail_date) return await asPieces(forBooking);
     const extracted = applyPackageInclusions(read, await packageRows(read));
     // a confirmation the program read whole from its printed layout asked no AI at all
     const reader = providers.length === 0 && extracted.confirmation ? READ_BY_PROGRAM : describeProviders(providers);
@@ -110,6 +154,8 @@ router.post("/groups/intake", requireToken, async (req: Request, res: Response) 
   try {
     const body = (req.body ?? {}) as Row;
     const kind = body["booking_kind"] === "individual" ? "individual" : "group";
+    const onto = kind === "individual" && body["booking_id"] ? String(body["booking_id"]) : null;
+    if (onto && !(await individualBooking(onto))) return res.status(404).json({ success: false, error: "Booking not found" });
     const lang = ["en", "es", "both"].includes(body["lang"]) ? body["lang"] : "en";
     const filename = String(body["filename"] ?? "document.pdf").replace(/[^\w.() -]+/g, "_").slice(0, 120) || "document.pdf";
     const data = typeof body["data"] === "string" ? body["data"] : "";
@@ -118,9 +164,14 @@ router.post("/groups/intake", requireToken, async (req: Request, res: Response) 
     if (bytes.length > MAX_PDF_BYTES) return res.status(413).json({ success: false, error: "That PDF is over 20 MB" });
     if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return res.status(400).json({ success: false, error: "Only PDF files can be read" });
 
+    if (onto) {   // a supplier's PDF this booking already has is shown, not read again
+      const same = await supplierPdfOnFile(onto, filename, bytes.length);
+      if (same) return res.json({ success: true, already: true, intake: same });
+    }
+
     const { data: intake, error } = await db()
       .from("group_intakes")
-      .insert({ booking_kind: kind, lang, filename, storage_path: "pending", bytes: bytes.length })
+      .insert({ booking_kind: kind, lang, filename, storage_path: "pending", bytes: bytes.length, ...(kind === "individual" ? { extracted: toSort("sort", onto) } : {}) })
       .select("*")
       .single();
     if (error) throw new Error(error.message);
@@ -135,6 +186,110 @@ router.post("/groups/intake", requireToken, async (req: Request, res: Response) 
     return res.status(202).json({ success: true, intake: { ...intake, storage_path: storagePath } });
   } catch (err) {
     return fail(req, res, err, "booking intake upload failed");
+  }
+});
+
+// ── Suppliers' PDFs for one client's proposal (Mark 2026-12-16: "i need a way to enter the PDF quotes from the sources") ─────────────────────────
+// The hotel's, the airline's, the car company's own PDF, dropped on the booking or picked from his quotes folder. Each is one group_intakes row of the
+// booking, marked { reads: "pieces" }. What was read fills a piece's form on his screen; the booking changes only when he saves that piece.
+const BOOKING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const supplierQuote = (r: Row) => ({ id: r["id"], filename: r["filename"], bytes: r["bytes"], status: r["status"], error: r["error"] ?? null, reader: r["model"] ?? null, created_at: r["created_at"], ...storedRead(r["extracted"]) });
+async function individualBooking(id: string): Promise<Row | null> {
+  if (!BOOKING_ID.test(id)) return null;
+  const { data, error } = await db().from("groups").select("id, booking_kind").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.booking_kind === "individual" ? data : null;
+}
+/** The supplier PDF this booking already has under that name and size, if any: the same PDF is never read twice for one booking. */
+async function supplierPdfOnFile(id: string, filename: string, size: number): Promise<Row | null> {
+  const { data, error } = await db().from("group_intakes").select("*").eq("group_id", id).eq("filename", filename).eq("bytes", size);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).find((r) => isPiecesRead(r["extracted"])) ?? null;
+}
+async function addSupplierPdf(id: string, filename: string, bytes: Buffer): Promise<{ already: boolean; row: Row }> {
+  const same = await supplierPdfOnFile(id, filename, bytes.length);
+  if (same) return { already: true, row: same };
+  const { data: intake, error } = await db().from("group_intakes")
+    .insert({ booking_kind: "individual", lang: "en", filename, storage_path: "pending", bytes: bytes.length, group_id: id, status: "queued", extracted: { reads: "pieces", pieces: [], warnings: [] } })
+    .select("*").single();
+  if (error) throw new Error(error.message);
+  const storagePath = `${intake.id}/${filename.toLowerCase().endsWith(".pdf") ? filename : filename + ".pdf"}`;
+  const { error: up } = await db().storage.from(BUCKET).upload(storagePath, bytes, { contentType: "application/pdf", upsert: false });
+  if (up) {
+    await setStatus(intake.id, { status: "failed", error: `upload failed: ${up.message}` });
+    throw new Error(`upload failed: ${up.message}`);
+  }
+  await setStatus(intake.id, { storage_path: storagePath });
+  setImmediate(() => { void processIntake(intake.id); });
+  return { already: false, row: { ...intake, storage_path: storagePath } };
+}
+/** This booking's supplier PDFs, newest first, and every PDF already read for another client (so the folder list can say so). */
+router.get("/bookings/:id/quotes", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"]);
+    if (!(await individualBooking(id))) return res.status(404).json({ success: false, error: "Booking not found" });
+    const { data, error } = await db().from("group_intakes").select("id, group_id, filename, bytes, status, error, model, extracted, created_at").eq("booking_kind", "individual").order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    const all = ((data ?? []) as Row[]).filter((r) => isPiecesRead(r["extracted"]));
+    const others = all.filter((r) => r["group_id"] && r["group_id"] !== id), ids = [...new Set(others.map((r) => r["group_id"] as string))];
+    const { data: names, error: ne } = ids.length ? await db().from("groups").select("id, name").in("id", ids) : { data: [], error: null };
+    if (ne) throw new Error(ne.message);
+    return res.json({ success: true, quotes: all.filter((r) => r["group_id"] === id).map(supplierQuote),
+      elsewhere: others.map((r) => ({ filename: r["filename"], bytes: r["bytes"], booking: ((names ?? []) as Row[]).find((g) => g["id"] === r["group_id"])?.["name"] ?? "another booking" })) });
+  } catch (err) {
+    return fail(req, res, err, "supplier quotes list failed");
+  }
+});
+router.post("/bookings/:id/quotes", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"]), body = (req.body ?? {}) as Row;
+    if (!(await individualBooking(id))) return res.status(404).json({ success: false, error: "Booking not found" });
+    const filename = String(body["filename"] ?? "quote.pdf").replace(/[^\w.() -]+/g, "_").slice(0, 120) || "quote.pdf";
+    const bytes = Buffer.from((typeof body["data"] === "string" ? body["data"] : "").replace(/^data:[^,]*,/, ""), "base64");
+    if (bytes.length < 100) return res.status(400).json({ success: false, error: `${filename}: no file received` });
+    if (bytes.length > MAX_PDF_BYTES) return res.status(413).json({ success: false, error: `${filename} is over 20 MB` });
+    if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return res.status(400).json({ success: false, error: `${filename} is not a PDF. Only PDF files can be read.` });
+    const { already, row } = await addSupplierPdf(id, filename, bytes);
+    return already ? res.json({ success: true, already: true, quote: supplierQuote(row) }) : res.status(202).json({ success: true, quote: supplierQuote(row) });
+  } catch (err) {
+    return fail(req, res, err, "supplier quote upload failed");
+  }
+});
+/** Not needed for this client (or needed after all). The PDF and what was read stay on the booking. */
+router.post("/bookings/:id/quotes/:qid/skip", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"]), qid = String(req.params["qid"]);
+    if (!BOOKING_ID.test(id) || !BOOKING_ID.test(qid)) return res.status(404).json({ success: false, error: "Quote not found" });
+    const { data, error } = await db().from("group_intakes").select("id, extracted").eq("id", qid).eq("group_id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data || !isPiecesRead(data.extracted)) return res.status(404).json({ success: false, error: "Quote not found" });
+    await setStatus(qid, { extracted: { ...data.extracted, skipped: (req.body as Row)?.["skip"] !== false } });
+    return res.json({ success: true });
+  } catch (err) {
+    return fail(req, res, err, "supplier quote skip failed");
+  }
+});
+
+/** Mark says what the document is when the program took it for something else, or whose trip a supplier's PDF is for. It is read again that way. */
+router.post("/groups/intake/:id/read-as", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"]), body = (req.body ?? {}) as Row, as = body["as"], onto = body["booking_id"] ? String(body["booking_id"]) : null;
+    if (!BOOKING_ID.test(id)) return res.status(404).json({ success: false, error: "Document not found" });
+    const { data, error } = await db().from("group_intakes").select("id, booking_kind, status, group_id, extracted").eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data || data.booking_kind !== "individual") return res.status(404).json({ success: false, error: "Document not found" });
+    if (as !== "cruise" && as !== "pieces") return res.status(400).json({ success: false, error: "Say whether it is the cruise or an extra." });
+    if (data.status === "accepted") return res.status(409).json({ success: false, error: "That document is already saved on a booking." });
+    if (["queued", "reading", "extracting"].includes(data.status)) return res.status(409).json({ success: false, error: "It is still being read. Try again in a moment." });
+    if (storedRead(data.extracted).pieces.some((p) => p.used_as)) return res.status(409).json({ success: false, error: "Something from that PDF is already on the proposal. Take that piece out first." });
+    if (onto && !(await individualBooking(onto))) return res.status(404).json({ success: false, error: "Booking not found" });
+    const booking = onto ?? data.group_id ?? null;
+    await setStatus(id, as === "cruise" ? { status: "queued", error: null, group_id: null, extracted: toSort("cruise", booking) }
+      : { status: "queued", error: null, group_id: booking, extracted: { reads: "pieces", pieces: [], warnings: [] } });
+    setImmediate(() => { void processIntake(id); });
+    return res.status(202).json({ success: true, booking_id: booking });
+  } catch (err) {
+    return fail(req, res, err, "booking intake read-as failed");
   }
 });
 
@@ -198,6 +353,12 @@ router.post("/groups/:id/interests/:iid/carrier-quote", requireToken, async (req
     if (bytes.length > MAX_PDF_BYTES) return res.status(413).json({ success: false, error: "That PDF is over 20 MB" });
     if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return res.status(400).json({ success: false, error: "Only PDF files can be read" });
 
+    // a flight, hotel, car or ticket PDF dropped here on an individual booking goes to its extras; a PDF with no text goes on and says so
+    if (await individualBooking(groupId) && await extractPdfText(new Uint8Array(bytes)).then((t) => t.length >= 40 && sortDocument(t) === "pieces", () => false)) {
+      await addSupplierPdf(groupId, filename, bytes);
+      return res.status(202).json({ success: true, extra: true });
+    }
+
     const { data: intake, error: ie } = await db().from("group_intakes")
       .insert({ booking_kind: "individual", lang: reply.lang === "es" ? "es" : "en", filename, storage_path: "pending", bytes: bytes.length, group_id: groupId })
       .select("*").single();
@@ -232,12 +393,14 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     if (error) throw new Error(error.message);
     if (!intake) return res.status(404).json({ success: false, error: "Intake not found" });
     if (intake.status === "accepted") return res.status(409).json({ success: false, error: "Already accepted", group_id: intake.group_id });
+    if (isPiecesRead(intake.extracted)) return res.status(409).json({ success: false, error: "That PDF is a supplier's quote for a booking, not a cruise booking." });
 
     const body = (req.body ?? {}) as Row;
     const picked = pickWritable(GROUP_COLUMNS, body["group"]);
     if (!picked.ok) return res.status(400).json({ success: false, error: picked.error });
     const name = typeof picked.row["name"] === "string" ? picked.row["name"] : "";
-    if (!name) return res.status(400).json({ success: false, error: "The group needs a name" });
+    const onto = intake.booking_kind === "individual" && typeof body["booking_id"] === "string" && body["booking_id"] ? String(body["booking_id"]) : null;
+    if (!name && !onto) return res.status(400).json({ success: false, error: intake.booking_kind === "individual" ? "The booking needs a name" : "The group needs a name" });
 
     // An individual booking (Mark 2026-12-09): a sale or a prospect, and who the client is. Checked before anything is written.
     const individual = intake.booking_kind === "individual";
@@ -251,6 +414,9 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     const leadId = typeof body["lead_id"] === "string" && /^[0-9a-f-]{36}$/i.test(body["lead_id"]) ? body["lead_id"] : null;
 
     const extracted: BookingExtraction = normalizeExtraction(intake.extracted ?? {});
+    const target = onto ? (/^[0-9a-f-]{36}$/i.test(onto) ? await readBooking(onto) : null) : null;
+    if (onto && !target) return res.status(404).json({ success: false, error: "That booking is no longer on My Bookings." });
+    if (target && isClosed(target.group)) return res.status(409).json({ success: false, error: CLOSED_REFUSAL });
     const groupRow: Row = {
       ...picked.row,
       slug: slugify(name),
@@ -284,11 +450,49 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     // A contract prints "MSC SEASHORE"; the file holds the name the way people write it, so every page and email that shows it reads "MSC Seashore".
     Object.assign(groupRow, withDisplayNames(groupRow));
     // The dates the file will hold (typed on the form, or read from the document) must all come before the sailing.
-    const dateProblem = groupDateProblem(groupRow);
+    const filled = Object.fromEntries(Object.entries(groupRow).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+    const dateProblem = groupDateProblem(target ? { ...target.group, ...filled } : groupRow);
     if (dateProblem) return res.status(400).json({ success: false, ...dateProblem });
+
+    // An individual booking's cabin carries the booking's own printed total, whoever is on it and whatever was added (a per-person price × 2 would be
+    // wrong for one guest, or three, or with a drinks package): it is the price on the client's quote and behind their payment reminders.
+    const oneCabin = (rows: Row[]): Row[] => (individual && rows.length === 1 && typeof extracted.total_price === "number" && extracted.total_price > 0 ? [{ ...rows[0], price_total: extracted.total_price }] : rows);
+    const lang0 = intake.lang === "es" ? "es" : "en";
+    const readTravel = (): Row[] => (Array.isArray(body["travel"]) ? (body["travel"] as unknown[]).map((t) => {
+      const p = pickWritable(CHILDREN["travel"]!.columns, t);
+      if (!p.ok) return null;
+      const u = withTravelUnit("travel", p.row);   // a hotel night is priced per room (Mark 2026-10-20)
+      return u.ok ? u.row : null;
+    }).filter((x): x is Row => !!x) : travelRowsFromExtraction(extracted));
+
+    if (target && stage) {
+      const first = { first_name: str(client["first_name"]), last_name: str(client["last_name"]) };
+      const people = extracted.travelers.map((t, i) => ({
+        first_name: i === 0 && first.first_name ? first.first_name : t.first_name, last_name: i === 0 && first.last_name ? first.last_name : t.last_name, lang: lang0,
+        middle_name: t.middle_name ?? null, loyalty_number: t.loyalty_number ?? null, notes: travelerNote(t, extracted.confirmation),
+      }));
+      const { group, notes } = await updateBooking(target, {
+        intake, stage, groupRow, travelers: people, client: { email: clientEmail, phone: clientPhone }, travel: readTravel(),
+        cabin: withGroupDeposit(oneCabin(cabinRowsFromExtraction(extracted, "individual")), (groupRow["deposit_per_person"] ?? null) as number | null)[0] ?? null,
+        schedule: (b) => paymentRowsFromConfirmation(extracted, missingSchedule({ group: b.group, cabins: b.cabins.slice(0, 1), payments: [] }), { group_id: target.group["id"], cabin_id: b.cabins[0]?.["id"] ?? null }),
+      });
+      void fillItineraryVisas(group);
+      await setStatus(id, { status: "accepted", group_id: target.group["id"] });
+      return res.json({ success: true, updated: true, group: publicGroupRow(group), notes });
+    }
+    if (individual) {
+      const same = await sameBookingOnFile({ booking_number: extracted.booking_number, email: clientEmail, ship: (groupRow["ship_name"] ?? null) as string | null, sail_date: (groupRow["sail_date"] ?? null) as string | null });
+      if (same && (same.by === "number" || body["new_booking"] !== true)) {
+        return res.status(409).json({
+          success: false, same_booking: { id: same.booking.id, name: same.booking.name, by: same.by },
+          error: same.by === "number" ? `Booking number ${extracted.booking_number} is already on My Bookings as "${same.booking.name}". Press "Update that booking" to put this document on it.`
+            : `This client already has a booking on the same sailing: "${same.booking.name}". Press "Update that booking" if this is the same trip, or "Save as a second booking" if it is another cabin.`,
+        });
+      }
+    }
     const { data: group, error: ge } = await db().from("groups").insert(groupRow).select("*").single();
     if (ge) {
-      return res.status(ge.code === "23505" ? 409 : 400).json({ success: false, error: ge.code === "23505" ? "A group with that name already exists" : ge.message });
+      return res.status(ge.code === "23505" ? 409 : 400).json({ success: false, error: ge.code === "23505" ? (individual ? "A booking with that name already exists. Give this one another name, or open that booking on My Bookings and drop the document there." : "A group with that name already exists") : ge.message });
     }
     // Mark 2026-10-31: the new file's itinerary → the visa table asks for the destinations it lacks, now (lib/visa-fill.ts)
     void fillItineraryVisas(group);
@@ -297,7 +501,7 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     let cabins: Row[] = Array.isArray(body["cabins"]) ? (body["cabins"] as unknown[]).map((c) => {
       const p = pickWritable(CHILDREN["cabins"]!.columns, c);
       return p.ok ? p.row : null;
-    }).filter((x): x is Row => !!x) : cabinRowsFromExtraction(extracted, intake.booking_kind);
+    }).filter((x): x is Row => !!x) : oneCabin(cabinRowsFromExtraction(extracted, intake.booking_kind));
     // A cabin the quote gave no deposit takes the group's deposit per person × 2, so each cabin gets a deposit row below.
     cabins = withGroupDeposit(cabins, group.deposit_per_person).map((c) => ({ ...c, group_id: group.id, ...(stage ? { status: CABIN_STATUS_OF[stage] } : {}) }));
     let cabinRows: Row[] = [];
@@ -313,7 +517,7 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     if (individual) {
       // A confirmation that prints them also gives the middle name and the loyalty number; the tier and the printed age go in the note.
       // The age is printed, a date of birth is not: dob stays empty for the traveler to give.
-      const lang = intake.lang === "es" ? "es" : "en";
+      const lang = lang0;
       const named = extracted.travelers.map((t, i) => ({
         group_id: group.id, cabin_id: cabinRows[0]?.id ?? null, is_lead: i === 0,
         first_name: i === 0 && str(client["first_name"]) ? str(client["first_name"]) : t.first_name,
@@ -332,12 +536,7 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     }
 
     // Air, hotel before and transfers: what the confirmation form sent back, else what the quote printed.
-    const travel: Row[] = (Array.isArray(body["travel"]) ? (body["travel"] as unknown[]).map((t) => {
-      const p = pickWritable(CHILDREN["travel"]!.columns, t);
-      if (!p.ok) return null;
-      const u = withTravelUnit("travel", p.row);   // a hotel night is priced per room (Mark 2026-10-20)
-      return u.ok ? u.row : null;
-    }).filter((x): x is Row => !!x) : travelRowsFromExtraction(extracted)).map((t) => ({ ...t, group_id: group.id }));
+    const travel: Row[] = readTravel().map((t) => ({ ...t, group_id: group.id }));
     if (travel.length) {
       const { error: tre } = await db().from("group_travel").insert(travel);
       if (tre) throw new Error(`group_travel: ${tre.message}`);
@@ -345,7 +544,9 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
 
     // Payment schedule from the dates we now have.
     // A confirmation's PAYMENTS APPLIED lines are marked on it: a payment for a scheduled amount pays that line, any other is its own paid line.
-    const schedule = paymentRowsFromConfirmation(extracted, missingSchedule({ group, cabins: cabinRows, payments: [] }), { group_id: group.id, cabin_id: cabinRows[0]?.id ?? null });
+    const printed = paymentRowsFromConfirmation(extracted, missingSchedule({ group, cabins: cabinRows, payments: [] }), { group_id: group.id, cabin_id: cabinRows[0]?.id ?? null });
+    // an individual booking's final payment is what is left after what is already paid: the client's reminder asks for that amount
+    const schedule = individual && cabinRows.length === 1 ? mergePayments([], printed, bookingTotal(group, cabinRows)).insert : printed;
     if (schedule.length) {
       const { error: pe } = await db().from("group_payments").insert(schedule);
       if (pe) throw new Error(`group_payments: ${pe.message}`);
@@ -375,6 +576,9 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
         sailDate: group.sail_date ?? null, returnDate: group.return_date ?? null, ship: group.ship_name ?? null, line: group.cruise_line ?? null,
       });
       if (leadOut && leadTravelerId) await db().from("group_travelers").update({ prospect_id: leadOut }).eq("id", leadTravelerId);
+      // the booking's own reply: its quote page, Allianz and quote email are the group's (lib/booking-store.ts)
+      const saved = await readBooking(String(group.id));
+      if (saved) await ensureReply(saved, id);
     }
 
     await setStatus(id, { status: "accepted", group_id: group.id });

@@ -3,6 +3,8 @@
 //   GET  /api/bookings                      every individual booking: the client, the trip, sale or prospect, money, paperwork
 //   GET  /api/bookings/:id                  one booking to review: travelers, payments, filed PDFs, emails sent, and for each
 //                                           traveler the documents Mark may send (to sign, to keep), ticked as he last chose
+//   POST /api/bookings                      { client, stage, places, others?, lang?, lead_id?, new_booking? } a trip with no cruise (Mark
+//                                           2026-12-16): the file with the client on it, ready for its flights, hotels and the rest
 //   POST /api/bookings/:id/stage            { stage: "sale" | "prospect" } the cabin's status, and the lead follows
 //   POST /api/bookings/:id/close            { closed: true | false } close a sale once the trip is over or a prospect as not
 //                                           booking (the lead follows: closed, and back to quoted on reopening), or reopen it
@@ -11,15 +13,23 @@
 //   POST /api/bookings/:id/send             { traveler_id, sign: [keys], read: [ids], note?, advisor_name? } one email to the
 //                                           traveler's own address with what was ticked; logged on the booking (and so on the
 //                                           paper trail). The dev box emails only its test addresses (GROUP_FORMS_MAIL_ALLOW).
+//   POST /api/bookings/:id/payments/:pid/paid   { paid: true | false } a payment is in (or that was a slip): the client's reminder stops
+//                                           and Mark's item for it closes
+//   POST /api/bookings/:id/home             { traveler_id, city_state_zip, dob? } the client's home and birth date, which Allianz needs to price a plan
 //   GET  /api/bookings/:id/documents/:did   a filed PDF for Mark to open (a 10-minute link)
 // The client's own link to the PDFs Mark sent is GET /api/forms/docs/:token/:did (routes/group-forms.ts). Rules: lib/bookings.ts.
 import { Router, type IRouter, type Request, type Response } from "express";
 import { getSupabase } from "../lib/persistence";
 import { requireToken } from "../lib/http-auth";
 import { logger } from "../lib/logger";
+import { noCruise, readPlaces, whereText } from "../lib/no-cruise";
+import { slugify } from "../lib/group-file";
+import { fillItineraryVisas } from "../lib/visa-fill";
 import { sendMail } from "../lib/mailer";
 import { BUSINESS } from "../lib/group-secure";
 import { leadFromBooking } from "../lib/lead-store";
+import { PATH_STEPS, bookingPath, quoteForStage } from "../lib/booking-path";
+import { clearPaymentItems, ensureReply, leadFollowsBooking, readBooking } from "../lib/booking-store";
 import { TRAVELER_COLS, checklistUrl, copiesAllUrl, copiesUrl, formUrl, issueToken, mailAllowed, packetStatuses } from "../lib/group-forms";
 import { DOC_SPECS } from "../lib/group-documents";
 import {
@@ -49,14 +59,14 @@ const SIG_COLS = "id, group_id, traveler_id, doc_key, signer_role, signed_at, pd
 const MSG_COLS = "id, group_id, traveler_id, template, to_email, subject, status, sent_at, error, created_at";
 
 /** Everything one or more bookings need, read in one pass per table. */
-async function loadBookings(ids?: string[]): Promise<Array<{ group: Row; cabins: Row[]; travelers: Row[]; payments: Row[]; documents: Row[]; signatures: Row[]; messages: Row[]; lead: Row | null }>> {
+async function loadBookings(ids?: string[]): Promise<Array<{ group: Row; cabins: Row[]; travelers: Row[]; payments: Row[]; documents: Row[]; signatures: Row[]; messages: Row[]; lead: Row | null; reply: Row | null }>> {
   let q = db().from("groups").select("*").eq("booking_kind", "individual");
   if (ids) q = q.in("id", ids);
   const { data, error } = await q.order("sail_date", { ascending: true, nullsFirst: false });
   if (error) throw new Error(error.message);
   const groups = (data ?? []) as Row[];
   const gids = groups.map((g) => g.id as string);
-  const [cabins, travelers, payments, documents, signatures, messages, leads] = await Promise.all([
+  const [cabins, travelers, payments, documents, signatures, messages, leads, replies] = await Promise.all([
     rowsIn("group_cabins", "*", "group_id", gids),
     rowsIn("group_travelers", TRAVELER_COLS, "group_id", gids, "created_at"),
     rowsIn("group_payments", "*", "group_id", gids, "due_date"),
@@ -64,6 +74,7 @@ async function loadBookings(ids?: string[]): Promise<Array<{ group: Row; cabins:
     rowsIn("group_signatures", SIG_COLS, "group_id", gids),
     rowsIn("group_messages", MSG_COLS, "group_id", gids),
     rowsIn("prospects", "id, booking_id, status", "booking_id", gids),
+    rowsIn("group_interests", "id, group_id, traveler_id, quote, created_at", "group_id", gids, "created_at"),
   ]);
   const by = (rows: Row[], gid: string) => rows.filter((r) => r.group_id === gid);
   return groups.map((group) => ({
@@ -71,6 +82,7 @@ async function loadBookings(ids?: string[]): Promise<Array<{ group: Row; cabins:
     documents: by(documents, group.id), signatures: by(signatures, group.id),
     messages: by(messages, group.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
     lead: leads.find((l) => l.booking_id === group.id) ?? null,
+    reply: replies.find((r) => r.group_id === group.id) ?? null,
   }));
 }
 
@@ -83,17 +95,23 @@ function listItem(b: Awaited<ReturnType<typeof loadBookings>>[number]) {
   const signed = Object.values(packets).reduce((n, p) => n + p.signed.length, 0);
   const paid = payments.filter((p) => p.paid_at).reduce((n, p) => n + (Number(p.amount) || 0), 0);
   const sent = messages.find((m) => m.status === "sent") ?? null;
+  // the flights, hotels, cars and tickets on the proposal (lib/trip-proposal.ts), beside the cruise: the payments are the cruise line's
+  const extras = Math.round(((client?.form_data?.trip?.chosen ?? []) as Row[]).reduce((n, r) => n + (Number(r?.price) || 0), 0) * 100) / 100;
   return {
     id: group.id, name: group.name, stage: stageOf(cabins), status: group.status,
+    // a trip with no cruise (lib/no-cruise.ts): where it goes, and its pieces are the whole price
+    no_cruise: noCruise(group), places: noCruise(group) ? whereText(group) : null,
     client: client ? { id: client.id, name: personName(client), email: client.email ?? null, phone: client.phone ?? null } : null,
     travelers: travelers.length,
     cruise_line: group.cruise_line ?? null, ship: group.ship_name ?? null, sail_date: group.sail_date ?? null, return_date: group.return_date ?? null,
     nights: group.nights ?? null, embark_port: group.embark_port ?? null,
     booking_number: cabin?.booking_number ?? null, cabin_num: cabin?.cabin_num ?? null, category: cabin?.category ?? null, category_code: cabin?.category_code ?? null,
+    extras_total: extras,
     total: bookingTotal(group, cabins), paid: Math.round(paid * 100) / 100, next_payment: nextPayment(payments),
     paperwork: { signed, required, sent: travelers.some((t) => t.form_sent_at) },
     last_sent: sent ? { at: sent.sent_at ?? sent.created_at, subject: sent.subject, to: sent.to_email } : null,
     lead_id: b.lead?.id ?? null, created_at: group.created_at,
+    path: { steps: PATH_STEPS, ...bookingPath({ group, cabins, travelers, payments, reply: b.reply, signed, required }, new Date().toISOString().slice(0, 10)) },
     closed: isClosed(group), closed_as: isClosed(group) ? closedAs(cabins) : null, trip_end: tripEnd(group),
   };
 }
@@ -108,7 +126,7 @@ async function ensureLead(b: Awaited<ReturnType<typeof loadBookings>>[number]): 
     leadId: client.prospect_id ?? null, bookingId: b.group.id, status: isClosed(b.group) && stage === "prospect" ? "closed" : LEAD_STATUS_OF[stage],
     firstName: client.first_name ?? "", lastName: client.last_name ?? null, email: client.email, phone: client.phone ?? null,
     lang: client.lang === "es" ? "es" : "en", travelers: Math.max(1, b.travelers.length),
-    sailDate: b.group.sail_date ?? null, returnDate: b.group.return_date ?? null, ship: b.group.ship_name ?? null, line: b.group.cruise_line ?? null,
+    sailDate: b.group.sail_date ?? null, returnDate: b.group.return_date ?? null, ship: noCruise(b.group) ? whereText(b.group) || null : b.group.ship_name ?? null, line: b.group.cruise_line ?? null,
   });
   if (id) {
     const { error } = await db().from("group_travelers").update({ prospect_id: id }).eq("id", client.id);
@@ -139,10 +157,11 @@ router.get("/bookings/:id", requireToken, async (req: Request, res: Response) =>
     const [b] = await loadBookings([id]);
     if (!b) return res.status(404).json({ success: false, error: "Unknown booking" });
     const cabin = b.cabins[0] ?? null;
+    b.reply = (await ensureReply(b)) ?? b.reply;
     const travelers = b.travelers.map((t) => {
       const { choices, chosen } = signChoices({ group: b.group, cabin: b.cabins.find((c) => c.id === t.cabin_id) ?? cabin, traveler: t, travelers: b.travelers, signatures: b.signatures });
       return {
-        id: t.id, name: personName(t), is_lead: !!t.is_lead, email: t.email ?? null, phone: t.phone ?? null, dob: t.dob ?? null, lang: t.lang ?? "en",
+        id: t.id, name: personName(t), is_lead: !!t.is_lead, email: t.email ?? null, phone: t.phone ?? null, dob: t.dob ?? null, home: t.form_data?.city_state_zip ?? null, lang: t.lang ?? "en",
         form_sent_at: t.form_sent_at ?? null, form_submitted_at: t.form_submitted_at ?? null, docs_sent_at: t.docs_sent_at ?? null,
         advisor_signed: !!t.form_data?.advisor?.name,
         sign: choices, chosen,
@@ -152,6 +171,8 @@ router.get("/bookings/:id", requireToken, async (req: Request, res: Response) =>
     return res.json({
       success: true,
       booking: listItem(b),
+      // the booking's quote: priced, emailed and answered through the group's own quote screens, on this id
+      quote_id: b.reply?.id ?? null,
       itinerary: Array.isArray(b.group.itinerary) ? b.group.itinerary : [],
       inclusions: Array.isArray(b.group.inclusions) ? b.group.inclusions : [],
       travelers,
@@ -163,6 +184,54 @@ router.get("/bookings/:id", requireToken, async (req: Request, res: Response) =>
     });
   } catch (err) {
     return fail(req, res, err, "booking read failed");
+  }
+});
+
+/** A trip with no cruise has no confirmation to read, so Mark types who is going and where; its pieces are added on the proposal. */
+router.post("/bookings", requireToken, async (req: Request, res: Response) => {
+  try {
+    const body = (req.body ?? {}) as Row, client = (body["client"] && typeof body["client"] === "object" ? body["client"] : {}) as Row;
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, 120) : null);
+    const bad = (field: string, error: string) => res.status(400).json({ success: false, field, error });
+    const stage = body["stage"], first = str(client["first_name"]), last = str(client["last_name"]), email = str(client["email"]), phone = str(client["phone"]);
+    if (!first || !last) return bad(first ? "last_name" : "first_name", "Type the client's first and last name, then press the button again.");
+    if (email && !EMAIL_OK.test(email)) return bad("email", "That email address does not look right. Check it, then press the button again.");
+    const places = readPlaces(body["places"]);
+    if (!places.ok) return bad("places", places.error);
+    if (!isStage(stage)) return bad("stage", 'Pick "Prospect" or "Sale", then press the button again.');
+    const others = (Array.isArray(body["others"]) ? (body["others"] as unknown[]) : []).map(str).filter((x): x is string => !!x).slice(0, 12);
+    const half = others.find((n) => !n.includes(" "));
+    if (half) return bad("others", `Type the last name for "${half}" too, then press the button again.`);
+    const lang = body["lang"] === "es" ? "es" : "en", itinerary = places.stops;
+    const name = `${first} ${last}: ${whereText({ itinerary })}`.slice(0, 180);
+
+    const { data: mine, error: me } = await db().from("groups").select("id, name, status, slug").eq("booking_kind", "individual");
+    if (me) throw new Error(`groups: ${me.message}`);
+    const open = ((mine ?? []) as Row[]).filter((g) => !isClosed(g)), same = open.find((g) => String(g["name"]).toLowerCase() === name.toLowerCase());
+    if (same && body["new_booking"] !== true) return res.status(409).json({ success: false, same_booking: { id: same["id"], name: same["name"] }, error: `"${same["name"]}" is already on My Bookings. Open that one, or save this as a second trip.` });
+    let group: Row | null = null;
+    for (let n = 1; !group; n++) {
+      const title = n === 1 ? name : `${name} (${n})`;
+      if (open.some((g) => String(g["name"]).toLowerCase() === title.toLowerCase())) continue;
+      const made = await db().from("groups").insert({ name: title, slug: slugify(title), booking_kind: "individual", status: OPEN_STATUS, lang, itinerary }).select("*").single();
+      if (made.error && (made.error.code !== "23505" || n > 30)) throw new Error(`groups: ${made.error.message}`);
+      group = (made.data as Row | null) ?? null;
+    }
+    const id = String(group["id"]);
+    void fillItineraryVisas(group);
+    const { data: cabin, error: ce } = await db().from("group_cabins").insert({ group_id: id, status: CABIN_STATUS_OF[stage] }).select("id").single();
+    if (ce) throw new Error(`group_cabins: ${ce.message}`);
+    const people = [{ first_name: first, last_name: last, email, phone, is_lead: true }, ...others.map((n) => ({ first_name: n.slice(0, n.lastIndexOf(" ")), last_name: n.slice(n.lastIndexOf(" ") + 1), email: null, phone: null, is_lead: false }))];
+    const { error: te } = await db().from("group_travelers").insert(people.map((p) => ({ ...p, group_id: id, cabin_id: cabin.id, lang })));
+    if (te) throw new Error(`group_travelers: ${te.message}`);
+    const leadId = typeof body["lead_id"] === "string" && UUID_RE.test(body["lead_id"]) ? body["lead_id"] : null;
+    const lead = await leadFromBooking({ leadId, bookingId: id, status: LEAD_STATUS_OF[stage], firstName: first, lastName: last, email, phone, lang, travelers: people.length, sailDate: null, returnDate: null, ship: whereText(group), line: null });
+    if (lead) await db().from("group_travelers").update({ prospect_id: lead }).eq("group_id", id).eq("is_lead", true);
+    const saved = await readBooking(id);
+    if (saved) await ensureReply(saved);
+    return res.status(201).json({ success: true, id, name: group["name"] });
+  } catch (err) {
+    return fail(req, res, err, "booking without a cruise could not be made");
   }
 });
 
@@ -178,8 +247,11 @@ router.post("/bookings/:id/stage", requireToken, async (req: Request, res: Respo
     if (isClosed(g)) return res.status(409).json({ success: false, error: CLOSED_REFUSAL });
     const { error: ce } = await db().from("group_cabins").update({ status: CABIN_STATUS_OF[stage] }).eq("group_id", id).in("status", ["held", "offered", "booked"]);
     if (ce) throw new Error(ce.message);
-    const { error: le } = await db().from("prospects").update({ status: LEAD_STATUS_OF[stage], updated_at: new Date().toISOString() }).eq("booking_id", id);
-    if (le) logger.warn({ err: le.message, booking: id }, "bookings: the lead did not follow the booking's stage");
+    await leadFollowsBooking(id, stage);
+    const [b] = await loadBookings([id]);
+    const reply = b ? await ensureReply(b) : null;
+    const quote = reply ? quoteForStage((reply["quote"] ?? {}) as Row, stage, new Date().toISOString()) : null;
+    if (quote) { const { error: qe } = await db().from("group_interests").update({ quote, updated_at: new Date().toISOString() }).eq("id", reply!["id"]); if (qe) throw new Error(`group_interests: ${qe.message}`); }
     return res.json({ success: true, stage });
   } catch (err) {
     return fail(req, res, err, "booking stage failed");
@@ -314,7 +386,7 @@ router.post("/bookings/:id/send", requireToken, async (req: Request, res: Respon
     // The links are stored first, so they work the moment the email arrives.
     const { error: ue } = await db().from("group_travelers").update(patch).eq("id", t.id);
     if (ue) throw new Error(`group_travelers: ${ue.message}`);
-    const mail = bookingDocsEmail({ lang, firstName: String(t.first_name ?? ""), trip: tripLine(b.group, lang), note: plan.note, sign: signPart, read: readLinks });
+    const mail = bookingDocsEmail({ lang, firstName: String(t.first_name ?? ""), trip: tripLine(b.group, lang), noCruise: noCruise(b.group), note: plan.note, sign: signPart, read: readLinks });
     const ok = await sendMail({ to, subject: mail.subject, html: mail.html, text: mail.text, fromName: BUSINESS.agentName, replyTo: BUSINESS.email });
     await db().from("group_messages").insert({
       group_id: id, cabin_id: t.cabin_id ?? null, traveler_id: t.id, audience: "client", template: "booking-documents",
@@ -327,12 +399,61 @@ router.post("/bookings/:id/send", requireToken, async (req: Request, res: Respon
       await db().from("group_travelers").update(undo).eq("id", t.id);
       return res.status(502).json({ success: false, error: "The email did not go out. Nothing was sent; press Send again in a minute." });
     }
+    // a sale's paperwork is out to the client: the quote page stops taking changes, as it does for a group guest (a prospect's quote stays open)
+    if (plan.sign.length && stageOf(b.cabins) === "sale" && leadTraveler(b.travelers)?.id === t.id) {
+      const reply = await ensureReply(b);
+      if (reply) await db().from("group_interests").update({ quote: { ...((reply["quote"] ?? {}) as Row), paperwork: "sent" }, updated_at: now }).eq("id", reply["id"]);
+    }
     // a booking the client was sent documents for: the lead's step follows when it was still "new" or "contacted"
     await db().from("prospects").update({ status: LEAD_STATUS_OF[stageOf(b.cabins)], updated_at: now }).eq("booking_id", id).in("status", ["new", "contacted"]);
     logger.info({ booking: id, traveler: t.id, sign: plan.sign.length, read: plan.read.length }, "bookings: documents emailed to the traveler's own address");
     return res.json({ success: true, sentTo: to, subject: mail.subject, sign: plan.sign.length, read: readLinks.length });
   } catch (err) {
     return fail(req, res, err, "booking documents send failed");
+  }
+});
+
+router.post("/bookings/:id/payments/:pid/paid", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"] ?? ""), pid = String(req.params["pid"] ?? "");
+    const paid = (req.body ?? {})["paid"];
+    if (!UUID_RE.test(id) || !UUID_RE.test(pid)) return res.status(404).json({ success: false, error: "Unknown payment" });
+    if (typeof paid !== "boolean") return res.status(400).json({ success: false, error: "Say paid: true, or false to take it back." });
+    const { data: g, error: ge } = await db().from("groups").select("id, status").eq("id", id).eq("booking_kind", "individual").maybeSingle();
+    if (ge) throw new Error(ge.message);
+    if (!g) return res.status(404).json({ success: false, error: "Unknown booking" });
+    if (isClosed(g)) return res.status(409).json({ success: false, error: CLOSED_REFUSAL });
+    const now = new Date().toISOString();
+    const { data, error } = await db().from("group_payments").update({ paid_at: paid ? now : null, updated_at: now }).eq("id", pid).eq("group_id", id).select("id").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return res.status(404).json({ success: false, error: "Unknown payment" });
+    if (paid) await clearPaymentItems(pid);
+    return res.json({ success: true, paid });
+  } catch (err) {
+    return fail(req, res, err, "booking payment failed");
+  }
+});
+
+router.post("/bookings/:id/home", requireToken, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params["id"] ?? ""), body = (req.body ?? {}) as Row;
+    if (!UUID_RE.test(id) || !UUID_RE.test(String(body["traveler_id"] ?? ""))) return res.status(404).json({ success: false, error: "Unknown booking" });
+    const home = String(body["city_state_zip"] ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    if (home && !/^[^,]+, ?[A-Za-z]{2} \d{5}(-\d{4})?$/.test(home)) return res.status(400).json({ success: false, field: "home", error: "Type the home as city, state and ZIP, like this: Raleigh, NC 27601. Then press Save again." });
+    const dob = String(body["dob"] ?? "").trim();
+    const today = new Date().toISOString().slice(0, 10);
+    if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(`${dob}T12:00:00Z`)) || dob > today || dob < "1900-01-01")) return res.status(400).json({ success: false, field: "dob", error: "That birth date does not look right. Check it, then press Save again." });
+    const [b] = await loadBookings([id]);
+    const t = b?.travelers.find((x) => x.id === body["traveler_id"]);
+    if (!t) return res.status(404).json({ success: false, error: "Unknown booking" });
+    const { error } = await db().from("group_travelers").update({
+      ...("dob" in body ? { dob: dob || null } : {}),
+      ...("city_state_zip" in body ? { form_data: { ...(t.form_data ?? {}), city_state_zip: home || null } } : {}),
+    }).eq("id", t.id);
+    if (error) throw new Error(error.message);
+    return res.json({ success: true });
+  } catch (err) {
+    return fail(req, res, err, "booking home failed");
   }
 });
 

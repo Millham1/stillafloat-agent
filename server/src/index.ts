@@ -25,6 +25,7 @@ import { checkPushHealth } from "./lib/push-health";
 import { registerJob, runJob, loadJobHealth } from "./lib/job-health";
 import { tick as groupJourneyTick } from "./lib/group-journey-run";
 import { journeyDeps } from "./lib/group-journey-wire";
+import { bookingPaymentTick } from "./lib/booking-store";
 import { localToday } from "./lib/group-journey-facts";
 import { refreshVisaRequirements, supabaseVisaStore, visaAlerts } from "./lib/visa-requirements";
 import { visaCodesOf } from "./lib/visa-fill";
@@ -278,10 +279,13 @@ function scheduleGroupJourney() {
     lastRunDate = date;
     try {
       await runJob("scheduleGroupJourney", async () => {
+        // Mark's own payment reminders for individual bookings (lib/booking-store.ts); a fault there never holds up the clients' emails
+        const pay = await bookingPaymentTick(date).catch((err: unknown) => { logger.error({ err: err instanceof Error ? err.message : String(err) }, "Booking payment reminders failed"); return null; });
         const r = await groupJourneyTick(journeyDeps());
         logger.info({ groups: r.groups, sent: r.sent, failed: r.failed, held: r.held, waiting: r.waiting.length }, "Group journey tick complete");
+        if (!pay) r.errors.push("the payment reminders for individual bookings could not be made");
         if (r.errors.length) throw new Error(r.errors.join("; ").slice(0, 400));
-        return { groups: r.groups, sent: r.sent, failed: r.failed, held: r.held, waitingOnApproval: r.waiting.length };
+        return { groups: r.groups, paymentReminders: pay?.added ?? 0, sent: r.sent, failed: r.failed, held: r.held, waitingOnApproval: r.waiting.length };
       }, { logFail: "Group journey tick failed" });
     } finally {
       running = false;

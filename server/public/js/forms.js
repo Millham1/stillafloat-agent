@@ -127,16 +127,28 @@ var API_BASE = (function () { var m = document.querySelector('main[data-api]'); 
   function docByKey(k) { for (var i = 0; i < packet.docs.length; i++) if (packet.docs[i].key === k) return packet.docs[i]; return null; }
   function pending() { return packet.docs.filter(function (d) { return d.status !== 'signed'; }); }
 
+  // a trip with no cruise (the server says so): the same page, worded for the trip
+  function noCruise() { return !!(packet && packet.group && packet.group.no_cruise); }
+  function tripWords() {
+    if (!noCruise()) return;
+    INTRO.passport_number = 'Needed for any trip outside the United States. For a flight inside it, a passport also works as your ID at the airport.';
+    INTRO.insurance_choice = INTRO.insurance_choice.replace('before sailing', 'before you leave');
+    INTRO.card_name = INTRO.card_name.replace('for this cruise', 'for this trip');
+    SUMMARY['01-terms-and-conditions'] = 'How we work together: what we do, what the suppliers do, and how changes and cancellations are handled.';
+    SUMMARY['05-liability-waiver'] = 'Travel has risks no one controls; you accept them, and the suppliers answer for their own services.';
+    WELCOME.title = 'Welcome';
+  }
+
   function tripBox() {
     var g = packet.group || {}, c = packet.cabin;
     var when = [g.sail_date_text, g.return_date_text].filter(Boolean).join(' to ');
     var lines = ['<b>' + esc(g.name || 'Your cruise') + '</b>'];
     var ship = [g.cruise_line, g.ship_name].filter(Boolean).join(' · ');
     if (ship) lines.push(esc(ship));
-    if (when) lines.push('Sailing ' + esc(when) + (g.embark_port ? ' from ' + esc(g.embark_port) : ''));
+    if (when) lines.push((noCruise() ? '' : 'Sailing ') + esc(when) + (g.embark_port ? ' from ' + esc(g.embark_port) : ''));
     if (c && (c.cabin_num || c.category)) lines.push('Cabin ' + esc([c.cabin_num, c.category].filter(Boolean).join(' · ')));
     if (packet.kind === 'cardholder' && packet.cardholder) lines.push('Paying for ' + esc((packet.cardholder.travelers || []).join(', ') || packet.cardholder.for || ''));
-    else if (packet.mates && packet.mates.length) lines.push('Sharing with ' + esc(packet.mates.join(', ')));
+    else if (packet.mates && packet.mates.length) lines.push((noCruise() ? 'Traveling with ' : 'Sharing with ') + esc(packet.mates.join(', ')));
     return '<div class="trip">' + lines.join('<br>') + '</div>';
   }
 
@@ -406,7 +418,7 @@ var API_BASE = (function () { var m = document.querySelector('main[data-api]'); 
     if (f.kind === 'passport') {
       if (!packet.pii_ready) { extra += ' disabled'; note = 'We cannot take a passport number on this page right now. Leave it empty; we will ask for it another way.'; }
       else if (packet.traveler && packet.traveler.passport_on_file) note = 'A passport ' + packet.traveler.passport_on_file + ' is already on file. Type the number again only if it has changed.';
-      else note = 'Optional on this sailing. Stored encrypted and never shown again, not even to you.';
+      else note = (noCruise() ? 'Optional.' : 'Optional on this sailing.') + ' Stored encrypted and never shown again, not even to you.';
     }
     return '<div class="w-field' + req + '" data-q="' + esc(f.name) + '"><label for="' + id + '">' + lab + '</label><input class="w-in" type="' + type2 + '" id="' + id + '" data-field="' + esc(f.name) + '" value="' + esc(typeof v === 'string' ? v : '') + '"' + extra + '>' +
       (note ? '<p class="passport-note">' + esc(note) + '</p>' : '') + '</div>';
@@ -425,7 +437,7 @@ var API_BASE = (function () { var m = document.querySelector('main[data-api]'); 
     if (s.id === 'welcome') {
       var c = packet.esign && packet.esign.text, h = '<p class="lead">Hello' + (firstName() ? ' ' + esc(firstName()) : '') + '! ' +
         (packet.kind === 'organizer' ? 'Here is the group contract to read and sign.'
-          : packet.kind === 'cardholder' ? esc((packet.cardholder && packet.cardholder.for) || 'A traveler') + ' asked that the deposit and the payments for this cruise go on your card. One page of details, then the credit card authorization to read and sign: about five minutes.'
+          : packet.kind === 'cardholder' ? esc((packet.cardholder && packet.cardholder.for) || 'A traveler') + ' asked that the deposit and the payments for this ' + (noCruise() ? 'trip' : 'cruise') + ' go on your card. One page of details, then the credit card authorization to read and sign: about five minutes.'
           : 'One page of details, then your documents to read and sign: about 5 minutes, less time than the line at the buffet!') + '</p>' + tripBox();
       if (!consented() && c) h += '<div class="w-box"><b>' + esc(c.title) + '</b><p>' + esc(c.intro) + '</p><ul>' + c.points.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
         '<label class="w-opt-row"><input type="checkbox" id="fm-esign" data-nokeep><span>' + esc(c.tick) + '</span></label></div>';
@@ -479,7 +491,7 @@ var API_BASE = (function () { var m = document.querySelector('main[data-api]'); 
     if (q.status === 'ready' && q.plans && q.plans.length) {
       // Mark 2026-10-30: the client picks the plan and price right here; what they pick goes on the Travel Insurance document
       h += '<p>Allianz travel insurance for this trip' + (q.trip_cost ? ', on a fare of $' + esc(money(q.trip_cost)) + ' per person' : '') +
-        (q.quoted_at ? ', quoted ' + esc(new Date(q.quoted_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) : ', as quoted by Mark for this sailing') + '. Choose your plan:</p>' +
+        (q.quoted_at ? ', quoted ' + esc(new Date(q.quoted_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) : ', as quoted by Mark for this ' + (noCruise() ? 'trip' : 'sailing')) + '. Choose your plan:</p>' +
         '<fieldset class="w-field w-plans" data-q="insurance_plan"><legend><span class="w-label">Your plan</span></legend>' +
         q.plans.map(function (p) { var t = planText(p); return '<label class="w-opt-row"><input type="radio" name="w-plan" value="' + esc(t) + '"' + (t === picked ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b>: $' + esc(money(p.price_per_person)) + ' per person</span></label>'; }).join('') +
         '<input type="hidden" data-field="insurance_plan" value="' + esc(picked || '') + '"></fieldset><p class="hint">' + esc(q.note || 'Pricing subject to change until finalized.') + '</p>';
@@ -1063,7 +1075,7 @@ var API_BASE = (function () { var m = document.querySelector('main[data-api]'); 
   if (!token) { setState('This page opens from your private link. Please use the link in your email, or ask us for a new one.'); return; }
   api('').then(function (r) {
     if (r.status !== 200 || !r.json || !r.json.success) { setState((r.json && r.json.error) || 'We could not open this link. Please try again later.'); return; }
-    packet = r.json;
+    packet = r.json; tripWords();
     render();
   }).catch(function () { setState('We could not reach the server. Please check your connection and try again.'); });
 })();

@@ -30,6 +30,7 @@ import {
   type Answers, type Block, type DocCtx, type DocSpec, type EntryRequirement, type FieldSpec, type Option, type Row, type VaccineLine,
 } from "./group-document-kit";
 import { displayName, guestGroupName } from "./group-marketing";
+import { noCruise } from "./no-cruise";
 import { planLabel, plansFromText } from "./allianz-quote";
 import { STATE_COUNTRY_INDEX, countriesOf } from "./entry-requirements";
 import { itineraryPorts } from "./travel-advisories";
@@ -128,6 +129,13 @@ const TRIP_LINES = [
   { after: "Travel Dates:** From", fill: (c: DocCtx) => fmtLong(c.group.sail_date), label: "Sail date" },
   { after: " To ", fill: (c: DocCtx) => fmtLong(c.group.return_date), label: "Return date" },
 ];
+
+/** A trip with no cruise (lib/no-cruise.ts): its pieces, on the lead's file. A companion signs for the trip they share with the lead. */
+const piecesOn = (c: DocCtx): Array<Record<string, any>> => {
+  const t = (c.traveler?.is_lead ? c.traveler : c.mates.find((m) => m["is_lead"]) ?? c.traveler)?.["form_data"]?.["trip"]?.["chosen"];
+  return Array.isArray(t) ? t : [];
+};
+const onThisTrip = (c: DocCtx): string => piecesOn(c).map((r) => [cleanValue(r["label"]), r["confirmation"] ? `(confirmation ${cleanValue(r["confirmation"])})` : ""].filter(Boolean).join(" ")).join("; ") || "As quoted";
 
 /** The cruise lines of the booking documents (12, 21, 22, 23): group, ship, sailing and return from the file. */
 const CRUISE_LINES: DocSpec["rules"] = [
@@ -522,10 +530,14 @@ export function insuranceDocFor(traveler: Row | null | undefined): (typeof INSUR
 
 /** The whole trip's amount for this booking, as the booking agreement's cost table ends: the cabin's total (cruise fare and the line's add-ons),
  *  each flight, hotel, transfer or package Mark priced, and the travel protection plan chosen on the quote. null with no cabin total. */
+function piecesTotal(ctx: DocCtx): number | null {
+  const n = piecesOn(ctx).reduce((sum, r) => sum + (typeof r["price"] === "number" ? r["price"] : 0), 0);
+  return n > 0 ? Math.round(n * 100) / 100 : null;
+}
 export function fullTripTotal(ctx: DocCtx): number | null {
-  const total = cabinTotal(ctx);
+  const none = noCruise(ctx.group), total = none ? piecesTotal(ctx) ?? 0 : cabinTotal(ctx);
   if (!total) return null;
-  const trip = ctx.traveler?.form_data?.trip;
+  const trip = none ? null : ctx.traveler?.form_data?.trip;   // with no cruise the pieces are the total already
   const travel: Array<Record<string, any>> = (Array.isArray(trip?.chosen) ? trip.chosen : []).filter((r: Record<string, any>) => typeof r?.["price"] === "number" && r["price"] > 0);
   const made = (ctx.traveler?.form_data?.insurance ?? {}) as Record<string, any>;
   const plan = made["from_quote"] === true && typeof made["amount"] === "number" && made["amount"] > 0 ? (made["amount"] as number) : 0;
@@ -542,7 +554,7 @@ const INSURANCE_07: DocSpec = {
     { after: "Primary Traveler Name:", fill: legalName, label: "Traveler name" },
     { sub: "**Additional Traveler(s):**", with: (c) => `**Additional Traveler(s):** ${mateNames(c).join(", ") || "None on this cabin"}` },
     ...TRIP_LINES,
-    { after: "**Total Trip Cost (approximate):**", fill: (c) => (cabinTotal(c) ? amountText(cabinTotal(c)!) : ""), label: "Trip cost" },
+    { after: "**Total Trip Cost (approximate):**", fill: (c) => { const n = noCruise(c.group) ? piecesTotal(c) : cabinTotal(c); return n ? amountText(n) : ""; }, label: "Trip cost" },
     { after: "Booking Reference Number:", fill: bookingReference, label: "Booking reference" },
     // Cornerstone's own record of the offer: the boxes say what happened on the page; no price is printed on a declination
     { sub: "☐ Client has been provided with travel insurance quote(s).", with: (c) => `${plansShown(c) ? "☒" : "☐"} Client has been provided with travel insurance quote(s).` },
@@ -591,8 +603,8 @@ const PLAN_23: DocSpec = {
     { after: "**Traveler:**", fill: legalName, label: "Traveler" },
     { after: "**Also on this cabin:**", fill: (c) => mateNames(c).join(", ") || "No one else", label: "Cabin mates" },
     ...CRUISE_LINES,
-    { after: "**Cruise fare per person, as quoted:** $", fill: (c) => (perPersonPrice(c) ? amountText(perPersonPrice(c)!) : ""), label: "Fare per person" },
-    { after: "**Booking number:**", fill: (c) => bookingReference(c) || "Assigned when the line confirms", label: "Booking number" },
+    { after: "**Cruise fare per person, as quoted:** $", fill: (c) => { const n = noCruise(c.group) ? piecesTotal(c) : perPersonPrice(c); return n ? amountText(n) : ""; }, label: "Fare per person" },
+    { after: "**Booking number:**", fill: (c) => (noCruise(c.group) ? onThisTrip(c) : bookingReference(c) || "Assigned when the line confirms"), label: "Booking number" },
     { after: "**Date:**", today: true },
     { after: "**Provider:**", fill: (c) => (insuranceChoice(c) === "line" ? cleanValue(displayName(c.group.cruise_line)) || "The cruise line" : "Allianz Global Assistance"), label: "Provider" },
     { after: "**Plan and price:**", fill: (c) => (insuranceChoice(c) === "line" ? cleanValue(c.group.line_protection) : insurancePlan(c)), label: "Plan and price" },
@@ -698,7 +710,7 @@ function visaIntro(c: DocCtx): string {
 /** Yellow fever at entry, across the itinerary: required anywhere → yes; read everywhere and required nowhere → no; else unknown. */
 function yellowFever(c: DocCtx): { required: boolean | null; notes: string } {
   const countries = countriesOf(itineraryPorts(c.group));
-  if (!countries.length) return { required: false, notes: "No foreign port on this itinerary" };
+  if (!countries.length) return { required: false, notes: noCruise(c.group) ? "No other country on this trip" : "No foreign port on this itinerary" };
   const notes: string[] = []; let required: boolean | null = false;
   for (const { country } of countries) {
     const e = entryFor(c).find((x) => x.country === country);
@@ -1250,7 +1262,7 @@ const BOOKING_21: DocSpec = {
     { after: "**Deposit per person:** $", fill: (c) => (depositPerPerson(c) ? amountText(depositPerPerson(c)!) : ""), label: "Deposit per person" },
     { after: "**Deposit due:**", fill: (c) => fmtLong(c.group.deposit_due) || (c.group.terms?.deposit_timing === "at_booking" ? "When you book" : ""), label: "Deposit due" },
     { after: "**Final payment due:**", fill: (c) => fmtLong(c.group.final_payment_due), label: "Final payment due" },
-    { after: "**Booking number:**", fill: (c) => bookingReference(c) || "Assigned when the line confirms", label: "Booking number" },
+    { after: "**Booking number:**", fill: (c) => (noCruise(c.group) ? onThisTrip(c) : bookingReference(c) || "Assigned when the line confirms"), label: "Booking number" },
     { after: "**Date:**", today: true },
     { after: "valid at least six months past", fill: (c) => fmtLong(c.group.return_date), label: "Return date" },
     { after: "CDC notices for", fill: (c) => destinationText(c.group), label: "Destination" },
@@ -1310,7 +1322,7 @@ const CARD_22: DocSpec = {
   rules: [
     ...CRUISE_LINES,
     { after: "**Cabin category:**", fill: (c) => [c.cabin?.category, c.cabin?.category_code ? `(${c.cabin.category_code})` : ""].map(cleanValue).filter(Boolean).join(" "), label: "Cabin category" },
-    { after: "**Booking number:**", fill: (c) => bookingReference(c) || "Assigned when the line confirms", label: "Booking number" },
+    { after: "**Booking number:**", fill: (c) => (noCruise(c.group) ? onThisTrip(c) : bookingReference(c) || "Assigned when the line confirms"), label: "Booking number" },
     // Mark 2026-11-13: "the card form should authorize the full $2,754.26": the cruise, the priced travel and the plan chosen on the quote
     { after: "**Total authorized:** $", fill: (c) => (fullTripTotal(c) ? amountText(fullTripTotal(c)!) : ""), label: "Total authorized" },
     { after: "**Date:**", today: true },

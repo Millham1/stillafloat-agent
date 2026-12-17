@@ -74,7 +74,8 @@ test("a send is checked against what this traveler can be sent, and a refusal na
 });
 
 test("money: the printed total wins, and the next payment is the soonest unpaid", () => {
-  assert.equal(bookingTotal({ terms: { total_price: 4321.5 } }, [{ price_total: 10 }]), 4321.5);
+  assert.equal(bookingTotal({ terms: { total_price: 4321.5 } }, [{ price_total: 4400 }]), 4400, "a price Mark changed on the quote screen is the total");
+  assert.equal(bookingTotal({ terms: { total_price: 4321.5 } }, [{ price_total: null }]), 4321.5);
   assert.equal(bookingTotal({}, [{ price_total: 1000 }, { price_total: 250.25 }]), 1250.25);
   assert.equal(bookingTotal({}, []), null);
   assert.deepEqual(nextPayment([{ kind: "deposit", amount: 500, due_date: "2026-12-01", paid_at: "x" }, { kind: "final", amount: 900, due_date: "2026-11-01" }]),

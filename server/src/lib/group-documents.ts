@@ -35,6 +35,7 @@ import {
   type Answers, type Block, type DocCtx, type DocSpec, type FeeLine, type FieldSpec, type Lang, type Row, type SignerRole,
 } from "./group-document-kit";
 import { DOC_SPECS, insuranceDocFor } from "./group-document-specs";
+import { noCruise } from "./no-cruise";
 
 export { DOC_SPECS, TEMPLATE_VERSION_DATE, buildCtx, isAdultOn, normalizeFees };
 export type { Answers, Block, DocCtx, DocSpec, FeeLine, FieldSpec, Lang, Row, SignerRole };
@@ -446,8 +447,41 @@ export function blocksFor(key: string, ctx: DocCtx, opts: { paper?: boolean } = 
   else blocks = listFees(blocks, spec, ctx);
   blocks = applyCancellation(blocks, spec, ctx);
   for (const edit of spec.edits ?? []) blocks = edit(blocks, ctx);
+  if (noCruise(ctx.group)) blocks = withoutCruise(blocks);
   blocks = collapseRules(blocks);
   return { spec, blocks };
+}
+
+/** The same documents for a trip with no cruise on it: the lines that name a ship or a cabin go, and the others are worded for the trip.
+ *  Cornerstone's own terms are left exactly as they are. */
+const NO_CRUISE_WORDS: Array<[RegExp, string]> = [
+  [/^\*\*Ship:\*\*.*$/gm, ""],
+  [/\*\*Cabin category:\*\*.*?(?=\*\*Booking number:)/g, ""],
+  [/\*\*Booking number:\*\*/g, "**On this trip:**"],
+  [/\*\*Group:\*\*/g, "**Trip:**"],
+  [/\*\*Sailing:\*\*/g, "**Starts:**"],
+  [/\*\*Returning:\*\*/g, "**Ends:**"],
+  [/\*\*Also on this cabin:\*\*/g, "**Also traveling:**"],
+  [/\*\*Cruise fare per person, as quoted:\*\*/g, "**Trip total, as quoted:**"],
+  [/No other travelers are listed on this cabin/g, "No one else is traveling"],
+  [/None on this cabin/g, "None"],
+  [/This cruise calls at no foreign port, so no visa applies\./g, "This trip visits no other country, so no visa applies."],
+  [/ for this sailing, from Allianz's rates/g, " for this trip, from Allianz's rates"],
+];
+function withoutCruise(blocks: Block[]): Block[] {
+  const say = (s: string) => NO_CRUISE_WORDS.reduce((t, [re, to]) => t.replace(re, to), s);
+  // the passport checklist's own section for cruise travel ("Complete this section for cruise travel"): out, and the sections after it close up
+  const at = blocks.findIndex((b) => b.t === "h" && /CRUISE-SPECIFIC/i.test(b.text));
+  if (at >= 0) {
+    const after = blocks.findIndex((b, i) => i > at && b.t === "h");
+    blocks = [...blocks.slice(0, at), ...(after < 0 ? [] : blocks.slice(after)).map((b) => (b.t === "h" ? { ...b, text: b.text.replace(/^SECTION (\d+):/i, (_m, n: string) => `SECTION ${Number(n) - 1}:`) } : b))];
+  }
+  return blocks.flatMap((b): Block[] => {
+    if (b.t === "table") return [{ ...b, header: b.header.map(say), rows: b.rows.map((r) => r.map(say)) }];
+    if (b.t !== "p") return [b];
+    const text = say(b.text).split("\n").filter((l) => l.trim()).join("\n");
+    return text ? [{ ...b, text }] : [];
+  });
 }
 
 function blockText(b: Block, mode: { answers?: Answers; today?: string }): string {
@@ -602,7 +636,7 @@ export function packetFor(input: { group: Row; cabin?: Row | null; traveler?: Ro
     const isLead = !lead && !!input.traveler?.is_lead && !!input.cabin;
     return chosen
       .map((k) => (k === "insurance" ? insuranceDocFor(lead ?? input.traveler) : k))
-      .filter((k) => (k === BOOKING_DOCUMENT ? isLead : k === CARD_DOCUMENT ? isLead && cardHolderOf(input.traveler) !== "other" : true));
+      .filter((k) => (k === BOOKING_DOCUMENT ? isLead && !noCruise(input.group) : k === CARD_DOCUMENT ? isLead && cardHolderOf(input.traveler) !== "other" : true));
   }
   if (lead) {
     // a minor: the cabin's lead signs for them, and they owe no documents of their own
@@ -614,7 +648,8 @@ export function packetFor(input: { group: Row; cabin?: Row | null; traveler?: Ro
   const keys: string[] = TRAVELER_PACKET.map((k) => (k === "insurance" ? insuranceDocFor(input.traveler) : k));
   if (hasFees) keys.splice(2, 0, ...FEE_DOCUMENTS); // after the terms
   if (input.traveler?.is_lead && input.cabin) {
-    keys.splice(keys.indexOf("05-liability-waiver"), 0, BOOKING_DOCUMENT); // right after the insurance document, before the waiver
+    // a trip with no cruise has no cruise booking agreement to sign
+    if (!noCruise(input.group)) keys.splice(keys.indexOf("05-liability-waiver"), 0, BOOKING_DOCUMENT); // right after the insurance document, before the waiver
     if (cardHolderOf(input.traveler) !== "other") keys.push(CARD_DOCUMENT);
   }
   return keys;

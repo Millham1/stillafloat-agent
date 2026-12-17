@@ -1,34 +1,44 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
 import { ask } from "@/components/confirm";
 import { api } from "@/lib/group-api";
+import { BookingForm } from "./group-booking";
+import { NewTripForm } from "@/components/new-trip";
 
 // My Bookings (Mark 2026-12-09: "I need to be able to add individual bookings now ... mark it as a sale or prospect ... I will need
 // something on the dashboard to review my bookings and be able to send the documentation to the client, with choices of which documents
 // to send"). Every individual booking, sale or prospect. Picking one shows the trip, the money, the travelers, the PDFs on file and the
 // emails sent, and the box that sends the client the documents Mark ticks. The rules are server/src/lib/bookings.ts.
 
+// The path (Mark 2026-12-16, of Lead → Quote → Client answers → Book and send paperwork → Signed → Reminders → Closed: "Yes, that matches"): every
+// booking shows the step it is on and the one thing it needs next. The rules are server/src/lib/booking-path.ts; the quote is the group's own quote
+// screen (group-booking.tsx), opened here.
+
 type Stage = "sale" | "prospect";
+type PathAction = "sale" | "file" | "quote" | "confirmation" | "documents" | "payments" | "close";
+type Path = { steps: string[]; step: number; status: string; next: string; on: "mark" | "client" | "done"; action: PathAction | null; also: string[] };
+const yourMove = (p: Path) => p.on === "mark" || p.also.length > 0;
 type Booking = {
   id: string; name: string; stage: Stage; status: string;
   client: { id: string; name: string; email: string | null; phone: string | null } | null; travelers: number;
   cruise_line: string | null; ship: string | null; sail_date: string | null; return_date: string | null; nights: number | null; embark_port: string | null;
   booking_number: string | null; cabin_num: string | null; category: string | null; category_code: string | null;
-  total: number | null; paid: number; next_payment: { kind: string; amount: number; due_date: string | null } | null;
+  /** a trip with no cruise on it, and where it goes */ no_cruise: boolean; places: string | null;
+  extras_total: number; total: number | null; paid: number; next_payment: { kind: string; amount: number; due_date: string | null } | null;
   paperwork: { signed: number; required: number; sent: boolean }; last_sent: { at: string; subject: string; to: string } | null;
-  lead_id: string | null; created_at: string;
+  lead_id: string | null; created_at: string; path: Path;
   closed: boolean; closed_as: "travel-completed" | "not-booking" | null; trip_end: string | null;
 };
 type SignChoice = { key: string; title: string; standard: boolean; locked: boolean; signed: boolean; not_for: string | null };
 type ReadChoice = { id: string; title: string; detail: string | null };
 type Traveler = {
-  id: string; name: string; is_lead: boolean; email: string | null; phone: string | null; dob: string | null; lang: string;
+  id: string; name: string; is_lead: boolean; email: string | null; phone: string | null; dob: string | null; home: string | null; lang: string;
   form_sent_at: string | null; form_submitted_at: string | null; docs_sent_at: string | null; advisor_signed: boolean;
   sign: SignChoice[]; chosen: string[]; read: ReadChoice[];
 };
 type Detail = {
-  booking: Booking; itinerary: Array<{ port?: string; date?: string }>; inclusions: string[]; travelers: Traveler[];
+  booking: Booking; quote_id: string | null; itinerary: Array<{ port?: string; date?: string }>; inclusions: string[]; travelers: Traveler[];
   payments: Array<{ id: string; kind: string; amount: number; due_date: string | null; paid_at: string | null }>;
   documents: Array<{ id: string; kind: string; title: string; created_at: string }>;
   signatures: Array<{ traveler_id: string; title: string; signed_at: string }>;
@@ -58,6 +68,7 @@ export default function Bookings() {
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("open"));
   const [detail, setDetail] = useState<Detail | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);   // the form for a trip with no cruise
 
   const load = () => api<{ bookings: Booking[] }>("/bookings").then((r) => { setList(r.bookings); setListError(null); }).catch((e: Error) => { setList([]); setListError(e.message); });
   const loadOne = (id: string) => api<Detail>(`/bookings/${id}`).then(setDetail).catch((e: Error) => setListError(e.message));
@@ -85,8 +96,17 @@ export default function Bookings() {
             {list !== null && ` ${count("sale")} ${count("sale") === 1 ? "sale" : "sales"}, ${count("prospect")} ${count("prospect") === 1 ? "prospect" : "prospects"}, ${completed} closed.`}
           </p>
         </div>
-        <Link href="/groups/new?kind=individual"><span className="text-base px-4 py-2 rounded-md bg-primary text-primary-foreground cursor-pointer" data-testid="bookings-new">Add a booking (drop the confirmation)</span></Link>
+        <div className="flex gap-3 flex-wrap">
+          <Link href="/groups/new?kind=individual"><span className="inline-block text-base px-4 py-2 rounded-md bg-primary text-primary-foreground cursor-pointer" data-testid="bookings-new">Add a booking (drop the confirmation)</span></Link>
+          <button className={btn} aria-expanded={adding} onClick={() => setAdding((v) => !v)} data-testid="bookings-new-trip">New trip, no cruise</button>
+        </div>
       </div>
+      {adding && (
+        <Card className="p-4 space-y-3 border-2 border-primary/40">
+          <p className="text-lg font-bold">A new trip with no cruise</p>
+          <NewTripForm onCancel={() => setAdding(false)} onOpen={(id) => { setAdding(false); setFilter("open"); setOpen(id); }} onMade={async (id) => { await load(); setAdding(false); setFilter("open"); setOpen(id); }} />
+        </Card>
+      )}
       {listError && <p className="text-base font-medium text-red-500" role="alert">{listError}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <Card className="p-3">
@@ -101,16 +121,22 @@ export default function Bookings() {
               <li key={b.id}>
                 <button className={`w-full text-left px-2 py-2.5 rounded-md hover:bg-muted/40 ${open === b.id ? "bg-muted/50" : ""}`} onClick={() => setOpen(b.id)} aria-pressed={open === b.id}>
                   <span className="block text-base font-semibold">{b.client?.name || b.name}</span>
-                  <span className="block text-sm text-muted-foreground">{[b.ship, b.sail_date ? `sails ${day(b.sail_date)}` : null].filter(Boolean).join(" · ") || b.name}</span>
+                  <span className="block text-sm text-muted-foreground">{[b.no_cruise ? b.places : b.ship, b.sail_date ? `${b.no_cruise ? "starts" : "sails"} ${day(b.sail_date)}` : null].filter(Boolean).join(" · ") || b.name}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {b.closed ? closedLabel(b) : STAGE_LABEL[b.stage]}{b.booking_number ? ` · #${b.booking_number}` : ""} · {b.paperwork.required ? `${b.paperwork.signed} of ${b.paperwork.required} signed` : "no paperwork sent"}
+                    {b.closed ? closedLabel(b) : STAGE_LABEL[b.stage]}{b.booking_number ? ` · #${b.booking_number}` : ""}
                   </span>
+                  {!b.closed && (
+                    <span className="block text-sm mt-0.5">
+                      {yourMove(b.path) && <span className="inline-block rounded px-2 py-0.5 mr-1.5 text-xs font-semibold bg-red-600 text-white">Your move</span>}
+                      {b.path.status}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
             {list === null && <li className="px-2 py-4 text-base text-muted-foreground">Loading…</li>}
             {list !== null && shown.length === 0 && (
-              <li className="px-2 py-4 text-base text-muted-foreground">{list.length === 0 ? "No individual bookings yet. Press \"Add a booking\" and drop the cruise line's confirmation." : filter === "closed" ? "Nothing closed yet. A sale moves here when it is closed after the trip, a prospect when it is closed as not booking." : "None here. Pick Open above."}</li>
+              <li className="px-2 py-4 text-base text-muted-foreground">{list.length === 0 ? "No individual bookings yet. Press \"Add a booking\" and drop the cruise line's confirmation, or press \"New trip, no cruise\"." : filter === "closed" ? "Nothing closed yet. A sale moves here when it is closed after the trip, a prospect when it is closed as not booking." : "None here. Pick Open above."}</li>
             )}
           </ul>
         </Card>
@@ -128,6 +154,42 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
   const b = d.booking;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
+  const [, go] = useLocation();
+  // the quote screen is open while a prospect is being quoted; on a sale it opens when asked for
+  // ?show=extras: a flight, hotel, car or ticket PDF was dropped on this booking; open where it is waiting
+  const [extras] = useState(() => new URLSearchParams(window.location.search).get("show") === "extras");
+  const [quoteOpen, setQuoteOpen] = useState((b.stage === "prospect" && !b.closed) || extras);
+  useEffect(() => {
+    if (!extras) return;
+    const url = new URL(window.location.href); url.searchParams.delete("show"); window.history.replaceState(null, "", url);
+    let tries = 0;
+    const t = window.setInterval(() => { const at = document.getElementById("supplier-quotes"); if (at || ++tries > 40) { window.clearInterval(t); at?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 200);
+    return () => window.clearInterval(t);
+  }, [extras]);
+  // what the last dropped document changed, said once on the booking it changed
+  const [notes, setNotes] = useState<string[] | null>(() => {
+    try { const k = `saf_booking_notes:${b.id}`, v = sessionStorage.getItem(k); if (v === null) return null; sessionStorage.removeItem(k); const n = JSON.parse(v); return Array.isArray(n) ? n.map(String) : null; } catch { return null; }
+  });
+  const show = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  const dropHref = `/groups/new?kind=individual&booking=${b.id}`;
+  const ACT: Record<PathAction, { label: string; run: () => void }> = {
+    sale: { label: "Sale: they are booking it", run: () => void setStage("sale") },
+    file: { label: "Open the full booking file", run: () => go(`/groups/${b.id}/details/travelers`) },
+    quote: { label: b.no_cruise ? "Open the proposal" : "Open the quote", run: () => { setQuoteOpen(true); show("booking-quote"); } },
+    confirmation: { label: "Drop the new confirmation or quote", run: () => go(dropHref) },
+    documents: { label: "Choose and send the documents", run: () => show("booking-send") },
+    payments: { label: "See the payments", run: () => show("booking-money") },
+    close: { label: b.stage === "sale" ? "Close the booking: travel completed" : "Close: not booking", run: () => void setClosed(true) },
+  };
+  const act = b.path.action ? ACT[b.path.action] : null;
+  const setPaid = async (id: string, paid: boolean, what: string) => {
+    setMsg(null);
+    if (!await ask(paid ? `Mark the ${what} as paid?\n\nThe client gets no more reminders for it.` : `Take back "paid" on the ${what}?\n\nReminders for it start again.`)) return;
+    setBusy(true);
+    try { await api(`/bookings/${b.id}/payments/${id}/paid`, "POST", { paid }); await onChanged(); setMsg({ text: paid ? "Saved: marked paid." : "Saved: not paid.", bad: false }); }
+    catch (e) { setMsg({ text: (e as Error).message, bad: true }); }
+    finally { setBusy(false); }
+  };
   const setStage = async (stage: Stage) => {
     setBusy(true); setMsg(null);
     try { await api(`/bookings/${b.id}/stage`, "POST", { stage }); await onChanged(); setMsg({ text: `Saved: ${STAGE_LABEL[stage]}.`, bad: false }); }
@@ -168,6 +230,32 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
         </p>
       </div>
 
+      <div className="rounded-md border-2 border-primary/40 p-4 space-y-3" data-testid="booking-path">
+        <ol className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2" aria-label="The steps of a booking">
+          {b.path.steps.map((label, n) => (
+            <li key={label} aria-current={n === b.path.step ? "step" : undefined}
+              className={`rounded-md px-1 py-2 text-sm font-semibold text-center border ${n < b.path.step ? "bg-green-600/20 border-green-600/40 text-green-500" : n === b.path.step ? "bg-primary text-primary-foreground border-primary" : "text-muted-foreground"}`}>{n < b.path.step ? "✓ " : `${n + 1}. `}{label}</li>
+          ))}
+        </ol>
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="text-lg font-bold">{b.path.status}</p>
+            <p className={`text-base ${b.path.on === "mark" ? "text-red-500 font-semibold" : "text-muted-foreground"}`}>{b.path.on === "mark" ? "Your move: " : ""}{b.path.next}</p>
+          </div>
+          {act && <button className="text-base font-semibold px-6 py-3 rounded-md bg-primary text-primary-foreground disabled:opacity-50" disabled={busy} onClick={act.run}>{act.label}</button>}
+        </div>
+        {b.path.also.map((a) => <p key={a} className="text-base font-semibold text-red-500">{a}</p>)}
+        {!b.closed && b.path.action !== "confirmation" && <p className="text-base"><Link href={dropHref}><span className="underline cursor-pointer" data-testid="booking-drop">Drop a new confirmation or quote</span></Link> <span className="text-muted-foreground">{b.no_cruise ? "A flight, hotel, car or ticket PDF, or a cruise they decided to add." : "The cruise line's, or a flight, hotel, car or ticket PDF."} The type is worked out for you.</span></p>}
+      </div>
+
+      {notes && (
+        <div className="rounded-md border border-green-600/40 bg-green-600/10 p-3" role="status" data-testid="booking-notes">
+          <p className="text-base font-semibold">The booking was updated from the new document.</p>
+          {notes.map((n) => <p key={n} className="text-base">{n}</p>)}
+          <button className="mt-1 text-sm underline" onClick={() => setNotes(null)}>Got it</button>
+        </div>
+      )}
+
       <div>
         {b.closed && <p className="text-base font-semibold mb-2" data-testid="booking-closed">{closedLabel(b)}</p>}
         <p className="text-base font-semibold mb-2">Sale or prospect: {STAGE_LABEL[b.stage]}</p>
@@ -190,27 +278,41 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
           <p className="text-base font-semibold mb-1">The trip</p>
           <table className="w-full text-base"><tbody>
             {([
+              ...(b.no_cruise ? [["Where", b.places], ["Starts", b.sail_date ? day(b.sail_date) : "Comes from the pieces you add"], ["Ends", b.return_date ? day(b.return_date) : null]] : [
               ["Cruise line", b.cruise_line], ["Ship", b.ship], ["Sails", day(b.sail_date)], ["Returns", day(b.return_date)],
               ["Nights", b.nights != null ? String(b.nights) : null], ["From", b.embark_port],
-              ["Booking number", b.booking_number], ["Stateroom", [b.cabin_num, b.category, b.category_code ? `(${b.category_code})` : null].filter(Boolean).join(" ") || null],
+              ["Booking number", b.booking_number], ["Stateroom", [b.cabin_num, b.category, b.category_code ? `(${b.category_code})` : null].filter(Boolean).join(" ") || null]]),
             ] as Array<[string, string | null]>).map(([k, v]) => (
               <tr key={k} className="border-t"><td className="py-1.5 pr-3 text-muted-foreground">{k}</td><td className="py-1.5 font-medium">{v || "—"}</td></tr>
             ))}
           </tbody></table>
         </div>
-        <div className="rounded-md border p-3">
+        <div className="rounded-md border p-3" id="booking-money">
           <p className="text-base font-semibold mb-1">The money</p>
-          <p className="text-base">Total {usd(b.total)} · paid {usd(b.paid)}{b.total != null ? ` · still due ${usd(Math.max(0, b.total - b.paid))}` : ""}</p>
-          <p className="text-base text-muted-foreground">{paidAll ? "Paid in full." : b.next_payment ? `Next: ${KIND[b.next_payment.kind] ?? "Payment"} of ${usd(b.next_payment.amount)}, due ${day(b.next_payment.due_date)}.` : "No payment lines on the booking."}</p>
+          {b.no_cruise ? <p className="text-base">Trip total {b.extras_total > 0 ? usd(b.extras_total) : "—"}</p>
+            : <p className="text-base">{b.extras_total > 0 ? "Cruise" : "Total"} {usd(b.total)} · paid {usd(b.paid)}{b.total != null ? ` · still due ${usd(Math.max(0, b.total - b.paid))}` : ""}</p>}
+          <p className="text-base text-muted-foreground">{paidAll ? "Paid in full." : b.next_payment ? `Next: ${KIND[b.next_payment.kind] ?? "Payment"} of ${usd(b.next_payment.amount)}, due ${day(b.next_payment.due_date)}.` : b.no_cruise ? "Payment dates are kept for cruises only, so none are listed here." : "No payment lines on the booking."}</p>
+          {!b.no_cruise && b.extras_total > 0 && <p className="text-base">Flights, hotels and extras {usd(b.extras_total)}{b.total != null ? ` · whole trip ${usd(b.total + b.extras_total)}` : ""}</p>}
           {d.payments.length > 0 && (
             <table className="mt-2 w-full text-base"><tbody>
               {d.payments.map((p) => (
-                <tr key={p.id} className="border-t"><td className="py-1.5 pr-3">{KIND[p.kind] ?? "Payment"}</td><td className="py-1.5 pr-3">{usd(p.amount)}</td><td className="py-1.5 text-muted-foreground">{p.paid_at ? `paid ${day(p.paid_at)}` : `due ${day(p.due_date)}`}</td></tr>
+                <tr key={p.id} className="border-t"><td className="py-1.5 pr-3">{KIND[p.kind] ?? "Payment"}<span className="block text-sm text-muted-foreground">{p.paid_at ? `paid ${day(p.paid_at)}` : p.due_date ? `due ${day(p.due_date)}` : "no due date"}</span></td><td className="py-1.5 pr-2 align-top">{usd(p.amount)}</td>
+                  <td className="py-1.5 text-right whitespace-nowrap">{!b.closed && <button className="text-sm underline disabled:opacity-50" disabled={busy} onClick={() => setPaid(p.id, !p.paid_at, `${(KIND[p.kind] ?? "Payment").toLowerCase()} of ${usd(p.amount)}`)}>{p.paid_at ? "Not paid" : "Mark paid"}</button>}</td></tr>
               ))}
             </tbody></table>
           )}
         </div>
       </div>
+
+      {d.quote_id && !b.closed && (
+        <div className="rounded-md border" id="booking-quote">
+          <button className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left" aria-expanded={quoteOpen} onClick={() => setQuoteOpen((v) => !v)}>
+            <span><span className="block text-lg font-semibold">{b.no_cruise ? "The proposal" : "The quote or proposal"}</span><span className="block text-sm text-muted-foreground">{b.no_cruise ? "Flights" : "The cruise price, flights"}, hotels, cars, tickets and anything else, travel protection from Allianz, and the email with "Book It" and "I need changes"</span></span>
+            <span className="text-base underline">{quoteOpen ? "Hide" : "Open"}</span>
+          </button>
+          {quoteOpen && <div className="border-t"><BookingForm key={`${d.quote_id}:${b.total}:${b.no_cruise}`} groupId={b.id} iid={d.quote_id} individual {...(extras || (b.no_cruise && !(b.extras_total > 0)) ? { initialTab: "travel" as const } : {})} status={b.path.status} onChanged={() => void onChanged()} /></div>}
+        </div>
+      )}
 
       <Travelers d={d} onChanged={onChanged} />
 
@@ -260,14 +362,18 @@ function Travelers({ d, onChanged }: { d: Detail; onChanged: () => Promise<void>
 function TravelerRow({ groupId, t, onChanged }: { groupId: string; t: Traveler; onChanged: () => Promise<void> }) {
   const [email, setEmail] = useState(t.email ?? "");
   const [phone, setPhone] = useState(t.phone ?? "");
+  const [dob, setDob] = useState(t.dob ?? "");
+  const [home, setHome] = useState(t.home ?? "");
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const changed = email.trim() !== (t.email ?? "") || phone.trim() !== (t.phone ?? "");
+  const who = dob !== (t.dob ?? "") || home.trim() !== (t.home ?? "");
+  const changed = email.trim() !== (t.email ?? "") || phone.trim() !== (t.phone ?? "") || who;
   const save = async () => {
-    if (!changed) { setMsg({ text: "Nothing has changed. Type the new email or phone, then press Save.", bad: true }); return; }
+    if (!changed) { setMsg({ text: "Nothing has changed. Type the new detail, then press Save.", bad: true }); return; }
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) { setMsg({ text: "That email address does not look right. Check it, then press Save again.", bad: true }); return; }
     setBusy(true); setMsg(null);
     try {
+      if (who) await api(`/bookings/${groupId}/home`, "POST", { traveler_id: t.id, dob, ...(t.is_lead ? { city_state_zip: home.trim() } : {}) });
       await api(`/groups/${groupId}/travelers/${t.id}`, "PATCH", { email: email.trim() || null, phone: phone.trim() || null });
       // The client's email puts them on the Leads page (or links the lead they already have there).
       if (t.is_lead && email.trim()) await api(`/bookings/${groupId}/lead`, "POST", {}).catch(() => null);
@@ -283,10 +389,12 @@ function TravelerRow({ groupId, t, onChanged }: { groupId: string; t: Traveler; 
         {t.form_submitted_at ? `Paperwork returned ${when(t.form_submitted_at)}` : t.form_sent_at ? `Paperwork link sent ${when(t.form_sent_at)}` : "No paperwork sent yet"}
         {t.docs_sent_at ? ` · documents to keep sent ${when(t.docs_sent_at)}` : ""}
       </p>
-      <div className="mt-2 grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+      <div className="mt-2 grid sm:grid-cols-2 gap-2 items-end">
         <label className="text-sm text-muted-foreground">Email<input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" /></label>
         <label className="text-sm text-muted-foreground">Phone<input className={input} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-        <button className={btn} disabled={busy} onClick={save}>Save</button>
+        <label className="text-sm text-muted-foreground">Birth date (Allianz needs it for a price)<input className={input} type="date" value={dob} onChange={(e) => setDob(e.target.value)} /></label>
+        {t.is_lead && <label className="text-sm text-muted-foreground">Home: city, state and ZIP (Allianz prices by state)<input className={input} value={home} onChange={(e) => setHome(e.target.value)} placeholder="Raleigh, NC 27601" /></label>}
+        <div><button className={btn} disabled={busy} onClick={save}>Save</button></div>
       </div>
       {msg && <p className={`mt-1 text-base font-medium ${msg.bad ? "text-red-500" : "text-muted-foreground"}`} role="status">{msg.text}</p>}
     </div>
@@ -342,7 +450,7 @@ function SendDocuments({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
   };
 
   return (
-    <div className="rounded-md border-2 border-primary/40 p-4 space-y-4" data-testid="booking-send">
+    <div className="rounded-md border-2 border-primary/40 p-4 space-y-4" id="booking-send" data-testid="booking-send">
       <div>
         <p className="text-lg font-semibold">Send documents to the client</p>
         <p className="text-sm text-muted-foreground">One email with what you tick. The documents to sign open on their private paperwork link; the rest are links to keep.</p>
@@ -395,7 +503,7 @@ function SendDocuments({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
       </fieldset>
 
       <label className="block text-base">A note from you (optional, goes at the top of the email)
-        <textarea className={`${input} min-h-[4rem]`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Great talking today. Here is everything for the sailing." />
+        <textarea className={`${input} min-h-[4rem]`} value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Great talking today. Here is everything for the ${d.booking.no_cruise ? "trip" : "sailing"}.`} />
       </label>
       {needAdvisor && (
         <label className="block text-base">Advisor's signature: type your name as it goes on the documents to sign

@@ -126,7 +126,7 @@ export function normalizeDefaults(raw: unknown): JourneyDefaults {
 export function supabaseJourneyStore(): JourneyStore {
   return {
     async activeGroupIds(today) {
-      const r = await db().from("groups").select("id").in("status", [...ACTIVE_GROUP_STATUSES]).gte("sail_date", today).order("sail_date", { ascending: true });
+      const r = await db().from("groups").select("id").or(`status.in.(${ACTIVE_GROUP_STATUSES.join(",")}),and(booking_kind.eq.individual,status.eq.draft)`).gte("sail_date", today).order("sail_date", { ascending: true });
       return must<Row[]>(r, "groups").map((x) => x.id as string);
     },
     load: (groupId) => loadJourneyInput(groupId),

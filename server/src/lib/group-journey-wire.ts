@@ -26,8 +26,10 @@ export function journeyDeps(): RunDeps {
       await createAction({
         type: ACTION_TYPE,
         title: `Approve the "${KIND_LABEL[a.kind]}" email: ${a.groupName}`.slice(0, 200),
-        body: `${a.count} ${a.count === 1 ? "traveler is" : "travelers are"} due to get it and nothing goes out until you approve it. Open the group file, read the preview in the Journey card (English and Spanish), then approve.`,
-        buttons: [{ label: "Open the group file", href: `/groups/${a.groupId}` }],
+        body: `${a.count} ${a.count === 1 ? "traveler is" : "travelers are"} due to get it and nothing goes out until you approve it. ${a.individual
+          ? "Open the reminders page, read the preview (English and Spanish), tick \"Also make this the default\" so you are not asked again for the next booking, then approve."
+          : "Open the group file, read the preview in the Journey card (English and Spanish), then approve."}`,
+        buttons: [a.individual ? { label: "Open the reminders", href: `/groups/${a.groupId}/details/journey` } : { label: "Open the group file", href: `/groups/${a.groupId}` }],
         source_ref: `${a.groupId}:${a.kind}`,
       });
     },
