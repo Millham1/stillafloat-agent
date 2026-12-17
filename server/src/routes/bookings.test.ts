@@ -315,7 +315,7 @@ test("a supplier's PDF is read into a piece, waits for Mark, and is on the propo
   const qid = (await call("GET", `/bookings/${id}`)).json["quote_id"] as string, B = `/groups/${id}/interests/${qid}`;
   let asked: Row | null = null;
   const piece = { kind: "hotel", direction: "pre" as const, name: null, provider: "Marriott Biscayne", from_place: "Miami", to_place: null, starts_at: "2028-02-13", ends_at: "2028-02-14", about: "2 double beds", price: 255.5, per: "booking" as const, confirmation: null, notes: [] };
-  setPiecesReaderForTests(async (text, trip, told) => { asked = { text, trip }; told?.({ provider: "local", model: "box" }); return { reads: "pieces", pieces: [piece, { ...piece, kind: "car", provider: "Hertz", price: 90 }], warnings: [] }; });
+  setPiecesReaderForTests(async (text, trip, told) => { asked = { text, trip }; told?.({ provider: "local", model: "box" }); return { reads: "pieces", pieces: [piece, { ...piece, kind: "car", provider: "Hertz", price: 90 }], warnings: [], who: { travelers: [{ first_name: "Dee", last_name: "Fox" }], email: null, phone: null, places: [], worked_out: [], stage: null } }; });
   try {
     const data = await pdf(["Marriott Biscayne Bay, Miami", "February 13 to 14, 2028, one night", "Total for stay 255.50 USD"]);
     const up = await call("POST", `/bookings/${id}/quotes`, { filename: "Smith hotel.pdf", data });
@@ -335,12 +335,14 @@ test("a supplier's PDF is read into a piece, waits for Mark, and is on the propo
     assert.deepEqual([saved.json["trip"][0].label, saved.json["trip"][0].price, saved.json["trip"][0].source], ["Hotel: Marriott Biscayne", 255.5, `${q["id"]}:0`]);
     const after = (await call("GET", `/bookings/${id}/quotes`)).json["quotes"][0];
     assert.deepEqual(after["pieces"].map((p: Row) => p["used_as"] ?? null), ["p1", null], "the hotel stops waiting; the car still does");
+    assert.equal(after["who"]?.travelers[0].last_name, "Fox", "who the PDF names is still known after one piece is used");
     assert.ok(!JSON.stringify(saved.json["doc"]).includes(q["id"]), "where a piece came from is never in what the client sees");
 
     assert.equal((await call("POST", `/bookings/${id}/quotes/${q["id"]}/skip`, { skip: true })).status, 200);
     assert.equal((await call("GET", `/bookings/${id}/quotes`)).json["quotes"][0].skipped, true);
     const second = await accept(reading({ booking_number: "ZZZ999", sail_date: "2028-06-01", return_date: "2028-06-08" }), { client: { first_name: "Cal", last_name: "Jones", email: "cal@example.test", phone: "" } });
     const list = (await call("GET", `/bookings/${second.json["group"].id}/quotes`)).json;
+    assert.deepEqual(list["people"], ["Cal Jones", "BOB SMITH"], "who is on the trip, to compare with the names on its PDFs");
     assert.deepEqual([list["quotes"], list["elsewhere"].map((x: Row) => [x["filename"], x["booking"]])], [[], [["Smith hotel.pdf", "Smith Aqua"]]], "another client's list says who it was read for");
   } finally { setPiecesReaderForTests(null); }
 });

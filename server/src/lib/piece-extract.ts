@@ -25,7 +25,7 @@ export interface PiecesRead { reads: "pieces"; pieces: ReadPiece[]; warnings: st
 export const isPiecesRead = (v: unknown): boolean => !!v && typeof v === "object" && (v as Row)["reads"] === "pieces";
 export const storedRead = (v: unknown): PiecesRead => {
   const r = (isPiecesRead(v) ? v : {}) as Row;
-  return { reads: "pieces", pieces: Array.isArray(r["pieces"]) ? r["pieces"] : [], warnings: Array.isArray(r["warnings"]) ? r["warnings"] : [], ...(r["skipped"] === true ? { skipped: true } : {}) };
+  return { reads: "pieces", pieces: Array.isArray(r["pieces"]) ? r["pieces"] : [], warnings: Array.isArray(r["warnings"]) ? r["warnings"] : [], ...(r["skipped"] === true ? { skipped: true } : {}), ...(r["who"] && typeof r["who"] === "object" ? { who: r["who"] as Who } : {}) };
 };
 /** The booking the PDF is for: its dates and how many travel, to check the quote against. */
 export interface ForTrip { sail: string | null; back: string | null; party: number | null }
