@@ -7,7 +7,7 @@ import { authHeaders } from "@/lib/auth-token";
 import { useToast } from "@/hooks/use-toast";
 import { NewTripForm, ReadTrip, type Who } from "@/components/new-trip";
 import type { QuotePiece } from "@/components/supplier-quotes";
-import { bookingsWith } from "@/lib/same-person";
+import { bookingsWith, nearTrip, someoneElse } from "@/lib/same-person";
 
 // Enter a booking: drop the line's contract or quote → the server reads it →
 // review what it read (each field says "from the document" or "not found") →
@@ -148,6 +148,7 @@ export default function GroupIntake() {
   // Dropped on a booking (?booking=…, Mark 2026-12-16): a newer confirmation or quote. Saving brings that booking up to date; no second one is made.
   const [booking, setBooking] = useState<string | null>(() => new URLSearchParams(window.location.search).get("booking"));
   const [bookingName, setBookingName] = useState<string | null>(null);
+  const [onTrip, setOnTrip] = useState<string[] | null>(null);   // who is on that booking; null until it is read
   // the save was refused because the document belongs to a booking on file: which one, and whether a second booking is allowed
   const [same, setSame] = useState<{ id: string; name: string; by: "number" | "client" } | null>(null);
   // My Bookings opens this page as an individual booking too (?kind=individual).
@@ -162,6 +163,7 @@ export default function GroupIntake() {
     if (!booking) return;
     api<{ booking: { name: string; stage: "sale" | "prospect"; client: { name: string } | null }; travelers: Array<{ is_lead: boolean; name: string; email: string | null; phone: string | null }> }>(`/bookings/${booking}`).then((r) => {
       setBookingName(r.booking.client?.name || r.booking.name);
+      setOnTrip(r.travelers.map((x) => x.name).filter(Boolean));
       if (r.booking.stage === "sale") setStage((s) => s ?? "sale");
       const t = r.travelers.find((x) => x.is_lead) ?? r.travelers[0];
       if (t) setClient((c) => ({ ...c, email: c.email || t.email || "", phone: c.phone || t.phone || "" }));
@@ -227,10 +229,11 @@ export default function GroupIntake() {
   useEffect(() => { if (supplier && intake?.group_id && !saved) toExtras(intake.group_id); }, [supplier, intake?.group_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const looks = typeof intake?.extracted?.looks === "string" ? (intake.extracted.looks as string) : "flight, hotel, car or tickets";
   const asking = !!supplier && !intake?.group_id && intake?.status === "ready";
-  const { data: mine, error: mineError } = useQuery<{ bookings: Array<{ id: string; name: string; closed: boolean; ship: string | null; places: string | null; no_cruise: boolean; sail_date: string | null; people: string[]; client: { name: string } | null }> }>({ queryKey: ["bookings-for-pdf"], queryFn: () => api("/bookings"), enabled: asking });
+  const { data: mine, error: mineError } = useQuery<{ bookings: Array<{ id: string; name: string; closed: boolean; ship: string | null; places: string | null; no_cruise: boolean; sail_date: string | null; return_date: string | null; people: string[]; client: { name: string } | null }> }>({ queryKey: ["bookings-for-pdf"], queryFn: () => api("/bookings"), enabled: asking });
   const openBookings = (mine?.bookings ?? []).filter((b) => !b.closed);
   const who = (supplier && intake?.extracted?.who ? intake.extracted.who : null) as Who | null;
-  const named = bookingsWith(openBookings, (who?.travelers ?? []).map((p) => `${p.first_name} ${p.last_name}`));
+  const pdfDays = ((intake?.extracted?.pieces ?? []) as QuotePiece[]).flatMap((p) => [p.starts_at, p.ends_at]);
+  const named = bookingsWith(openBookings.filter((b) => nearTrip(b, pdfDays)), (who?.travelers ?? []).map((p) => `${p.first_name} ${p.last_name}`));
   const [byHand, setByHand] = useState(false);   // no PDF yet: the client and the place are typed
   const [others, setOthers] = useState(false);   // the list of every open trip, for a PDF that belongs to one of them
   const [switching, setSwitching] = useState(false);
@@ -307,6 +310,9 @@ export default function GroupIntake() {
     setTp({ ...tp, transfers: tp.transfers.map((t) => (t.route === route ? { ...t, [k]: v } : t)) });
 
   const individual = (intake?.booking_kind ?? kind) === "individual";
+  // Another client's document on this trip (Mark 2026-12-17): said in red before anything is saved, and saving it takes a press that says so.
+  const onDocument = (Array.isArray(form.travelers) ? (form.travelers as Row[]) : []).map((t) => [t.first_name, t.middle_name, t.last_name].filter(Boolean).join(" ")).filter(Boolean);
+  const wrongClient = individual && !!booking && !same && !saved && someoneElse(onTrip ?? [], onDocument);
   const save = async (how?: { onto?: string; second?: boolean }) => {
     if (!intakeId) return;
     const onto = how?.onto ?? booking;
@@ -315,6 +321,7 @@ export default function GroupIntake() {
       setSaveError('Pick "Sale" or "Prospect" at the top of the page, then press Save again.');
       return;
     }
+    if (individual && booking && !how?.onto && !onTrip) { setSaveError("The people on this trip could not be read, so the names were not compared. Reload the page, then press Update again."); return; }
     setSaving(true);
     setSaveError(null);
     setSame(null);
@@ -555,6 +562,16 @@ export default function GroupIntake() {
               </div>
             </Card>
           )}
+          {wrongClient && (
+            <Card className="border-2 border-red-600" data-testid="wrong-client">
+              <CardContent className="p-4 space-y-3">
+                <p className="text-lg font-bold text-red-500" role="alert">Check the client: nobody on this document is on this trip.</p>
+                <p className="text-base">The document is for <b>{onDocument.join(", ")}</b>. This trip is for <b>{(onTrip ?? []).join(", ")}</b>.</p>
+                <p className="text-base">Updating would add the people on the document to this trip, with their booking number and prices. Nothing has been saved yet.</p>
+                <button onClick={() => navigate(`/bookings?open=${booking}`)} className="text-base font-semibold px-4 py-2 rounded-md border bg-card hover:bg-muted/40">Wrong client: go back to the trip, save nothing</button>
+              </CardContent>
+            </Card>
+          )}
           {warnings.length > 0 && (
             <Card className="border-amber-500/60">
               <div className="px-4 py-3 border-b flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-500" /><h3 className="font-semibold">Check these against the PDF</h3></div>
@@ -576,8 +593,8 @@ export default function GroupIntake() {
                   <div className="flex items-center gap-3">
                     {!canSave && <span className="text-xs text-muted-foreground">{saving ? "Saving…" : individual ? "Type a booking file name first" : "Type a group file name first"}</span>}
                     <button onClick={() => void save()} disabled={!canSave}
-                      className="text-sm px-4 py-1.5 rounded-md bg-primary text-primary-foreground disabled:opacity-50">
-                      {booking ? "Update the booking" : individual ? "Save the booking" : "Save and open the group file"}
+                      className={`text-sm px-4 py-1.5 rounded-md disabled:opacity-50 ${wrongClient ? "bg-red-700 text-white" : "bg-primary text-primary-foreground"}`}>
+                      {wrongClient ? "Different client, update this trip anyway" : booking ? "Update the booking" : individual ? "Save the booking" : "Save and open the group file"}
                     </button>
                   </div>
                 )}

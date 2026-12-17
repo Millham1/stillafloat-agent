@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
 import { ask } from "@/components/confirm";
 import { api } from "@/lib/group-api";
+import { PDF_INPUT, TripDrop } from "@/components/trip-drop";
 import { BookingForm } from "./group-booking";
 
 // My Bookings (Mark 2026-12-09: "I need to be able to add individual bookings now ... mark it as a sale or prospect ... I will need
@@ -165,12 +166,11 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
     try { const k = `saf_booking_notes:${b.id}`, v = sessionStorage.getItem(k); if (v === null) return null; sessionStorage.removeItem(k); const n = JSON.parse(v); return Array.isArray(n) ? n.map(String) : null; } catch { return null; }
   });
   const show = (id: string) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  const dropHref = `/groups/new?kind=individual&booking=${b.id}`;
   const ACT: Record<PathAction, { label: string; run: () => void }> = {
     sale: { label: "Sale: they are booking it", run: () => void setStage("sale") },
     file: { label: "Open the full booking file", run: () => go(`/groups/${b.id}/details/travelers`) },
     quote: { label: b.no_cruise ? "Open the proposal" : "Open the quote", run: () => { setQuoteOpen(true); show("booking-quote"); } },
-    confirmation: { label: "Drop the new confirmation or quote", run: () => go(dropHref) },
+    confirmation: { label: "Choose the new confirmation or quote", run: () => document.getElementById(PDF_INPUT)?.click() },
     documents: { label: "Choose and send the documents", run: () => show("booking-send") },
     payments: { label: "See the payments", run: () => show("booking-money") },
     close: { label: b.stage === "sale" ? "Close the booking: travel completed" : "Close: not booking", run: () => void setClosed(true) },
@@ -239,7 +239,7 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
           {act && <button className="text-base font-semibold px-6 py-3 rounded-md bg-primary text-primary-foreground disabled:opacity-50" disabled={busy} onClick={act.run}>{act.label}</button>}
         </div>
         {b.path.also.map((a) => <p key={a} className="text-base font-semibold text-red-500">{a}</p>)}
-        {!b.closed && b.path.action !== "confirmation" && <p className="text-base"><Link href={dropHref}><span className="underline cursor-pointer" data-testid="booking-drop">Drop a new confirmation or quote</span></Link> <span className="text-muted-foreground">A cruise, flight, hotel, car rental or tickets. The type is worked out for you.</span></p>}
+        {!b.closed && <TripDrop bookingId={b.id} />}
       </div>
 
       {notes && (
