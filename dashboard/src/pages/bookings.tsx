@@ -4,7 +4,6 @@ import { Card } from "@/components/ui/card";
 import { ask } from "@/components/confirm";
 import { api } from "@/lib/group-api";
 import { BookingForm } from "./group-booking";
-import { NewTripForm } from "@/components/new-trip";
 
 // My Bookings (Mark 2026-12-09: "I need to be able to add individual bookings now ... mark it as a sale or prospect ... I will need
 // something on the dashboard to review my bookings and be able to send the documentation to the client, with choices of which documents
@@ -68,7 +67,6 @@ export default function Bookings() {
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("open"));
   const [detail, setDetail] = useState<Detail | null>(null);
   const [listError, setListError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);   // the form for a trip with no cruise
 
   const load = () => api<{ bookings: Booking[] }>("/bookings").then((r) => { setList(r.bookings); setListError(null); }).catch((e: Error) => { setList([]); setListError(e.message); });
   const loadOne = (id: string) => api<Detail>(`/bookings/${id}`).then(setDetail).catch((e: Error) => setListError(e.message));
@@ -97,16 +95,9 @@ export default function Bookings() {
           </p>
         </div>
         <div className="flex gap-3 flex-wrap">
-          <Link href="/groups/new?kind=individual"><span className="inline-block text-base px-4 py-2 rounded-md bg-primary text-primary-foreground cursor-pointer" data-testid="bookings-new">Add a booking (drop the confirmation)</span></Link>
-          <button className={btn} aria-expanded={adding} onClick={() => setAdding((v) => !v)} data-testid="bookings-new-trip">New trip, no cruise</button>
+          <Link href="/groups/new?kind=individual"><span className="inline-block text-base px-4 py-2 rounded-md bg-primary text-primary-foreground cursor-pointer" data-testid="bookings-new">New trip</span></Link>
         </div>
       </div>
-      {adding && (
-        <Card className="p-4 space-y-3 border-2 border-primary/40">
-          <p className="text-lg font-bold">A new trip with no cruise</p>
-          <NewTripForm onCancel={() => setAdding(false)} onOpen={(id) => { setAdding(false); setFilter("open"); setOpen(id); }} onMade={async (id) => { await load(); setAdding(false); setFilter("open"); setOpen(id); }} />
-        </Card>
-      )}
       {listError && <p className="text-base font-medium text-red-500" role="alert">{listError}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <Card className="p-3">
@@ -136,7 +127,7 @@ export default function Bookings() {
             ))}
             {list === null && <li className="px-2 py-4 text-base text-muted-foreground">Loading…</li>}
             {list !== null && shown.length === 0 && (
-              <li className="px-2 py-4 text-base text-muted-foreground">{list.length === 0 ? "No individual bookings yet. Press \"Add a booking\" and drop the cruise line's confirmation, or press \"New trip, no cruise\"." : filter === "closed" ? "Nothing closed yet. A sale moves here when it is closed after the trip, a prospect when it is closed as not booking." : "None here. Pick Open above."}</li>
+              <li className="px-2 py-4 text-base text-muted-foreground">{list.length === 0 ? "No individual bookings yet. Press \"New trip\" and drop any confirmation or quote." : filter === "closed" ? "Nothing closed yet. A sale moves here when it is closed after the trip, a prospect when it is closed as not booking." : "None here. Pick Open above."}</li>
             )}
           </ul>
         </Card>
@@ -157,15 +148,18 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
   const [, go] = useLocation();
   // the quote screen is open while a prospect is being quoted; on a sale it opens when asked for
   // ?show=extras: a flight, hotel, car or ticket PDF was dropped on this booking; open where it is waiting
-  const [extras] = useState(() => new URLSearchParams(window.location.search).get("show") === "extras");
-  const [quoteOpen, setQuoteOpen] = useState((b.stage === "prospect" && !b.closed) || extras);
+  // ?show=add-hotel: a trip was just typed in, starting with a hotel; its empty boxes are open (Mark 2026-12-17: "both an automated and manual option")
+  const [asked] = useState(() => new URLSearchParams(window.location.search).get("show") ?? "");
+  const extras = asked === "extras";
+  const [adding, setAdding] = useState<string | null>(asked.startsWith("add-") ? asked.slice(4) : null);
+  const [quoteOpen, setQuoteOpen] = useState((b.stage === "prospect" && !b.closed) || extras || !!adding);
   useEffect(() => {
-    if (!extras) return;
+    if (!asked) return;
     const url = new URL(window.location.href); url.searchParams.delete("show"); window.history.replaceState(null, "", url);
     let tries = 0;
-    const t = window.setInterval(() => { const at = document.getElementById("supplier-quotes"); if (at || ++tries > 40) { window.clearInterval(t); at?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 200);
+    const t = window.setInterval(() => { const at = document.getElementById(extras ? "supplier-quotes" : "booking-quote"); if (at || ++tries > 40) { window.clearInterval(t); at?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 200);
     return () => window.clearInterval(t);
-  }, [extras]);
+  }, [asked, extras]);
   // what the last dropped document changed, said once on the booking it changed
   const [notes, setNotes] = useState<string[] | null>(() => {
     try { const k = `saf_booking_notes:${b.id}`, v = sessionStorage.getItem(k); if (v === null) return null; sessionStorage.removeItem(k); const n = JSON.parse(v); return Array.isArray(n) ? n.map(String) : null; } catch { return null; }
@@ -245,7 +239,7 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
           {act && <button className="text-base font-semibold px-6 py-3 rounded-md bg-primary text-primary-foreground disabled:opacity-50" disabled={busy} onClick={act.run}>{act.label}</button>}
         </div>
         {b.path.also.map((a) => <p key={a} className="text-base font-semibold text-red-500">{a}</p>)}
-        {!b.closed && b.path.action !== "confirmation" && <p className="text-base"><Link href={dropHref}><span className="underline cursor-pointer" data-testid="booking-drop">Drop a new confirmation or quote</span></Link> <span className="text-muted-foreground">{b.no_cruise ? "A flight, hotel, car or ticket PDF, or a cruise they decided to add." : "The cruise line's, or a flight, hotel, car or ticket PDF."} The type is worked out for you.</span></p>}
+        {!b.closed && b.path.action !== "confirmation" && <p className="text-base"><Link href={dropHref}><span className="underline cursor-pointer" data-testid="booking-drop">Drop a new confirmation or quote</span></Link> <span className="text-muted-foreground">A cruise, flight, hotel, car rental or tickets. The type is worked out for you.</span></p>}
       </div>
 
       {notes && (
@@ -291,7 +285,7 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
           <p className="text-base font-semibold mb-1">The money</p>
           {b.no_cruise ? <p className="text-base">Trip total {b.extras_total > 0 ? usd(b.extras_total) : "—"}</p>
             : <p className="text-base">{b.extras_total > 0 ? "Cruise" : "Total"} {usd(b.total)} · paid {usd(b.paid)}{b.total != null ? ` · still due ${usd(Math.max(0, b.total - b.paid))}` : ""}</p>}
-          <p className="text-base text-muted-foreground">{paidAll ? "Paid in full." : b.next_payment ? `Next: ${KIND[b.next_payment.kind] ?? "Payment"} of ${usd(b.next_payment.amount)}, due ${day(b.next_payment.due_date)}.` : b.no_cruise ? "Payment dates are kept for cruises only, so none are listed here." : "No payment lines on the booking."}</p>
+          <p className="text-base text-muted-foreground">{paidAll ? "Paid in full." : b.next_payment ? `Next: ${KIND[b.next_payment.kind] ?? "Payment"} of ${usd(b.next_payment.amount)}, due ${day(b.next_payment.due_date)}.` : "No payment dates on this trip."}</p>
           {!b.no_cruise && b.extras_total > 0 && <p className="text-base">Flights, hotels and extras {usd(b.extras_total)}{b.total != null ? ` · whole trip ${usd(b.total + b.extras_total)}` : ""}</p>}
           {d.payments.length > 0 && (
             <table className="mt-2 w-full text-base"><tbody>
@@ -310,7 +304,7 @@ function BookingReview({ d, onChanged }: { d: Detail; onChanged: () => Promise<v
             <span><span className="block text-lg font-semibold">{b.no_cruise ? "The proposal" : "The quote or proposal"}</span><span className="block text-sm text-muted-foreground">{b.no_cruise ? "Flights" : "The cruise price, flights"}, hotels, cars, tickets and anything else, travel protection from Allianz, and the email with "Book It" and "I need changes"</span></span>
             <span className="text-base underline">{quoteOpen ? "Hide" : "Open"}</span>
           </button>
-          {quoteOpen && <div className="border-t"><BookingForm key={`${d.quote_id}:${b.total}:${b.no_cruise}`} groupId={b.id} iid={d.quote_id} individual {...(extras || (b.no_cruise && !(b.extras_total > 0)) ? { initialTab: "travel" as const } : {})} status={b.path.status} onChanged={() => void onChanged()} /></div>}
+          {quoteOpen && <div className="border-t"><BookingForm key={`${d.quote_id}:${b.total}:${b.no_cruise}`} groupId={b.id} iid={d.quote_id} individual startWith={adding} onStarted={() => setAdding(null)} {...(extras || (b.no_cruise && !(b.extras_total > 0)) ? { initialTab: "travel" as const } : {})} status={b.path.status} onChanged={() => void onChanged()} /></div>}
         </div>
       )}
 

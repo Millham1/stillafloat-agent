@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 // loaded statically, not with import() in before(): the document readers (booking-terms, ncl-confirmation) import each other and carry a top-level await,
 // which never settles when the bundle loads them on demand
 import { STAND_IN } from "../lib/__fixtures__/stand-in-env";
+import { CRUISE_REFUSAL } from "../lib/piece-extract";
 import intakeRouter, { setBookingReaderForTests, setPiecesReaderForTests } from "./group-intake";
 import PDFDocument from "pdfkit";
 import bookingsRouter from "./bookings";
@@ -379,19 +380,53 @@ test("a flight dropped where the cruise goes is sent to the booking's extras, ne
     await settled(`/bookings/${id}/quotes`, (j) => j["quotes"].find((x: Row) => x["filename"] === "trip 2.pdf"));
   } finally { setPiecesReaderForTests(null); setBookingReaderForTests(null); }
 });
-test("with no booking yet the page is told what it is, and it is read once Mark says whose trip it is", async () => {
-  const id = (await accept(reading({ booking_number: null }), { stage: "prospect" })).json["group"].id as string;
-  let reads = 0;
-  setPiecesReaderForTests(async (_t, trip) => { reads++; assert.equal(trip.sail, SAIL); return { reads: "pieces", pieces: [flight], warnings: [] }; });
+const who = (o: Row = {}): never => ({ travelers: [{ first_name: "Ann", last_name: "Smith Lopez" }, { first_name: "Bob", last_name: "Smith" }], email: null, phone: null, places: ["Fort Lauderdale, Florida"], worked_out: [], stage: "sale", ...o }) as never;
+test("a supplier's PDF with no booking yet is read for who it is for, and starts their trip", async () => {
+  let trips: Row[] = [];
+  setPiecesReaderForTests(async (_t, trip) => { trips.push(trip); return { reads: "pieces", pieces: [flight], warnings: [], who: who() }; });
+  setBookingReaderForTests(async () => { throw new Error("the cruise reader must not be asked"); });
   try {
     const up = await call("POST", "/groups/intake", { booking_kind: "individual", lang: "en", filename: "trip.pdf", data: await pdf(FLIGHT) }), doc = up.json["intake"].id as string;
-    const first = await settled(`/groups/intake/${doc}`, (j) => j["intake"]);
-    assert.deepEqual([first["status"], first["group_id"] ?? null, first["extracted"].looks, reads], ["ready", null, "flight", 0], "nothing is read before it is known whose trip it is");
+    const got = await settled(`/groups/intake/${doc}`, (j) => j["intake"]);
+    assert.deepEqual([got["status"], got["group_id"] ?? null, got["extracted"].looks, got["extracted"].who.travelers[0].last_name, got["extracted"].pieces.length, trips], ["ready", null, "flight", "Smith Lopez", 1, [{ sail: null, back: null, party: null }]]);
+    assert.equal(t("groups").length, 0, "reading a PDF makes no booking");
+    const body = { client: { first_name: "Ann", last_name: "Smith Lopez" }, others: [{ first_name: "Bob", last_name: "Smith" }], places: "Fort Lauderdale, Florida", stage: "sale", lang: "en", intake_id: doc };
+    assert.equal((await call("POST", "/bookings", { ...body, intake_id: uuid(9) })).status, 404);
+    assert.equal(t("groups").length, 0, "a PDF that is gone starts nothing");
+    const made = await call("POST", "/bookings", body);
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const id = made.json["id"] as string, waiting = (await call("GET", `/bookings/${id}/quotes`)).json["quotes"];
+    assert.deepEqual([waiting.length, waiting[0].pieces[0].price, trips.length], [1, 653.6, 1], "filed on the new trip without a second read");
+    const saved = await call("PUT", `/groups/${id}/interests/${made.json["quote_id"]}/booking`, { trip: [{ ...flight, id: "p1", source: `${doc}:0` }] });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    const list = (await call("GET", "/bookings")).json["bookings"][0];
+    assert.deepEqual([list.people, list.stage, list.no_cruise, (await call("GET", `/bookings/${id}/quotes`)).json["quotes"][0].pieces[0].used_as], [["Ann Smith Lopez", "Bob Smith"], "sale", true, "p1"]);
+    const again = await call("POST", "/bookings", { ...body, new_booking: true });
+    assert.deepEqual([again.status, again.json["on_booking"], t("groups").length], [409, id, 1], "one PDF starts one trip");
+  } finally { setPiecesReaderForTests(null); setBookingReaderForTests(null); }
+});
+test("a PDF its words file as an extra, and the reader finds is a cruise, is read as the cruise", async () => {
+  setPiecesReaderForTests(async () => ({ reads: "pieces", pieces: [], warnings: [CRUISE_REFUSAL] }));
+  setBookingReaderForTests(async () => reading({ ship_name: "Norwegian Aqua", warnings: [] }) as never);
+  try {
+    const doc = (await call("POST", "/groups/intake", { booking_kind: "individual", filename: "x.pdf", data: await pdf(FLIGHT) })).json["intake"].id as string;
+    const got = await settled(`/groups/intake/${doc}`, (j) => j["intake"]);
+    assert.deepEqual([got["status"], got["extracted"].ship_name], ["ready", "Norwegian Aqua"]);
+  } finally { setPiecesReaderForTests(null); setBookingReaderForTests(null); }
+});
+test("a PDF for a client Mark already has is read against their trip once he says whose it is", async () => {
+  const id = (await accept(reading({ booking_number: null }), { stage: "prospect" })).json["group"].id as string;
+  let last: Row = {};
+  setPiecesReaderForTests(async (_t, trip) => { last = trip; return { reads: "pieces", pieces: [flight], warnings: [], who: who() }; });
+  try {
+    const up = await call("POST", "/groups/intake", { booking_kind: "individual", lang: "en", filename: "trip.pdf", data: await pdf(FLIGHT) }), doc = up.json["intake"].id as string;
+    await settled(`/groups/intake/${doc}`, (j) => j["intake"]);
     assert.equal((await call("POST", `/groups/intake/${doc}/read-as`, { as: "banana" })).status, 400);
     assert.equal((await call("POST", `/groups/intake/${doc}/read-as`, { as: "pieces", booking_id: uuid(9) })).status, 404);
     const go = await call("POST", `/groups/intake/${doc}/read-as`, { as: "pieces", booking_id: id });
     assert.deepEqual([go.status, go.json["booking_id"]], [202, id]);
     assert.equal((await settled(`/bookings/${id}/quotes`, (j) => j["quotes"][0]))["pieces"][0].price, 653.6);
+    assert.equal(last["sail"], SAIL);
     // and Mark can say it is the cruise after all
     setBookingReaderForTests(async () => reading({ ship_name: "Norwegian Aqua", warnings: [] }) as never);
     assert.equal((await call("POST", `/groups/intake/${doc}/read-as`, { as: "cruise" })).status, 202);
@@ -415,9 +450,9 @@ test("cruise words are read as a cruise first; a read that finds no ship and no 
   } finally { setPiecesReaderForTests(null); setBookingReaderForTests(null); }
 });
 
-const trip = (over: Row = {}) => call("POST", "/bookings", { client: { first_name: "Ann", last_name: "Smith", email: "ann@example.test", phone: "919-555-0100" }, stage: "prospect", places: "Orlando, FL; Cancun, Mexico", others: ["Bob Smith"], ...over });
+const trip = (over: Row = {}) => call("POST", "/bookings", { client: { first_name: "Ann", last_name: "Smith", email: "ann@example.test", phone: "919-555-0100" }, stage: "prospect", places: "Orlando, FL; Cancun, Mexico", others: [{ first_name: "Bob", last_name: "Smith" }], ...over });
 test("a trip with no cruise: what is missing is named, and the same trip is not started twice by accident", async () => {
-  for (const [over, field] of [[{ client: { first_name: "Ann" } }, "last_name"], [{ client: { first_name: "Ann", last_name: "Smith", email: "ann@" } }, "email"], [{ places: "" }, "places"], [{ places: "Nowhere" }, "places"], [{ stage: "maybe" }, "stage"], [{ others: ["Bob"] }, "others"]] as Array<[Row, string]>) {
+  for (const [over, field] of [[{ client: { first_name: "Ann" } }, "last_name"], [{ client: { first_name: "Ann", last_name: "Smith", email: "ann@" } }, "email"], [{ places: "" }, "places"], [{ places: "Nowhere" }, "places"], [{ stage: "maybe" }, "stage"], [{ others: [{ first_name: "Bob" }] }, "others"]] as Array<[Row, string]>) {
     const r = await trip(over); assert.deepEqual([r.status, r.json["field"]], [400, field], JSON.stringify(r.json));
   }
   assert.equal(t("groups").length, 0);
@@ -469,6 +504,16 @@ test("a trip with no cruise goes from the first quote to closed, and no one is t
   assert.equal((await b())["booking"].path.action, "close");
   assert.equal((await call("POST", `/bookings/${id}/close`, { closed: true })).status, 200);
   assert.equal(t("groups")[0]!["status"], "closed");
+});
+test("a cruise typed in by hand is a cruise booking, and what is missing is named", async () => {
+  const typed = { cruise_line: "Norwegian Cruise Line", ship_name: "NORWEGIAN AQUA", sail_date: "2028-02-13", return_date: "2028-02-20", embark_port: "Miami" };
+  for (const k of ["cruise_line", "ship_name", "sail_date", "return_date"]) assert.deepEqual([(await trip({ places: "", cruise: { ...typed, [k]: "" } })).json["field"], t("groups").length], [k, 0]);
+  assert.equal((await trip({ places: "", cruise: { ...typed, return_date: "2028-02-10" } })).json["field"], "return_date");
+  const made = await trip({ places: "", cruise: typed }); assert.equal(made.status, 201, JSON.stringify(made.json));
+  const b = (await call("GET", `/bookings/${made.json["id"]}`)).json["booking"];
+  assert.deepEqual([b.no_cruise, b.ship, b.sail_date, b.nights, b.name], [false, "Norwegian Aqua", "2028-02-13", 7, "Smith — Norwegian Aqua — 2028-02"]);
+  assert.equal((await call("GET", `/groups/${made.json["id"]}/interests/${made.json["quote_id"]}/booking`)).json["noCruise"], false);
+  assert.equal((await trip({ places: "", client: { first_name: "Anne", last_name: "Jones", email: "ann@example.test" }, cruise: typed })).status, 409, "the same email on the same sailing is asked about");
 });
 test("a cruise added later turns the trip into a cruise booking and keeps its pieces", async () => {
   const id = (await trip()).json["id"] as string, qid = t("group_interests")[0]!["id"];

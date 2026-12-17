@@ -3,8 +3,11 @@
 //   GET  /api/bookings                      every individual booking: the client, the trip, sale or prospect, money, paperwork
 //   GET  /api/bookings/:id                  one booking to review: travelers, payments, filed PDFs, emails sent, and for each
 //                                           traveler the documents Mark may send (to sign, to keep), ticked as he last chose
-//   POST /api/bookings                      { client, stage, places, others?, lang?, lead_id?, new_booking? } a trip with no cruise (Mark
-//                                           2026-12-16): the file with the client on it, ready for its flights, hotels and the rest
+//   POST /api/bookings                      { client, stage, places, others?, lang?, lead_id?, new_booking?, intake_id?, cruise? } a new trip
+//                                           cruise: { cruise_line, ship_name, sail_date, return_date, embark_port? } a cruise typed in by hand (Mark
+//                                           2026-12-17: "I want both an automated and manual option"); places is then its ports, and may be blank
+//                                           (Mark 2026-12-16): the file with the client on it, ready for its flights, hotels and the rest.
+//                                           intake_id: the supplier's PDF it was started from (Mark 2026-12-17), filed on the new booking
 //   POST /api/bookings/:id/stage            { stage: "sale" | "prospect" } the cabin's status, and the lead follows
 //   POST /api/bookings/:id/close            { closed: true | false } close a sale once the trip is over or a prospect as not
 //                                           booking (the lead follows: closed, and back to quoted on reopening), or reopen it
@@ -24,12 +27,14 @@ import { requireToken } from "../lib/http-auth";
 import { logger } from "../lib/logger";
 import { noCruise, readPlaces, whereText } from "../lib/no-cruise";
 import { slugify } from "../lib/group-file";
+import { isPiecesRead } from "../lib/piece-extract";
 import { fillItineraryVisas } from "../lib/visa-fill";
 import { sendMail } from "../lib/mailer";
 import { BUSINESS } from "../lib/group-secure";
 import { leadFromBooking } from "../lib/lead-store";
 import { PATH_STEPS, bookingPath, quoteForStage } from "../lib/booking-path";
-import { clearPaymentItems, ensureReply, leadFollowsBooking, readBooking } from "../lib/booking-store";
+import { clearPaymentItems, ensureReply, leadFollowsBooking, readBooking, sameBookingOnFile } from "../lib/booking-store";
+import { withDisplayNames } from "../lib/group-marketing";
 import { TRAVELER_COLS, checklistUrl, copiesAllUrl, copiesUrl, formUrl, issueToken, mailAllowed, packetStatuses } from "../lib/group-forms";
 import { DOC_SPECS } from "../lib/group-documents";
 import {
@@ -102,7 +107,7 @@ function listItem(b: Awaited<ReturnType<typeof loadBookings>>[number]) {
     // a trip with no cruise (lib/no-cruise.ts): where it goes, and its pieces are the whole price
     no_cruise: noCruise(group), places: noCruise(group) ? whereText(group) : null,
     client: client ? { id: client.id, name: personName(client), email: client.email ?? null, phone: client.phone ?? null } : null,
-    travelers: travelers.length,
+    travelers: travelers.length, people: travelers.map(personName),
     cruise_line: group.cruise_line ?? null, ship: group.ship_name ?? null, sail_date: group.sail_date ?? null, return_date: group.return_date ?? null,
     nights: group.nights ?? null, embark_port: group.embark_port ?? null,
     booking_number: cabin?.booking_number ?? null, cabin_num: cabin?.cabin_num ?? null, category: cabin?.category ?? null, category_code: cabin?.category_code ?? null,
@@ -187,7 +192,7 @@ router.get("/bookings/:id", requireToken, async (req: Request, res: Response) =>
   }
 });
 
-/** A trip with no cruise has no confirmation to read, so Mark types who is going and where; its pieces are added on the proposal. */
+/** A new trip: who is going and where, read off the supplier's PDF (lib/piece-who.ts) and checked by Mark, or typed when there is no PDF. */
 router.post("/bookings", requireToken, async (req: Request, res: Response) => {
   try {
     const body = (req.body ?? {}) as Row, client = (body["client"] && typeof body["client"] === "object" ? body["client"] : {}) as Row;
@@ -196,24 +201,41 @@ router.post("/bookings", requireToken, async (req: Request, res: Response) => {
     const stage = body["stage"], first = str(client["first_name"]), last = str(client["last_name"]), email = str(client["email"]), phone = str(client["phone"]);
     if (!first || !last) return bad(first ? "last_name" : "first_name", "Type the client's first and last name, then press the button again.");
     if (email && !EMAIL_OK.test(email)) return bad("email", "That email address does not look right. Check it, then press the button again.");
-    const places = readPlaces(body["places"]);
+    const typed = (body["cruise"] && typeof body["cruise"] === "object" ? body["cruise"] : null) as Row | null, ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+    let cruise: Row | null = null;
+    if (typed) {
+      cruise = withDisplayNames({ cruise_line: str(typed["cruise_line"]), ship_name: str(typed["ship_name"]), sail_date: ymd(typed["sail_date"]), return_date: ymd(typed["return_date"]), embark_port: str(typed["embark_port"]) });
+      for (const [k, what] of [["cruise_line", "Type the cruise line"], ["ship_name", "Type the ship"], ["sail_date", "Pick the day it sails"], ["return_date", "Pick the day it returns"]] as const) if (!cruise[k]) return bad(k, `${what}, then press the button again.`);
+      if (cruise["return_date"] <= cruise["sail_date"]) return bad("return_date", "The day it returns must be after the day it sails. Change it, then press the button again.");
+      cruise["nights"] = Math.round((Date.parse(cruise["return_date"]) - Date.parse(cruise["sail_date"])) / 86_400_000);
+    }
+    const places = cruise && !str(body["places"]) ? { ok: true as const, stops: [] } : readPlaces(body["places"]);
     if (!places.ok) return bad("places", places.error);
     if (!isStage(stage)) return bad("stage", 'Pick "Prospect" or "Sale", then press the button again.');
-    const others = (Array.isArray(body["others"]) ? (body["others"] as unknown[]) : []).map(str).filter((x): x is string => !!x).slice(0, 12);
-    const half = others.find((n) => !n.includes(" "));
-    if (half) return bad("others", `Type the last name for "${half}" too, then press the button again.`);
+    const others = (Array.isArray(body["others"]) ? (body["others"] as Row[]) : []).map((o) => ({ first_name: str(o?.["first_name"]), last_name: str(o?.["last_name"]) })).filter((o) => o.first_name || o.last_name).slice(0, 12);
+    const half = others.find((o) => !o.first_name || !o.last_name);
+    if (half) return bad("others", `Type the ${half.first_name ? "last" : "first"} name for "${half.first_name ?? half.last_name}" too, then press the button again.`);
+    let pdf: Row | null = null;
+    if (body["intake_id"]) {
+      const { data, error } = UUID_RE.test(String(body["intake_id"])) ? await db().from("group_intakes").select("id, group_id, booking_kind, status, extracted").eq("id", body["intake_id"]).maybeSingle() : { data: null, error: null };
+      if (error) throw new Error(`group_intakes: ${error.message}`);
+      pdf = data as Row | null;
+      if (!pdf || pdf["booking_kind"] !== "individual" || !isPiecesRead(pdf["extracted"])) return res.status(404).json({ success: false, error: "That PDF is not here any more. Drop it again." });
+      if (pdf["group_id"]) return res.status(409).json({ success: false, on_booking: pdf["group_id"], error: "That PDF is already on a trip." });
+    }
     const lang = body["lang"] === "es" ? "es" : "en", itinerary = places.stops;
-    const name = `${first} ${last}: ${whereText({ itinerary })}`.slice(0, 180);
+    const name = (cruise ? [last, cruise["ship_name"], String(cruise["sail_date"]).slice(0, 7)].join(" — ") : `${first} ${last}: ${whereText({ itinerary })}`).slice(0, 180);
 
     const { data: mine, error: me } = await db().from("groups").select("id, name, status, slug").eq("booking_kind", "individual");
     if (me) throw new Error(`groups: ${me.message}`);
-    const open = ((mine ?? []) as Row[]).filter((g) => !isClosed(g)), same = open.find((g) => String(g["name"]).toLowerCase() === name.toLowerCase());
+    const open = ((mine ?? []) as Row[]).filter((g) => !isClosed(g)), same = open.find((g) => String(g["name"]).toLowerCase() === name.toLowerCase())
+      ?? (cruise ? (await sameBookingOnFile({ booking_number: null, email, ship: cruise["ship_name"], sail_date: cruise["sail_date"] }))?.booking as Row | undefined : undefined);
     if (same && body["new_booking"] !== true) return res.status(409).json({ success: false, same_booking: { id: same["id"], name: same["name"] }, error: `"${same["name"]}" is already on My Bookings. Open that one, or save this as a second trip.` });
     let group: Row | null = null;
     for (let n = 1; !group; n++) {
       const title = n === 1 ? name : `${name} (${n})`;
       if (open.some((g) => String(g["name"]).toLowerCase() === title.toLowerCase())) continue;
-      const made = await db().from("groups").insert({ name: title, slug: slugify(title), booking_kind: "individual", status: OPEN_STATUS, lang, itinerary }).select("*").single();
+      const made = await db().from("groups").insert({ name: title, slug: slugify(title), booking_kind: "individual", status: OPEN_STATUS, lang, itinerary, ...(cruise ?? {}) }).select("*").single();
       if (made.error && (made.error.code !== "23505" || n > 30)) throw new Error(`groups: ${made.error.message}`);
       group = (made.data as Row | null) ?? null;
     }
@@ -221,17 +243,17 @@ router.post("/bookings", requireToken, async (req: Request, res: Response) => {
     void fillItineraryVisas(group);
     const { data: cabin, error: ce } = await db().from("group_cabins").insert({ group_id: id, status: CABIN_STATUS_OF[stage] }).select("id").single();
     if (ce) throw new Error(`group_cabins: ${ce.message}`);
-    const people = [{ first_name: first, last_name: last, email, phone, is_lead: true }, ...others.map((n) => ({ first_name: n.slice(0, n.lastIndexOf(" ")), last_name: n.slice(n.lastIndexOf(" ") + 1), email: null, phone: null, is_lead: false }))];
+    const people = [{ first_name: first, last_name: last, email, phone, is_lead: true }, ...others.map((o) => ({ ...o, email: null, phone: null, is_lead: false }))];
     const { error: te } = await db().from("group_travelers").insert(people.map((p) => ({ ...p, group_id: id, cabin_id: cabin.id, lang })));
     if (te) throw new Error(`group_travelers: ${te.message}`);
     const leadId = typeof body["lead_id"] === "string" && UUID_RE.test(body["lead_id"]) ? body["lead_id"] : null;
-    const lead = await leadFromBooking({ leadId, bookingId: id, status: LEAD_STATUS_OF[stage], firstName: first, lastName: last, email, phone, lang, travelers: people.length, sailDate: null, returnDate: null, ship: whereText(group), line: null });
+    const lead = await leadFromBooking({ leadId, bookingId: id, status: LEAD_STATUS_OF[stage], firstName: first, lastName: last, email, phone, lang, travelers: people.length, sailDate: cruise?.["sail_date"] ?? null, returnDate: cruise?.["return_date"] ?? null, ship: cruise?.["ship_name"] ?? whereText(group), line: cruise?.["cruise_line"] ?? null });
     if (lead) await db().from("group_travelers").update({ prospect_id: lead }).eq("group_id", id).eq("is_lead", true);
-    const saved = await readBooking(id);
-    if (saved) await ensureReply(saved);
-    return res.status(201).json({ success: true, id, name: group["name"] });
+    const saved = await readBooking(id), reply = saved ? await ensureReply(saved) : null;
+    if (pdf) { const { error: pe } = await db().from("group_intakes").update({ group_id: id, updated_at: new Date().toISOString() }).eq("id", pdf["id"]); if (pe) throw new Error(`group_intakes: ${pe.message}`); }
+    return res.status(201).json({ success: true, id, name: group["name"], quote_id: reply?.["id"] ?? null });
   } catch (err) {
-    return fail(req, res, err, "booking without a cruise could not be made");
+    return fail(req, res, err, "a new trip could not be made");
   }
 });
 

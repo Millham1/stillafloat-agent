@@ -65,7 +65,7 @@ test("a hotel's check in day is not the day its quote expires", () => assert.dee
 test("a round trip listed as two flights at the full fare is one flight at that fare", () => {
   const leg = { ...one(), kind: "flight", company: "SkyHarbor", total_price: 620.4, people: 4 };
   const r = normalizePieces({ is_cruise: false, pieces: [{ ...leg, from_place: "Raleigh/Durham", to_place: "Miami", start_date: "2027-01-23", end_date: null, client_details: "SH 1482, 8:15 AM" },
-    { ...leg, from_place: "Miami", to_place: "Raleigh/Durham", start_date: "2027-01-31", end_date: null, client_details: "SH 2210, 1:40 PM" }] }, "Total for 4 passengers $620.40", TRIP);
+    { ...leg, from_place: "Miami", to_place: "Raleigh/Durham", start_date: "2027-01-31", end_date: null, client_details: "SH 2210, 1:40 PM" }] }, "SH 1482 8:15 AM, SH 2210 1:40 PM, Total for 4 passengers $620.40", TRIP);
   assert.deepEqual([r.pieces.length, r.pieces[0]!.price, r.pieces[0]!.starts_at, r.pieces[0]!.ends_at, r.pieces[0]!.direction, r.pieces[0]!.about], [1, 620.4, "2027-01-23", "2027-01-31", "pre", "SH 1482, 8:15 AM\nBack: SH 2210, 1:40 PM"]);
 });
 test("one printed total never prices two items", () => {
@@ -113,10 +113,35 @@ test("a page cut off from the cruise line's own agent site is still the cruise; 
   assert.match(fly("Nonstop"), /flight times were not picked up/);
   assert.doesNotMatch(fly("Nonstop, 1:30 PM to 3:38 PM"), /flight times/);
 });
-test("each flight's times come first, and only when the PDF prints them", () => {
-  const fly = (flight_times: string) => normalizePieces({ is_cruise: false, pieces: [{ ...one(), kind: "flight", total_price: 653.6, flight_times, client_details: "Nonstop" }] }, FLIGHT, TRIP).pieces[0]!.about;
-  assert.equal(fly("JetBlue 2925: Raleigh 1:30 PM to Fort Lauderdale 3:38 PM"), "JetBlue 2925: Raleigh 1:30 PM to Fort Lauderdale 3:38 PM\nNonstop\nFor an extra fee: checked bags, snacks, priority check in, premium seat");
-  assert.doesNotMatch(fly("JetBlue 2925: Raleigh 2:30 PM to Fort Lauderdale 3:38 PM")!, /2:30/);
+test("each flight is written from its own boxes, and only when the PDF prints its times", () => {
+  const fly = (o: object = {}, number = "\nJetBlue 2925") => normalizePieces({ is_cruise: false, pieces: [{ ...one(), kind: "flight", company: "JetBlue", total_price: 653.6, client_details: "Nonstop", flights: [{ flight_number: "B6 2925", from_city: "Raleigh, NC (RDU)", departs: "1:30 PM", to_city: "Fort Lauderdale", arrives: "15:38", ...o }] }] }, `${FLIGHT}${number}`, TRIP).pieces[0]!;
+  const fees = "\nNonstop\nFor an extra fee: checked bags, snacks, priority check in, premium seat";
+  assert.equal(fly().about, `JetBlue 2925: Raleigh 1:30 PM to Fort Lauderdale 3:38 PM${fees}`);
+  assert.deepEqual([fly({ flight_number: "1234" }, "").about, fly({ flight_number: "1234" }, "").notes.filter((n) => /flight numbers/.test(n)).length], [`JetBlue: Raleigh 1:30 PM to Fort Lauderdale 3:38 PM${fees}`, 1], "a made-up flight number never reaches the client");
+  assert.doesNotMatch(fly({ departs: "2:30 PM" }).about!, /2:30/);
+  const leg = (from_city: string, departs: string, to_city: string, arrives: string) => ({ flight_number: null, from_city, departs, to_city, arrives });
+  const both = normalizePieces({ is_cruise: false, pieces: [{ ...one(), kind: "flight", company: "JetBlue", total_price: 653.6, client_details: null, flights: [leg("Raleigh", "1:30 PM", "Fort Lauderdale", "3:38 PM"), leg("Fort Lauderdale", "3:42 PM", "Raleigh", "5:49 PM")] }] },
+    "JetBlue roundtrip\nJetBlue • 2925\n1:30 PM 3:38 PM\nJetBlue • 426\n3:42 PM 5:49 PM\nFrequent flyer: JetBlue TrueBlue\n653.60", TRIP).pieces[0]!;
+  assert.equal(both.about, "JetBlue 2925: Raleigh 1:30 PM to Fort Lauderdale 3:38 PM\nJetBlue 426: Fort Lauderdale 3:42 PM to Raleigh 5:49 PM", "numbers printed beside the airline are picked up when the model leaves them out");
+});
+test("a number in the details that the PDF does not print is taken out; one it prints stays", () => {
+  const p = read({ kind: "flight", company: "JetBlue", client_details: "JetBlue 1234, Economy, 2 bags\nRoom 246" });
+  assert.equal(p.about, "JetBlue, Economy, 2 bags\nRoom 246");
+});
+test("a car rental's days and vehicle are read from a receipt that names no rental company", () => {
+  const text = "Car rental in Morrisville\nN/A\nPick-up: Raleigh (RDU)\nDate: Sun, Dec 20, 2026\nDrop-off: Raleigh (RDU)\nDate: Wed, Dec 23, 2026\nVehicle : CHEVROLET TAHOE\nTotal paid $286.82";
+  const p = read({ kind: "car", company: "CHEVROLET TAHOE", from_place: "Raleigh (RDU)", to_place: "Raleigh (RDU)", start_date: null, end_date: null, client_details: null, total_price: 286.82, people: null }, text, { sail: null, back: null, party: null } as never);
+  assert.deepEqual([p.provider, p.about, p.starts_at, p.ends_at, p.price, p.notes], [null, "Chevrolet Tahoe", "2026-12-20", "2026-12-23", 286.82, ["The PDF does not name the rental company."]]);
+});
+test("a receipt that prints no year is read as the coming one, and Mark is told; a printed year is left alone", () => {
+  const fly = (start_date: string, text: string) => normalizePieces({ is_cruise: false, pieces: [{ ...one(), kind: "flight", client_details: "Nonstop", start_date, end_date: start_date.replace("-23", "-31") }] }, `${text}\n556.06`, { sail: null, back: null, party: null }, "2028-05-01").pieces[0]!;
+  const p = fly("2026-01-23", "Booked on : Dec 17, 2026\nDeparture Jan 23\nDeparture Jan 31");
+  assert.deepEqual([p.starts_at, p.ends_at, p.notes], ["2027-01-23", "2027-01-31", ["The PDF does not print the year. It was read as January 23, 2027."]]);
+  for (const printed of ["Sat, Jan 23, 2027", "23-Jan-2027", "Thu, 23 Jan, 2027", "01/23/2027", "Jan 23 - 24\nFREE cancellation until Thu, 21 Jan, 2027"]) assert.equal(fly("2027-01-23", printed).starts_at, "2027-01-23", printed);
+});
+test("a list with dots between its items loses what costs extra too", () => {
+  const p = normalizePieces({ is_cruise: false, pieces: [{ ...one(), kind: "flight", company: "JetBlue", total_price: 653.6, client_details: "Seat Choice • Carry On Bag • Checked Bags • Snacks" }] }, FLIGHT, TRIP).pieces[0]!;
+  assert.match(p.about!, /^Seat Choice, Carry On Bag\nFor an extra fee/);
 });
 test("the screen can say what it looks like", () => {
   assert.equal(soundsLike(FLIGHT), "flight");

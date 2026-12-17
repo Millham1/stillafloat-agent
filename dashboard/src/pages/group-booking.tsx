@@ -95,7 +95,7 @@ export type BookingTab = "summary" | "cruise" | "travel" | "protection" | "quote
 
 // individual (Mark 2026-12-16): the same quote screen inside an individual booking on My Bookings. There the new quote is dropped on the booking, the
 // documents go out from its Send box, and it is closed rather than deleted, so those three are not offered a second time here. onChanged tells the page.
-export function BookingForm({ groupId, iid, initialTab, stage, individual = false, status, onChanged }: { groupId: string; iid: string; initialTab?: BookingTab; stage?: BookingStage | null; individual?: boolean; status?: string; onChanged?: () => void }) {
+export function BookingForm({ groupId, iid, initialTab, stage, individual = false, status, startWith = null, onStarted, onChanged }: { /** a piece to open empty at once ("hotel", or "cruise"): a trip typed in by hand */ startWith?: string | null; onStarted?: () => void; groupId: string; iid: string; initialTab?: BookingTab; stage?: BookingStage | null; individual?: boolean; status?: string; onChanged?: () => void }) {
   const guest = { id: iid };
   const [, go] = useLocation();
   // Mark 2026-11-13: "the summary should be closed. If I want to see it I will select it": a booking opens with every tab closed (status, steps and
@@ -169,6 +169,11 @@ export function BookingForm({ groupId, iid, initialTab, stage, individual = fals
     setDirty(true);
   };
   useEffect(() => { fillFromRead(); }, [data?.carrier, guest.id]);
+  useEffect(() => {
+    if (!data || !startWith) return;
+    if (startWith === "cruise") openEdit("cruise"); else if (PIECES[startWith]) addPiece(startWith);
+    onStarted?.();
+  }, [!!data, startWith]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) return <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>;
   if (error || !data) return <p className="px-4 py-3 text-sm text-destructive">Could not load this booking: {(error as Error)?.message}</p>;
@@ -732,10 +737,10 @@ export function BookingForm({ groupId, iid, initialTab, stage, individual = fals
       {backBtn("Back to the cruise details")}
       {!sent && (
         <div className="rounded-md border p-3 space-y-2">
-          <h4 className="text-sm font-semibold">1. The cruise line's quote</h4>
-          <p className="text-sm text-muted-foreground">Re-quote this guest's choices in the cruise line's system, then upload the quote (PDF). It fills the booking confirmation below for you to check.</p>
+          {!individual && <><h4 className="text-sm font-semibold">1. The cruise line's quote</h4>
+          <p className="text-sm text-muted-foreground">Re-quote this guest's choices in the cruise line's system, then upload the quote (PDF). It fills the booking confirmation below for you to check.</p></>}
           <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
-          {individual ? <p className="text-sm text-muted-foreground">A new quote or confirmation from the cruise line? Press "Drop a new confirmation or quote" at the top of this booking.</p>
+          {individual ? <p className="text-base">Type the cabin and the price below, then press Save. Have the cruise line's PDF? Press "Drop a new confirmation or quote" at the top of this booking and it is filled in for you.</p>
           : <button className={btn} disabled={busy || (!!data.carrier && READING.includes(data.carrier.status))} onClick={() => fileRef.current?.click()}><Upload className="w-3 h-3" /> {data.carrier ? "Upload a different quote" : "Upload the cruise line's quote"}</button>}
           {data.carrier && READING.includes(data.carrier.status) && <p className="text-sm text-muted-foreground">Reading {data.carrier.filename}… about a minute.</p>}
           {data.carrier?.status === "failed" && <p className="text-sm text-destructive">{data.carrier.filename} could not be read: {data.carrier.error ?? "no reason given"}. Upload it again, or type the figures below.</p>}
