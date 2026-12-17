@@ -15,7 +15,7 @@ import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusio
 import { CABIN_STATUS_OF, LEAD_STATUS_OF, isStage, type Stage } from "../lib/bookings";
 import { mergePayments } from "../lib/booking-path";
 import { ensureReply, readBooking, sameBookingOnFile, updateBooking } from "../lib/booking-store";
-import { CLOSED_REFUSAL, bookingTotal, isClosed } from "../lib/bookings";
+import { CLOSED_REFUSAL, bookingTotal, isClosed, personName } from "../lib/bookings";
 import { leadFromBooking } from "../lib/lead-store";
 
 // "Enter a booking" (Mark, 2026-10-02): drop the cruise line's contract or
@@ -226,7 +226,7 @@ async function addSupplierPdf(id: string, filename: string, bytes: Buffer): Prom
   setImmediate(() => { void processIntake(intake.id); });
   return { already: false, row: { ...intake, storage_path: storagePath } };
 }
-/** This booking's supplier PDFs, newest first, and every PDF already read for another client (so the folder list can say so). */
+/** This booking's supplier PDFs, newest first, who is on the trip (a PDF naming nobody on it is flagged, Mark 2026-12-17), and every PDF already read for another client (so the folder list can say so). */
 router.get("/bookings/:id/quotes", requireToken, async (req: Request, res: Response) => {
   try {
     const id = String(req.params["id"]);
@@ -237,7 +237,9 @@ router.get("/bookings/:id/quotes", requireToken, async (req: Request, res: Respo
     const others = all.filter((r) => r["group_id"] && r["group_id"] !== id), ids = [...new Set(others.map((r) => r["group_id"] as string))];
     const { data: names, error: ne } = ids.length ? await db().from("groups").select("id, name").in("id", ids) : { data: [], error: null };
     if (ne) throw new Error(ne.message);
-    return res.json({ success: true, quotes: all.filter((r) => r["group_id"] === id).map(supplierQuote),
+    const { data: on, error: te } = await db().from("group_travelers").select("first_name, middle_name, last_name").eq("group_id", id);
+    if (te) throw new Error(te.message);
+    return res.json({ success: true, people: ((on ?? []) as Row[]).map(personName).filter(Boolean), quotes: all.filter((r) => r["group_id"] === id).map(supplierQuote),
       elsewhere: others.map((r) => ({ filename: r["filename"], bytes: r["bytes"], booking: ((names ?? []) as Row[]).find((g) => g["id"] === r["group_id"])?.["name"] ?? "another booking" })) });
   } catch (err) {
     return fail(req, res, err, "supplier quotes list failed");

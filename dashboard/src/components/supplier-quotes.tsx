@@ -6,11 +6,12 @@ import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, FolderOpen, Loader2, RefreshCw, Upload } from "lucide-react";
 import { api } from "@/lib/group-api";
+import { someoneElse } from "@/lib/same-person";
 import { asBase64, filedName, folderSupported, forClient, listPdfs, mayRead, pickFolder, savedFolder, type FolderPdf } from "@/lib/quote-folder";
 
 export type QuotePiece = { kind: string; direction: "pre" | "post" | "trip"; name: string | null; provider: string | null; from_place: string | null; to_place: string | null; starts_at: string | null; ends_at: string | null; about: string | null; price: number | null; per: "person" | "booking"; confirmation: string | null; pkg?: Record<string, unknown>; notes: string[]; used_as?: string };
-type Quote = { id: string; filename: string; bytes: number; status: string; error: string | null; reader: string | null; pieces: QuotePiece[]; warnings: string[]; skipped?: boolean };
-type Quotes = { quotes: Quote[]; elsewhere: Array<{ filename: string; bytes: number; booking: string }> };
+type Quote = { id: string; filename: string; bytes: number; status: string; error: string | null; reader: string | null; pieces: QuotePiece[]; warnings: string[]; skipped?: boolean; who?: { travelers?: Array<{ first_name: string; last_name: string }> } };
+type Quotes = { people?: string[]; quotes: Quote[]; elsewhere: Array<{ filename: string; bytes: number; booking: string }> };
 type OnFile = { id?: string; kind: string; label: string };
 
 const READING = ["queued", "reading", "extracting"];
@@ -91,7 +92,10 @@ export function SupplierQuotes({ bookingId, client, trip, blocked, onUse }: {
     const w = window.open("", "_blank");   // opened on the click itself, or the browser blocks it
     try { const r = await api<{ url: string }>(`/groups/intake/${q.id}/file`); if (w) w.location.href = r.url; } catch (e) { w?.close(); setStop((e as Error).message); }
   };
-  const use = (q: Quote, n: number, replace: string | null) => { if (blocked) { setStop(blocked); return; } onUse(q.pieces[n]!, { quote: q.id, n, file: q.filename }, replace); };
+  // another client's PDF on this trip (Mark 2026-12-17): said in red here and again beside the form, and the buttons say so
+  const namedOn = (q: Quote) => (q.who?.travelers ?? []).map((t) => `${t.first_name} ${t.last_name}`);
+  const wrongClient = (q: Quote): string | null => (someoneElse(data?.people ?? [], namedOn(q)) ? `Check the client: this PDF is for ${namedOn(q).join(", ")}. This trip is for ${(data?.people ?? []).join(", ")}.` : null);
+  const use = (q: Quote, n: number, replace: string | null) => { if (blocked) { setStop(blocked); return; } const w = wrongClient(q), p = q.pieces[n]!; onUse(w ? { ...p, notes: [w, ...p.notes] } : p, { quote: q.id, n, file: q.filename }, replace); };
 
   return (
     <div id="supplier-quotes" className="mt-5 space-y-3 scroll-mt-24" style={{ colorScheme: "light" }} data-testid="supplier-quotes">
@@ -139,6 +143,13 @@ export function SupplierQuotes({ bookingId, client, trip, blocked, onUse }: {
           </div>
           {READING.includes(q.status) && <p className="text-base inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Reading it. This can take a minute or two; you can keep working.</p>}
           {q.status === "failed" && <><p className="text-base font-semibold text-red-600">{q.error}</p><button className={dark} onClick={() => void act(`/groups/intake/${q.id}/retry`, {})}><RefreshCw className="w-4 h-4" /> Try again</button></>}
+          {q.status === "ready" && q.pieces.some((p) => !p.used_as) && wrongClient(q) && (
+            <div className="rounded-md border-2 border-red-600 bg-white p-3 space-y-1" data-testid="wrong-client">
+              <p className="text-lg font-extrabold text-red-600" role="alert">{wrongClient(q)}</p>
+              <p className="text-base">{q.pieces.some((p) => p.used_as) ? "" : "Nothing from it is on the trip yet. "}If it is another client's, press "Not needed" and drop it on their trip.</p>
+            </div>
+          )}
+          {q.status === "ready" && q.pieces.length > 0 && !namedOn(q).length && <p className="text-base">No guest name was read from this PDF, so the client was not checked.</p>}
           {q.status === "ready" && q.warnings.map((w) => <p key={w} className="text-base font-semibold text-red-600">{w}</p>)}
           {q.status === "ready" && q.pieces.map((p, n) => p.used_as ? <p key={n} className="text-base text-green-700 font-semibold">✓ {KIND[p.kind]}: on the proposal</p> : (
             <div key={n} className="space-y-2">
@@ -147,8 +158,8 @@ export function SupplierQuotes({ bookingId, client, trip, blocked, onUse }: {
               {p.about && <p className="text-base whitespace-pre-line text-[#4a5a7a]">{p.about}</p>}
               {p.notes.map((x) => <p key={x} className="text-base font-semibold text-red-600">{x}</p>)}
               <div className="flex flex-wrap gap-2">
-                <button className={dark} onClick={() => use(q, n, null)}>Check it and add</button>
-                {trip.filter((t) => t.id && t.kind === p.kind).map((t) => <button key={t.id} className={dark} onClick={() => use(q, n, t.id!)}>Use it in place of {t.label}</button>)}
+                <button className={dark} onClick={() => use(q, n, null)}>{wrongClient(q) ? "Different client, check it and add anyway" : "Check it and add"}</button>
+                {trip.filter((t) => t.id && t.kind === p.kind).map((t) => <button key={t.id} className={dark} onClick={() => use(q, n, t.id!)}>{wrongClient(q) ? "Different client, use it in place of" : "Use it in place of"} {t.label}</button>)}
               </div>
             </div>
           ))}

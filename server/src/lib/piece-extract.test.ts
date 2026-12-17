@@ -96,6 +96,8 @@ test("nonsense from the model adds nothing and says so", () => {
   assert.equal(isPiecesRead({ reads: "pieces" }), true);
   assert.equal(isPiecesRead({ cruise_line: "NCL" }), false);
   assert.deepEqual(storedRead(null), { reads: "pieces", pieces: [], warnings: [] });
+  const who = { travelers: [{ first_name: "Ana", last_name: "Smith" }], email: null, phone: null, places: [], worked_out: [], stage: null };
+  assert.deepEqual(storedRead({ reads: "pieces", pieces: [], warnings: [], who }).who, who, "who the PDF names is kept, so the trip can tell another client's");
 });
 
 const FLIGHT = "JetBlue roundtrip from Raleigh, NC\n(RDU) to Fort Lauderdale, FL (FLL)\nEconomy / Coach tickets: 2\nFlight subtotal $550.70\nTotal $653.60\nFlight to Fort Lauderdale\nItinerary number\n73000000000000\nRaleigh to Fort Lauderdale\nSat, Jan 23, 2027 1:30 PM - 3:38 PM 2h 8m Nonstop\nConfirmation number: ABCD1E\nIncluded\nSeat Choice\nCarry On Bag\nFee applies\nChecked Bags\nSnacks\nPriority Check In\nPremium Seat\nRaleigh to Fort Lauderdale\nAdult, Economy";
