@@ -41,7 +41,7 @@ import { leadFromBooking } from "../lib/lead-store";
 //   POST /api/bookings/:id/quotes/:qid/skip { skip } → not needed for this client, or needed after all
 //   POST /api/groups/intake/:id/read-as { as: "cruise" | "pieces", booking_id? } → Mark says what the document is, or whose trip a supplier's PDF is for
 
-import { extractPieces, isPiecesRead, sortDocument, soundsLike, storedRead, type ForTrip } from "../lib/piece-extract";
+import { CRUISE_REFUSAL, extractPieces, isPiecesRead, sortDocument, soundsLike, storedRead, type ForTrip } from "../lib/piece-extract";
 // the booking routes read a cruise line's plan document with this same reader (lib/line-protection.ts)
 registerPdfReader(extractPdfText);
 const router: IRouter = Router();
@@ -121,24 +121,27 @@ async function processIntake(id: string): Promise<void> {
     }
     await setStatus(id, { status: "extracting", text_chars: text.length });
     // a supplier's PDF for a client's proposal: the same reader with other questions (lib/piece-extract.ts)
-    const asPieces = async (bookingId: string | null): Promise<void> => {
-      const empty = { reads: "pieces", pieces: [], warnings: [] };
-      // no booking yet: the screen says what it is and asks whose trip it is for, and it is read against that trip
-      if (!bookingId) return setStatus(id, { status: "ready", extracted: { ...empty, looks: soundsLike(text) }, model: READ_BY_PROGRAM });
-      await setStatus(id, { group_id: bookingId, extracted: empty });
+    // with no booking yet it starts a new trip: the same read says who it is for and where they go (Mark 2026-12-17, lib/piece-who.ts). Answers false when
+    // the reader finds it is a cruise after all, and the caller reads it as one.
+    const asPieces = async (bookingId: string | null, cruiseNext = false): Promise<boolean> => {
+      const looks = bookingId ? {} : { looks: soundsLike(text) };
+      await setStatus(id, { ...(bookingId ? { group_id: bookingId } : {}), extracted: { reads: "pieces", pieces: [], warnings: [], ...looks } });
       const asked: ReaderProvider[] = [];
-      const read = await piecesReader(text, await tripOfBooking(bookingId), (p) => { asked.push(p); });
-      await setStatus(id, { status: "ready", extracted: read, model: asked.length ? describeProviders(asked) : READ_BY_PROGRAM });
-      logger.info({ intake: id, pieces: read.pieces.length, chars: text.length }, "supplier quote read");
+      const read = await piecesReader(text, bookingId ? await tripOfBooking(bookingId) : { sail: null, back: null, party: null }, (p) => { asked.push(p); });
+      if (cruiseNext && !bookingId && read.warnings.includes(CRUISE_REFUSAL)) return false;
+      await setStatus(id, { status: "ready", extracted: { ...read, ...looks }, model: asked.length ? describeProviders(asked) : READ_BY_PROGRAM });
+      logger.info({ intake: id, pieces: read.pieces.length, chars: text.length, new_trip: !bookingId }, "supplier quote read");
+      return true;
     };
-    if (isPiecesRead(intake.extracted)) return await asPieces(intake.group_id ?? null);
+    if (isPiecesRead(intake.extracted)) return void (await asPieces(intake.group_id ?? null));
     const how = (intake.extracted ?? {}) as Row, sorting = how["reads"] === "sort", forBooking = typeof how["booking"] === "string" ? how["booking"] : null;
-    if (sorting && sortDocument(text) === "pieces") return await asPieces(forBooking);
+    const supplier = sorting && sortDocument(text) === "pieces";
+    if (supplier && await asPieces(forBooking, true)) return;
 
     let providers: ReaderProvider[] = [];
     const read = await bookingReader(text, intake.booking_kind, (ps) => { providers = ps; });
     // read as a cruise and it names no ship and no sailing: it is not one
-    if (sorting && !read.ship_name && !read.sail_date) return await asPieces(forBooking);
+    if (sorting && !read.ship_name && !read.sail_date) return void (await asPieces(forBooking));
     const extracted = applyPackageInclusions(read, await packageRows(read));
     // a confirmation the program read whole from its printed layout asked no AI at all
     const reader = providers.length === 0 && extracted.confirmation ? READ_BY_PROGRAM : describeProviders(providers);

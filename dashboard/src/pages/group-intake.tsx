@@ -5,7 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ArrowLeft, FileText, Loader2, CheckCircle2, AlertTriangle, RotateCw } from "lucide-react";
 import { authHeaders } from "@/lib/auth-token";
 import { useToast } from "@/hooks/use-toast";
-import { NewTripForm } from "@/components/new-trip";
+import { NewTripForm, ReadTrip, type Who } from "@/components/new-trip";
+import type { QuotePiece } from "@/components/supplier-quotes";
+import { bookingsWith } from "@/lib/same-person";
 
 // Enter a booking: drop the line's contract or quote → the server reads it →
 // review what it read (each field says "from the document" or "not found") →
@@ -133,6 +135,8 @@ function day(d: string | null | undefined): string {
   const t = new Date(`${d}T12:00:00Z`);
   return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
+/** A trip on My Bookings in one line: where or which ship, and when. */
+const tripLine = (b: { name: string; no_cruise: boolean; places: string | null; ship: string | null; sail_date: string | null }) => [b.no_cruise ? b.places : b.ship, b.sail_date ? `${b.no_cruise ? "starts" : "sails"} ${day(b.sail_date.slice(0, 10))}` : null].filter(Boolean).join(", ") || b.name;
 const usd = (n: unknown) => (typeof n === "number" ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—");
 
 export default function GroupIntake() {
@@ -147,6 +151,8 @@ export default function GroupIntake() {
   // the save was refused because the document belongs to a booking on file: which one, and whether a second booking is allowed
   const [same, setSame] = useState<{ id: string; name: string; by: "number" | "client" } | null>(null);
   // My Bookings opens this page as an individual booking too (?kind=individual).
+  // Opened as one client's trip, the page never asks "group or individual".
+  const [onlyTrips] = useState(() => !!(leadId || booking || new URLSearchParams(window.location.search).get("kind") === "individual"));
   const [kind, setKind] = useState<"group" | "individual">(() => (leadId || booking || new URLSearchParams(window.location.search).get("kind") === "individual" ? "individual" : "group"));
   // An individual booking (Mark 2026-12-09): a sale or a prospect, and who the client is, carried onto the booking and the lead list.
   const [stage, setStage] = useState<"sale" | "prospect" | null>(null);
@@ -214,14 +220,19 @@ export default function GroupIntake() {
   const foundShown = shownKeys.filter((k) => found.has(k)).length;
 
   // A flight, hotel, car or ticket PDF, told by its words (Mark 2026-12-16: "it didnt recognize what type of booking it was"). On a booking it goes
-  // straight to that booking's extras, where it is read and waits to be checked; with no booking yet this page asks whose trip it is for.
+  // straight to that booking's extras, where it is read and waits to be checked; with no booking yet it starts a new trip, filled in from the PDF
+  // (Mark 2026-12-17: "It should only say new trip then read the info"), and a client already on My Bookings is offered their trip.
   const supplier = intake?.booking_kind === "individual" && intake.extracted?.reads === "pieces";
-  const toExtras = (id: string) => { toast({ title: "This is not the cruise", description: "It is waiting under Flights, hotels, extras." }); navigate(`/bookings?open=${id}&show=extras`); };
-  useEffect(() => { if (supplier && intake?.group_id) toExtras(intake.group_id); }, [supplier, intake?.group_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toExtras = (id: string) => { toast({ title: "Added to the trip", description: "It is under Flights, hotels, extras for you to check." }); navigate(`/bookings?open=${id}&show=extras`); };
+  useEffect(() => { if (supplier && intake?.group_id && !saved) toExtras(intake.group_id); }, [supplier, intake?.group_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const looks = typeof intake?.extracted?.looks === "string" ? (intake.extracted.looks as string) : "flight, hotel, car or tickets";
   const asking = !!supplier && !intake?.group_id && intake?.status === "ready";
-  const { data: mine, error: mineError } = useQuery<{ bookings: Array<{ id: string; name: string; closed: boolean; ship: string | null; places: string | null; no_cruise: boolean; sail_date: string | null; client: { name: string } | null }> }>({ queryKey: ["bookings-for-pdf"], queryFn: () => api("/bookings"), enabled: asking });
+  const { data: mine, error: mineError } = useQuery<{ bookings: Array<{ id: string; name: string; closed: boolean; ship: string | null; places: string | null; no_cruise: boolean; sail_date: string | null; people: string[]; client: { name: string } | null }> }>({ queryKey: ["bookings-for-pdf"], queryFn: () => api("/bookings"), enabled: asking });
   const openBookings = (mine?.bookings ?? []).filter((b) => !b.closed);
-  const [newTrip, setNewTrip] = useState(false);   // the client is not on My Bookings yet, and there is no cruise
+  const who = (supplier && intake?.extracted?.who ? intake.extracted.who : null) as Who | null;
+  const named = bookingsWith(openBookings, (who?.travelers ?? []).map((p) => `${p.first_name} ${p.last_name}`));
+  const [byHand, setByHand] = useState(false);   // no PDF yet: the client and the place are typed
+  const [others, setOthers] = useState(false);   // the list of every open trip, for a PDF that belongs to one of them
   const [switching, setSwitching] = useState(false);
   const [switchStop, setSwitchStop] = useState<string | null>(null);
   const readAs = async (as: "cruise" | "pieces", onto?: string | null) => {
@@ -232,6 +243,14 @@ export default function GroupIntake() {
       setForm({}); setSeededAt(null); setSaveError(null);
       if (as === "pieces" && r.booking_id) toExtras(r.booking_id); else await refetch();
     } catch (e) { setSwitchStop((e as Error).message); } finally { setSwitching(false); }
+  };
+
+  // a PDF dropped before the reader asked who it is for (before 2026-12-17) is read once more, so its form is filled in too
+  useEffect(() => { if (asking && !intake?.extracted?.who && !(intake?.extracted?.pieces ?? []).length && !(intake?.extracted?.warnings ?? []).length) void readAs("pieces"); }, [asking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tripMade = (id: string, waiting: boolean) => {
+    setSaved(id);
+    toast({ title: "Trip saved", description: waiting ? "On My Bookings. What is not on the trip yet is waiting under Flights, hotels, extras." : "On My Bookings." });
+    navigate(`/bookings?open=${id}${waiting ? "&show=extras" : ""}`);
   };
 
   // When the reader finishes, seed the form from what it read.
@@ -394,16 +413,26 @@ export default function GroupIntake() {
         {kind === "individual"
           ? <Link href="/bookings"><span className="text-xs text-muted-foreground flex items-center gap-1 cursor-pointer hover:text-foreground"><ArrowLeft className="w-3.5 h-3.5" /> My Bookings</span></Link>
           : <Link href="/groups"><span className="text-xs text-muted-foreground flex items-center gap-1 cursor-pointer hover:text-foreground"><ArrowLeft className="w-3.5 h-3.5" /> All groups</span></Link>}
-        <h2 className="text-xl font-bold tracking-tight mt-1">{booking ? `A new confirmation or quote${bookingName ? ` for ${bookingName}` : ""}` : "Enter a booking"}</h2>
-        <p className="text-sm text-muted-foreground mt-0.5">{booking ? "Drop the cruise line's document, or a flight, hotel, car or ticket PDF. The type is worked out for you. Check what was read, then save: anything left blank keeps what the booking already has." : kind === "individual"
-          ? "Drop the cruise line's confirmation (a sale) or its quote (a prospect), or a flight, hotel, car or ticket PDF for a client you already have. The details are read out of it to check before anything is saved."
+        <h2 className="text-xl font-bold tracking-tight mt-1">{booking ? `A new confirmation or quote${bookingName ? ` for ${bookingName}` : ""}` : kind === "individual" ? "New trip" : "Enter a booking"}</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">{booking ? "Drop any confirmation or quote for this trip: a cruise, flight, hotel, car rental or tickets. The type is worked out for you. Check what was read, then save: anything left blank keeps what the booking already has." : kind === "individual"
+          ? byHand ? "Type in the client and what you are booking." : "Drop any confirmation or quote: a cruise, flight, hotel, car rental or tickets. The type, the client and the details are read from it for you to check before anything is saved."
           : "Drop the cruise line's contract or quote. The details are read out of it for you to check before anything is saved."}</p>
       </div>
 
       <Card className="p-4">
         <CardContent className="p-0 space-y-4">
+          {kind === "individual" && !booking && (!intakeId || intake?.status === "failed") && !uploading && (
+            <div className="grid gap-3 sm:grid-cols-2" data-testid="how">
+              {([[false, "Read it from a PDF", "The client, dates and price are filled in for you."], [true, "Type it in myself", "No PDF needed."]] as const).map(([hand, label, what]) => (
+                <button key={label} aria-pressed={byHand === hand} onClick={() => { if (byHand === hand && !intakeId) return; setIntakeId(null); setByHand(hand); }}
+                  className={`text-left px-4 py-3 rounded-md border-2 ${byHand === hand ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted/40"}`}>
+                  <span className="block text-lg font-bold">{label}</span><span className="block text-base">{what}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex gap-6 flex-wrap">
-            <div>
+            {!onlyTrips && <div>
               <div className="text-xs text-muted-foreground mb-1">What is this?</div>
               <div className="flex rounded-md border overflow-hidden">
                 {(["group", "individual"] as const).map((k) => (
@@ -413,8 +442,8 @@ export default function GroupIntake() {
                   </button>
                 ))}
               </div>
-            </div>
-            {kind === "individual" && (
+            </div>}
+            {kind === "individual" && (!!booking || (intake?.status === "ready" && !supplier)) && (
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Sale or prospect?</div>
                 <div className={`flex rounded-md border overflow-hidden${saveError && saveField === "stage" ? " border-red-500" : ""}`} data-testid="intake-stage">
@@ -426,7 +455,7 @@ export default function GroupIntake() {
                 {saveError && saveField === "stage" && <span role="alert" className="block mt-1 text-xs text-red-600">{saveError}</span>}
               </div>
             )}
-            <div>
+            {!supplier && !byHand && <div>
               <div className="text-xs text-muted-foreground mb-1">Client language</div>
               <div className="flex rounded-md border overflow-hidden">
                 {([["en", "English"], ["es", "Spanish"], ["both", "Both"]] as const).map(([v, label]) => (
@@ -434,10 +463,10 @@ export default function GroupIntake() {
                     className={`px-4 py-1.5 text-sm ${lang === v ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}>{label}</button>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
 
-          {!intakeId && (
+          {!intakeId && !byHand && (
             <label
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); void pick(e.dataTransfer.files?.[0]); }}
@@ -449,6 +478,10 @@ export default function GroupIntake() {
               <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
             </label>
           )}
+          {byHand && (
+            <NewTripForm typed key={client.first_name + client.email} start={{ ...client, lang: lang === "es" ? "es" : "en", stage: "prospect", ...(leadId ? { lead_id: leadId } : {}) }}
+              onMade={({ id, first }) => { setSaved(id); toast({ title: "Client saved", description: "Now fill in the details and press Save." }); navigate(`/bookings?open=${id}${first ? `&show=add-${first}` : ""}`); }} onOpen={(id) => navigate(`/bookings?open=${id}`)} />
+          )}
 
           {intake && (
             <div className="flex items-center gap-2 text-sm">
@@ -456,8 +489,8 @@ export default function GroupIntake() {
               {intake.status === "ready" && <CheckCircle2 className="w-4 h-4 text-green-500" />}
               {intake.status === "failed" && <AlertTriangle className="w-4 h-4 text-red-500" />}
               <span className="font-medium">{intake.filename}</span>
-              <span className="text-muted-foreground">— {asking ? "Not a cruise. See below." : STATUS_TEXT[intake.status]}{busy && minutes >= 1 ? ` (${minutes} min so far)` : ""}</span>
-              {intake.status === "ready" && !asking && intake.model && <span className="text-muted-foreground">Read by: {intake.model}</span>}
+              <span className="text-muted-foreground">— {asking ? `${looks[0]!.toUpperCase()}${looks.slice(1)}. Check what was read below.` : supplier && busy ? `${looks[0]!.toUpperCase()}${looks.slice(1)}. Reading the client, the dates and the price. This takes about a minute.` : STATUS_TEXT[intake.status]}{busy && minutes >= 1 ? ` (${minutes} min so far)` : ""}</span>
+              {intake.status === "ready" && intake.model && <span className="text-muted-foreground">Read by: {intake.model}</span>}
               {intake.status === "failed" && (
                 <>
                   <span className="text-red-600">{intake.error}</span>
@@ -465,36 +498,48 @@ export default function GroupIntake() {
                 </>
               )}
               {intake.status === "accepted" && intake.group_id && <Link href={individual ? `/bookings?open=${intake.group_id}` : `/groups/${intake.group_id}`}><span className="text-sm text-primary underline cursor-pointer">{individual ? "Open the booking" : "Open the group file"}</span></Link>}
-              {!busy && <button onClick={() => { setIntakeId(null); setForm({}); setSeededAt(null); setSaved(null); setSaveError(null); }} className="ml-auto text-xs px-2 py-1 rounded border">Start over</button>}
+              {!busy && <button onClick={() => { setIntakeId(null); setForm({}); setSeededAt(null); setSaved(null); setSaveError(null); setOthers(false); setSwitchStop(null); if (!leadId) setClient(NO_CLIENT); }} className="ml-auto text-xs px-2 py-1 rounded border">Start over</button>}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {asking && (
-        <Card className="border-2 border-amber-500/60" data-testid="not-a-cruise">
-          <CardContent className="p-4 space-y-3">
-            <p className="text-lg font-bold">This looks like {typeof intake?.extracted?.looks === "string" ? `a ${intake.extracted.looks}` : "a flight, hotel, car or ticket document"}, not a cruise. Who is it for?</p>
-            <p className="text-base text-muted-foreground">Pick the client. It is read against their trip and waits under Flights, hotels, extras for you to check.</p>
-            <div className="flex flex-col gap-2 max-h-96 overflow-y-auto">
-              {openBookings.map((b) => (
-                <button key={b.id} onClick={() => void readAs("pieces", b.id)} className="text-left px-4 py-2 rounded-md border bg-card hover:bg-muted/40">
-                  <span className="block text-base font-semibold">{b.client?.name || b.name}</span>
-                  <span className="block text-sm text-muted-foreground">{[b.no_cruise ? b.places : b.ship, b.sail_date ? `${b.no_cruise ? "starts" : "sails"} ${new Date(`${b.sail_date.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}` : null].filter(Boolean).join(" · ") || b.name}</span>
-                </button>
-              ))}
-              {mine && openBookings.length === 0 && <p className="text-base">No open bookings yet.</p>}
-            </div>
-            {!newTrip ? <button onClick={() => setNewTrip(true)} className="text-base font-semibold px-4 py-2 rounded-md border bg-card hover:bg-muted/40" data-testid="new-trip-for-pdf">Someone else: start a new trip with no cruise</button>
-              : <div className="rounded-md border p-4"><NewTripForm start={{ first_name: client.first_name, last_name: client.last_name, email: client.email, phone: client.phone, ...(leadId ? { lead_id: leadId } : {}) }} save="Start the trip and read this PDF" onCancel={() => setNewTrip(false)} onOpen={(id) => readAs("pieces", id)} onMade={(id) => readAs("pieces", id)} /></div>}
+      {asking && !saved && (
+        <>
+          {named.map(({ booking: b, who: found }) => (
+            <Card key={b.id} className="border-2 border-amber-500/60" data-testid="already-a-client">
+              <CardContent className="p-4 flex items-center justify-between gap-4 flex-wrap">
+                <p className="text-base"><b>{found.join(" and ")}</b> {found.length === 1 ? "is" : "are"} already on this trip: {tripLine(b)}. Does this belong to it?</p>
+                <button onClick={() => void readAs("pieces", b.id)} className="text-base font-semibold px-4 py-2 rounded-md border bg-card hover:bg-muted/40">Yes, add it to that trip</button>
+              </CardContent>
+            </Card>
+          ))}
+          <Card>
+            <CardContent className="p-4 space-y-4">
+              <p className="text-lg font-bold">{named.length ? "Or save it as a new trip" : "Check it, then save the trip"}</p>
+              <ReadTrip key={`${intake!.id}:${intake!.updated_at}:${client.first_name}`} intakeId={intake!.id} pieces={(intake!.extracted?.pieces ?? []) as QuotePiece[]} warnings={(intake!.extracted?.warnings ?? []) as string[]} who={who}
+                start={{ first_name: client.first_name, last_name: client.last_name, email: client.email, phone: client.phone, lang: (intake!.lang ?? lang) === "es" ? "es" : "en", ...(leadId ? { lead_id: leadId } : {}) }} onDone={tripMade} onOpen={(id) => navigate(`/bookings?open=${id}`)} />
+            </CardContent>
+          </Card>
+          <div className="space-y-2">
+            {openBookings.length > 0 && <button onClick={() => setOthers((v) => !v)} aria-expanded={others} className="block text-base underline" data-testid="other-trips">It belongs to a trip I already have</button>}
+            {others && (
+              <div className="flex flex-col gap-2 max-h-96 overflow-y-auto">
+                {openBookings.map((b) => (
+                  <button key={b.id} onClick={() => void readAs("pieces", b.id)} className="text-left px-4 py-2 rounded-md border bg-card hover:bg-muted/40">
+                    <span className="block text-base font-semibold">{b.client?.name || b.name}</span><span className="block text-sm text-muted-foreground">{tripLine(b)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button onClick={() => void readAs("cruise", booking)} className="block text-base underline">Wrong type? Read it as a cruise</button>
             {(switchStop || mineError) && <p className="text-base font-semibold text-red-500" role="alert">{switchStop ?? (mineError as Error).message}</p>}
-            <button onClick={() => void readAs("cruise", booking)} className="text-base underline">No, this is the cruise. Read it as one.</button>
-          </CardContent>
-        </Card>
+          </div>
+        </>
       )}
 
       {intake?.status === "ready" && individual && !supplier && !saved && Object.keys(form).length > 0 && (
-        <p className="text-base">Not the cruise? <button onClick={() => void readAs("pieces", booking)} className="underline font-semibold" data-testid="not-the-cruise">Read it as a flight, hotel, car or tickets</button>{switchStop && <span className="block font-semibold text-red-500" role="alert">{switchStop}</span>}</p>
+        <p className="text-base">Wrong type? <button onClick={() => void readAs("pieces", booking)} className="underline font-semibold" data-testid="not-the-cruise">Read it as a flight, hotel, car or tickets</button>{switchStop && <span className="block font-semibold text-red-500" role="alert">{switchStop}</span>}</p>
       )}
 
       {intake?.status === "ready" && Object.keys(form).length > 0 && (

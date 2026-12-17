@@ -991,6 +991,8 @@ export default [
       t.status(await t.send("POST", "/api/bookings", { body: { stage: "prospect", places: "Orlando, FL" } }), 401);
       const noName = await t.send("POST", "/api/bookings", { auth: true, body: { stage: "prospect", places: "Orlando, FL", client: {} } });
       t.status(noName, 400); t.ok(noName.json?.field === "first_name", "a trip with no client name must name the box to fill");
+      // a trip started from a PDF that is not there is refused before anything is saved
+      t.status(await t.send("POST", "/api/bookings", { auth: true, body: { stage: "prospect", places: "Orlando, FL", client: { first_name: "Check", last_name: "Only" }, intake_id: ZERO } }), 404);
       t.status(await t.get(`/api/bookings/${ZERO}`), 401);
       t.status(await t.get(`/api/bookings/${ZERO}/quotes`), 401);
       t.status(await t.send("POST", `/api/groups/intake/${ZERO}/read-as`, { body: { as: "cruise" } }), 401);
