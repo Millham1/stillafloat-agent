@@ -27,3 +27,15 @@ export function oneHitPerStory<T extends { url?: string }>(hits: T[]): T[] {
     return true;
   });
 }
+
+/**
+ * The fallback for a draft in which NO hit names a story: hit 1 is given story 1's page, hit 2 story 2's,
+ * and so on. A hit left over once the stories run out is dropped — it has no story of its own, so it
+ * would stand as a second, unlinked blurb about a story that already has one.
+ * With no stories at all there is nothing to link and the hits come back as they are (an issue with no
+ * stories cannot be sent — lib/newsletter-freshness.ts).
+ */
+export function linkHitsInOrder<T extends QuickHit>(hits: T[], storyUrls: string[]): T[] {
+  if (storyUrls.length === 0) return hits;
+  return hits.slice(0, storyUrls.length).map((h, i) => ({ ...h, url: storyUrls[i] }));
+}
