@@ -243,8 +243,10 @@
       const d = await r.json();
       if (!d.ok || !d.forecast) { card.style.display = 'none'; return; }
       const days = d.forecast.forecast || [];
-      // Only the expected-arrival day (fall back to the first forecast day).
-      const day = days.find((f) => f.day === etaDate) || days[0];
+      // The expected-arrival day. With no arrival time we can stand behind (or one beyond the forecast),
+      // show the port's first forecast day but do not call it the arrival: "Expected arrival" is a claim.
+      const arrivalDay = days.find((f) => f.day === etaDate);
+      const day = arrivalDay || days[0];
       if (!day) { card.style.display = 'none'; return; }
       lastWeatherSlug = cacheKey;
       $('wx-port').textContent = d.forecast.name;
@@ -252,7 +254,7 @@
         LANG === 'es' ? 'es-419' : 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
       $('wx-days').innerHTML = `
         <div class="wx-day big">
-          <div class="d">${T.arrivalDay} · ${longDay}</div>
+          <div class="d">${arrivalDay ? `${T.arrivalDay} · ${longDay}` : longDay}</div>
           <div class="e">${day.emoji}</div>
           <div class="t">${day.high}°<small>/${day.low}°</small></div>
         </div>`;

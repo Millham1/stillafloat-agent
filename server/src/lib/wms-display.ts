@@ -50,3 +50,23 @@ export function shownDestination(
   if (slug && !destinationOnPlan(slug, planned)) return { slug: null, raw: null, contradicted: true };
   return { slug: slug ?? null, raw: declaredLeg(raw), contradicted: false };
 }
+
+/**
+ * The arrival time the page shows: the crew's own ETA, only while it is still
+ * ahead of us. A crew-entered ETA that is already past, or earlier than the
+ * latest position report (so it was typed before the ship was last heard from),
+ * is a leftover from an earlier leg and is never shown — the page shows a dash.
+ * Star of the Seas, 2026-12-18: an ETA of 19 October was shown as "Est. arrival
+ * Mon Oct 19 7:30 AM" two months later, and made the page call her "arriving today".
+ */
+export function crewEtaForDisplay(
+  etaUtc: string | null | undefined, lastReportedAt: string | null | undefined, now: Date,
+): string | null {
+  if (!etaUtc) return null;
+  const eta = Date.parse(etaUtc);
+  if (!Number.isFinite(eta)) return null;
+  if (eta <= now.getTime()) return null;
+  const reported = lastReportedAt ? Date.parse(lastReportedAt) : NaN;
+  if (Number.isFinite(reported) && eta <= reported) return null;
+  return etaUtc;
+}

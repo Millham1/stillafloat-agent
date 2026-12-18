@@ -20,7 +20,7 @@ import { trackingEmail, verifyWatchSig, watchStopUrl } from "../lib/ship-watch";
 import { portBySlug } from "../lib/ports";
 import { estimatePosition, routeLine, nearbyShips, NEARBY_RADIUS_NM } from "../lib/dead-reckoning";
 import { plannedRouteFor } from "../lib/planned-route-service";
-import { shownDestination } from "../lib/wms-display";
+import { shownDestination, crewEtaForDisplay } from "../lib/wms-display";
 import { staleForInquiry } from "../lib/position-provider";
 import { gapPaths, seaRoute } from "../lib/sea-route";
 import { clientIp } from "../lib/client-ip";
@@ -206,7 +206,9 @@ router.get("/wms/position", async (req: Request, res: Response) => {
         ? { slug: destination.slug, name: destination.name, lat: destination.lat, lon: destination.lon }
         : null,
       destinationRaw: shown.raw,
-      etaUtc: pos.etaUtc,
+      // Only a crew ETA that is still ahead of us, and only for a destination we show. The dead-reckoning
+      // above still reads pos.etaUtc: what the marker does is not what this row says.
+      etaUtc: shown.contradicted ? null : crewEtaForDisplay(pos.etaUtc, pos.lastPosAt, now),
       departed: lastPort && pos.lastPortDepartedAt
         ? { port: lastPort.name, at: pos.lastPortDepartedAt }
         : null,

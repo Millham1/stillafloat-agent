@@ -2,7 +2,7 @@
 // Star of the Seas as prod reported her on 2026-12-18 (see wms-display.ts).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { destinationOnPlan, shownDestination } from "./wms-display";
+import { destinationOnPlan, shownDestination, crewEtaForDisplay } from "./wms-display";
 
 // Her planned sailing, 2026-12-13 → 2026-12-20: out of Port Canaveral, round the Eastern Caribbean, home again.
 const PLAN = { ports: [{ slug: "port-canaveral" }, { slug: "cococay" }, { slug: "st-thomas" }, { slug: "st-maarten" }, { slug: "port-canaveral" }] };
@@ -45,5 +45,34 @@ describe("shownDestination", () => {
   });
   it("no destination at all", () => {
     assert.deepEqual(shownDestination(null, null, PLAN), { slug: null, raw: null, contradicted: false });
+  });
+});
+
+// Read about 12:30 PM Eastern on 2026-12-18 = 17:30Z. Her last position report was 02:26:30Z that day.
+const NOW = new Date("2026-12-18T17:33:00Z");
+const REPORTED = "2026-12-18T02:26:30Z";
+
+describe("crewEtaForDisplay: a crew-entered ETA is shown only while it is still ahead", () => {
+  it("the Star of the Seas ETA, two months old (2026-10-19), is not shown", () => {
+    assert.equal(crewEtaForDisplay("2026-10-19T11:30Z", REPORTED, NOW), null);
+  });
+  it("an ETA already past is not shown, even if only by minutes", () => {
+    assert.equal(crewEtaForDisplay("2026-12-18T17:32:00Z", REPORTED, NOW), null);
+    assert.equal(crewEtaForDisplay("2026-12-18T17:33:00Z", REPORTED, NOW), null);
+  });
+  it("an ETA earlier than the latest position report is not shown, even when a stale clock would call it future", () => {
+    // report is newer than the ETA (the clock "now" is behind the report): still older than the report
+    assert.equal(crewEtaForDisplay("2026-12-18T02:00:00Z", REPORTED, new Date("2026-12-18T01:00:00Z")), null);
+  });
+  it("an ETA still ahead of both the clock and the report is shown, untouched", () => {
+    assert.equal(crewEtaForDisplay("2026-12-20T11:30Z", REPORTED, NOW), "2026-12-20T11:30Z");
+    assert.equal(crewEtaForDisplay("2026-12-18T20:00:00Z", REPORTED, NOW), "2026-12-18T20:00:00Z");
+  });
+  it("no ETA, an unreadable ETA, or no report time", () => {
+    assert.equal(crewEtaForDisplay(null, REPORTED, NOW), null);
+    assert.equal(crewEtaForDisplay(undefined, REPORTED, NOW), null);
+    assert.equal(crewEtaForDisplay("", REPORTED, NOW), null);
+    assert.equal(crewEtaForDisplay("not a date", REPORTED, NOW), null);
+    assert.equal(crewEtaForDisplay("2026-12-20T11:30Z", null, NOW), "2026-12-20T11:30Z");
   });
 });
