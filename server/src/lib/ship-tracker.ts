@@ -50,6 +50,7 @@ import { logger } from "./logger";
 import {
   matchDestination, nearestPort, distanceKm, portBySlug, type CruiseLocation,
 } from "./ports";
+import { departureObservedAt } from "./wms-display";
 import { groundsForPoint } from "./storm-grounds";
 import { allowlisted, type LookupReason, type PositionFix } from "./position-provider";
 import { liveAisEnabled, liveAisLookup } from "./live-ais";
@@ -87,7 +88,12 @@ export interface ShipPosition {
   destinationSlug: string | null;  // matched cruise-port slug (weather card key)
   etaUtc: string | null;           // AIS-reported arrival estimate
   lastPortSlug: string | null;     // last observed port call
+  /** The clock when we NOTICED she had left: for a satellite fix, when it was processed, not when she sailed. Internal (storm code); never shown. */
   lastPortDepartedAt: string | null;
+  /** The time of the last fix that had her alongside, while she is in port. */
+  lastInPortFixAt?: string | null;
+  /** When she really sailed from lastPortSlug (the fix that showed her gone, bracketed by lastInPortFixAt); null = not known. The only departure time the page shows. */
+  departedObservedAt?: string | null;
   lastPosAt: string | null;        // when the last position report arrived
   // itinerary derivation (internal — not for display)
   currentSailingStart: string | null;
@@ -531,13 +537,14 @@ function logPortDeparture(pos: ShipPosition, slug: string) {
  * Leaving an embarkation port starts a new derived sailing; arriving back at
  * one ends it (regionsSeen resets so the next sailing accumulates fresh).
  */
-function detectPortCall(pos: ShipPosition) {
+export function detectPortCall(pos: ShipPosition) {
   if (pos.lat === null || pos.lon === null) return;
   const near = nearestPort(pos.lat, pos.lon, PORT_RADIUS_KM);
   const slow = (pos.sogKn ?? 0) <= IN_PORT_MAX_KN;
 
   if (near && slow && pos.inPortSlug !== near.slug) {
     pos.inPortSlug = near.slug;
+    pos.lastInPortFixAt = pos.lastPosAt;
     logPortArrival(pos, near.slug);
     if (near.type === "embarkation") {
       pos.currentSailingStart = null;
@@ -551,11 +558,16 @@ function detectPortCall(pos: ShipPosition) {
     pos.inPortSlug &&
     ((pos.sogKn ?? 0) >= DEPART_MIN_KN ||
       !near || near.slug !== pos.inPortSlug);
+  // Still alongside (or manoeuvring inside the port): remember when we last saw her there.
+  if (pos.inPortSlug && !departed) pos.lastInPortFixAt = pos.lastPosAt;
   if (departed && pos.inPortSlug) {
     const leftPort = portBySlug(pos.inPortSlug);
     logPortDeparture(pos, pos.inPortSlug);
     pos.lastPortSlug = pos.inPortSlug;
     pos.lastPortDepartedAt = new Date().toISOString();
+    // The time the page shows is the FIX's time, and only when we saw her alongside just before it.
+    pos.departedObservedAt = departureObservedAt(pos.lastInPortFixAt, pos.lastPosAt);
+    pos.lastInPortFixAt = null;
     if (leftPort?.type === "embarkation") {
       pos.currentSailingStart = new Date().toISOString().slice(0, 10);
       pos.currentDepartPort = leftPort.slug;

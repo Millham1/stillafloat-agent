@@ -70,3 +70,29 @@ export function crewEtaForDisplay(
   if (Number.isFinite(reported) && eta <= reported) return null;
   return etaUtc;
 }
+
+/**
+ * How long before the fix that showed her gone she may last have been seen
+ * alongside for the departure time to still be a time she SAILED. Shore
+ * receivers hear a ship at the pier every few minutes, so the bracket is a few
+ * minutes; a satellite fix can be a day from the one before it.
+ */
+export const DEPARTURE_BRACKET_MAX_MIN = 30;
+
+/**
+ * The time the page may show as "Departed <port>": the time of the fix that showed
+ * her gone, accepted only when the last fix that had her alongside is within
+ * DEPARTURE_BRACKET_MAX_MIN of it. Anything wider means we do not know when she
+ * sailed — null, and the page shows a dash. Never the clock at the moment we
+ * processed the fix: Star of the Seas, 2026-12-18, showed "Departed CocoCay · Fri
+ * 12:33 PM", the time a satellite fix was processed, for a fix reported at 02:26.
+ */
+export function departureObservedAt(
+  lastInPortFixAt: string | null | undefined, firstOutFixAt: string | null | undefined,
+): string | null {
+  const inPort = Date.parse(lastInPortFixAt ?? "");
+  const out = Date.parse(firstOutFixAt ?? "");
+  if (!Number.isFinite(inPort) || !Number.isFinite(out) || out < inPort) return null;
+  if ((out - inPort) / 60_000 > DEPARTURE_BRACKET_MAX_MIN) return null;
+  return new Date(out).toISOString();
+}

@@ -209,8 +209,10 @@ router.get("/wms/position", async (req: Request, res: Response) => {
       // Only a crew ETA that is still ahead of us, and only for a destination we show. The dead-reckoning
       // above still reads pos.etaUtc: what the marker does is not what this row says.
       etaUtc: shown.contradicted ? null : crewEtaForDisplay(pos.etaUtc, pos.lastPosAt, now),
-      departed: lastPort && pos.lastPortDepartedAt
-        ? { port: lastPort.name, at: pos.lastPortDepartedAt }
+      // Only a departure time we actually observed (see departureObservedAt), never the clock at the
+      // moment a fix was processed. Unknown = null = a dash on the page.
+      departed: lastPort && pos.departedObservedAt
+        ? { port: lastPort.name, at: pos.departedObservedAt }
         : null,
       lastReportedAt: pos.lastPosAt,
       lastReportedMinAgo: ageMin,

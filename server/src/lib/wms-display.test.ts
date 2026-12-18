@@ -2,7 +2,8 @@
 // Star of the Seas as prod reported her on 2026-12-18 (see wms-display.ts).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { destinationOnPlan, shownDestination, crewEtaForDisplay } from "./wms-display";
+import { destinationOnPlan, shownDestination, crewEtaForDisplay, departureObservedAt, DEPARTURE_BRACKET_MAX_MIN } from "./wms-display";
+import { matchDestination } from "./ports";
 
 // Her planned sailing, 2026-12-13 → 2026-12-20: out of Port Canaveral, round the Eastern Caribbean, home again.
 const PLAN = { ports: [{ slug: "port-canaveral" }, { slug: "cococay" }, { slug: "st-thomas" }, { slug: "st-maarten" }, { slug: "port-canaveral" }] };
@@ -74,5 +75,44 @@ describe("crewEtaForDisplay: a crew-entered ETA is shown only while it is still 
     assert.equal(crewEtaForDisplay("", REPORTED, NOW), null);
     assert.equal(crewEtaForDisplay("not a date", REPORTED, NOW), null);
     assert.equal(crewEtaForDisplay("2026-12-20T11:30Z", null, NOW), "2026-12-20T11:30Z");
+  });
+});
+
+describe("departureObservedAt: the fix that showed her gone, only when the one before had her alongside", () => {
+  const IN = "2026-12-17T21:00:00Z";
+  it("within the bracket: the later fix's own time", () => {
+    assert.equal(departureObservedAt(IN, "2026-12-17T21:05:00Z"), "2026-12-17T21:05:00.000Z");
+    assert.equal(departureObservedAt(IN, "2026-12-17T21:00:00Z"), "2026-12-17T21:00:00.000Z");
+  });
+  it(`exactly ${DEPARTURE_BRACKET_MAX_MIN} minutes is allowed, a minute more is not`, () => {
+    assert.equal(departureObservedAt(IN, "2026-12-17T21:30:00Z"), "2026-12-17T21:30:00.000Z");
+    assert.equal(departureObservedAt(IN, "2026-12-17T21:31:00Z"), null);
+  });
+  it("the Star of the Seas gap (last alongside the day before, fix at 02:26:30) is unknown", () => {
+    assert.equal(departureObservedAt("2026-12-17T14:00:00Z", "2026-12-18T02:26:30Z"), null);
+  });
+  it("missing, unreadable or backwards times are unknown", () => {
+    assert.equal(departureObservedAt(null, "2026-12-17T21:05:00Z"), null);
+    assert.equal(departureObservedAt(undefined, "2026-12-17T21:05:00Z"), null);
+    assert.equal(departureObservedAt(IN, null), null);
+    assert.equal(departureObservedAt("nope", "2026-12-17T21:05:00Z"), null);
+    assert.equal(departureObservedAt("2026-12-17T21:05:00Z", IN), null);
+  });
+});
+
+// The whole prod answer for Star of the Seas at 12:33 PM Eastern on 2026-12-18, replayed through the rules.
+describe("Star of the Seas, 2026-12-18: the three rows as they should read", () => {
+  const raw = "SX PHI >>>US PCN";
+  const slug = matchDestination(raw)?.slug ?? null;
+  const d = shownDestination(raw, slug, PLAN);
+  it("destination: Port Canaveral, not St. Maarten", () => {
+    assert.equal(d.slug, "port-canaveral");
+    assert.equal(d.contradicted, false);
+  });
+  it("arrival: the two-month-old crew ETA is dropped", () => {
+    assert.equal(d.contradicted ? null : crewEtaForDisplay("2026-10-19T11:30Z", "2026-12-18T02:26:30Z", new Date("2026-12-18T17:33:00Z")), null);
+  });
+  it("departed: a fix reported at 02:26:30, last seen alongside the day before, has no departure time to show", () => {
+    assert.equal(departureObservedAt("2026-12-17T14:00:00Z", "2026-12-18T02:26:30Z"), null);
   });
 });
