@@ -781,13 +781,19 @@ export default [
         // Dev's story pool is held supplied by the dev news feeder (editorial.approved-stories-for-newsletter).
         const issue = t.success(await t.get(`/api/newsletter/draft?lang=${lang}`, { auth: true })).draft;
         t.ok(issue && typeof issue === "object", `the ${lang.toUpperCase()} newsletter email rendered but there is no saved ${lang.toUpperCase()} issue behind it`);
-        const issueStories = ((issue && issue.quickHits) || []).filter((h) => h && h.url).length;
-        const storyLinks = pages.filter((p) => /\/news\/[^/]+\.html$/.test(p)).length;
+        // 2026-12-17: one approved story, two quick hits about it, both linking the same page. The email's links are counted
+        // with repeats removed, so the issue's side is counted the same way: the story PAGES its quick hits point to, each
+        // once. Every one of those pages must be linked in the email, so a hit that lost its link still fails.
+        const linkedHits = ((issue && issue.quickHits) || []).filter((h) => h && h.url);
+        const issueStories = new Set(linkedHits.map((h) => pathOf(h.url))).size;
+        const storyPaths = pages.filter((p) => /\/news\/[^/]+\.html$/.test(p)).map(pathOf);
+        const storyLinks = storyPaths.length;
+        for (const h of linkedHits) t.ok(storyPaths.includes(pathOf(h.url)), `the ${lang.toUpperCase()} newsletter's quick hit "${String(h.text).slice(0, 40)}" has no link to its story page in the email (${pathOf(h.url) || "its link is not a web address"})`);
         t.ok(pages.some((p) => /\/work-with-mark\.html$/.test(pathOf(p))), `${lang.toUpperCase()} newsletter has no link to the booking page (work-with-mark)`);
         if (issue && issue.commentary) t.ok(pages.some((p) => /commentary-post\.html/.test(p)), `${lang.toUpperCase()} newsletter quotes Mark's commentary but links no commentary page`);
-        t.equal(storyLinks > 0, issueStories > 0, `${lang.toUpperCase()} newsletter has story links (the saved issue carries ${issueStories} story quick hits)`);
-        t.atLeast(storyLinks, issueStories, `${lang.toUpperCase()} newsletter story links (the saved issue names ${issueStories} stories)`);
-        t.observe(`newsletter ${lang} story quick hits`, issueStories, "info");
+        t.equal(storyLinks > 0, issueStories > 0, `${lang.toUpperCase()} newsletter has story links (the saved issue's quick hits point to ${issueStories} story pages)`);
+        t.atLeast(storyLinks, issueStories, `${lang.toUpperCase()} newsletter story links (the saved issue's quick hits point to ${issueStories} story pages)`);
+        t.observe(`newsletter ${lang} story quick hits`, linkedHits.length, "info");
         for (const p of pages) {
           const isEs = /^\/es\//.test(pathOf(p));
           t.ok(lang === "es" ? isEs : !isEs, `the ${lang.toUpperCase()} newsletter links to a page in the other language: ${pathOf(p)}`);

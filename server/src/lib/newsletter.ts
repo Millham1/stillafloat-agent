@@ -25,6 +25,7 @@ import { selectFreshStories, issueHasStories, EMPTY_ISSUE_MESSAGE } from "./news
 import { planWeeklySend, SPANISH_NEEDS_ENGLISH, type EditionState, type WeeklySendPlan } from "./newsletter-editions";
 import { unsubscribeUrl } from "../routes/subscribe";
 import { commentaryText } from "./newsletter-commentary";
+import { oneHitPerStory, type QuickHit } from "./newsletter-quick-hits";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Newsletter agent — assembles the weekly "Still Afloat Weekly" email:
@@ -376,7 +377,7 @@ You will receive this week's stories, possibly Mark's latest commentary, a featu
 - subject: <= 60 chars, sounds like a text from a friend — specific, human, a little fun. (Good shape: "A 50% sale, a $26 water bottle, and my two cents".)
 - letter_title: HARVEST the headline from the commentary itself — find its sharpest line or funniest image and escalate it into the marquee. Worked example: the commentary lands the line "some folks seem bound and determined to prove Darwin was right" → Mark's title: "And the winner of the Darwin Award for Cruisers is……" (his own punchline, promoted to an award ceremony — a callback that assumes the reader is in on the joke). Never a summary, never a fresh joke unrelated to the piece, never a scary line.
 - letter: Mark's opening letter, 3–5 sentences, paraphrasing his commentary TRUE TO ITS INTENT. PARAPHRASE MEANS RE-TELL: write fresh, compressed sentences in his voice — never stitch sentences copied from the commentary. At most ONE short phrase may survive verbatim, and it must be one of his vivid, funny, or personal lines (a first-person aside beats an advisory sentence every time) — never generic filler. ORDER: open with his TAKE — the lesson, the point, the wry observation — and touch the triggering news in one light clause; NEVER open with incident detail. Graphic or criminal specifics are banned from the letter entirely: point at the story ("the ugly story out of Alaska"), don't describe it. STANCE GUARD: the letter must NEVER contradict a position the commentary takes — if he argues for lifetime bans, the letter is for lifetime bans; when compressing, drop an argument rather than reverse it. STAY IN YOUR LANE: no deals, sales, or booking angles inside the letter — the booking section handles those. Do NOT begin with a greeting — the email inserts "Hey <first name>," automatically. Do NOT write a news-roundup frame. End with one easy, low-key sentence that turns the reader toward planning. No commentary provided → write about the season, warm and wry, without inventing personal stories. EMOTIONAL CONCLUSION: identify the note the commentary lands on (reassure, mock, celebrate, warn) and make the letter land on the SAME note — compression tends to keep the warnings and kill the mood; protect the mood. The reader should leave feeling what the commentary's reader feels, not just knowing what they know. Final test: read it aloud — if it doesn't sound like Mark summarizing his own piece to a friend, rewrite it.
-- quick_hits: 2–4 items from the provided stories, each { "text": one-liner <= 22 words, plain and useful, no hype, "story_id": the id of the story it came from }. The text becomes a link to that story on Mark's site, so it must match its story. If NO stories are provided (a quiet news week), return an empty array — NEVER invent news or reach for anything not in the provided stories.
+- quick_hits: one item per provided story, at most 4 (with more than 4 stories, the 4 most useful) — NEVER two items about the same story: one story means one item. Each { "text": one-liner <= 22 words, plain and useful, no hype, "story_id": the id of the story it came from }. The text becomes a link to that story on Mark's site, so it must match its story. If NO stories are provided (a quiet news week), return an empty array — NEVER invent news or reach for anything not in the provided stories.
 - booking_headline: <= 8 words naming this week's most bookable angle from the stories (a sale, a season, a destination) — or, if nothing qualifies, an evergreen angle (e.g. off-season pricing). Plain and specific, sentence case, no exclamation marks.
 - booking_body: 2–3 sentences the way a friend passes along a tip over a beer — why it's worth a look, no sales-speak, no exclamation points — ending with the low-key offer: Mark can check it against the reader's dates (reply or hit the button).
 - sunny_side: 2–4 sentences for "The Sunny Side" — the LAUGH MORE spirit: life, fun, the small pleasures of cruising. Anchor it in the most enjoyable thing in this week's material (a feel-good story, a season, the simple joy of a sea day). Written warm and a little playful — the humor lives IN the writing, never as a stand-alone joke. You may fold in ONE real, widely documented fun fact if it fits naturally (never invent numbers or records). No invented Mark anecdotes.
@@ -407,7 +408,7 @@ Recibirás las noticias de la semana, posiblemente el commentary más reciente d
 - subject: <= 60 caracteres, suena a mensaje de un amigo — específico, humano, con gracia.
 - letter_title: COSECHA el titular del propio commentary — encuentra su línea más aguda o su imagen más graciosa y escálala a marquesina. Ejemplo real: el commentary remata con "algunas personas parecen decididas a demostrar que Darwin tenía razón" → el título de Mark: "Y el ganador del Premio Darwin de los cruceristas es……" (su propio remate, ascendido a ceremonia de premios). Nunca un resumen, nunca un chiste ajeno a la pieza, nunca una línea que asuste.
 - letter: la carta de apertura de Mark, 3–5 frases, parafraseando su commentary FIEL A SU INTENCIÓN. PARAFRASEAR ES RECONTAR: frases nuevas y comprimidas en su voz — nunca coser frases copiadas del commentary. Como máximo UNA frase corta puede sobrevivir textual, y debe ser una de sus líneas vívidas, graciosas o personales — nunca relleno de advertencia. ORDEN: abre con SU CONCLUSIÓN — la lección, el punto, la observación irónica — y toca la noticia en una cláusula ligera; NUNCA abras con el detalle del incidente. Los detalles gráficos o criminales quedan prohibidos en la carta: señala la historia, no la describas. GUARDIA DE POSTURA: la carta NUNCA contradice una posición que el commentary toma — si él defiende los baneos de por vida, la carta también; al comprimir, elimina un argumento antes que invertirlo. EN TU CARRIL: nada de ofertas ni ángulos de reserva dentro de la carta — la sección de reservas se encarga. NO empieces con un saludo. NO hagas un resumen noticioso. Cierra con una frase fácil que lleve al lector hacia planear. Sin commentary → escribe de la temporada, cálido e irónico, sin inventar historias personales. CONCLUSIÓN EMOCIONAL: identifica la nota en la que aterriza el commentary (tranquilizar, burlarse, celebrar, advertir) y haz que la carta aterrice en la MISMA nota — la compresión suele conservar las advertencias y matar el ánimo; protege el ánimo. Prueba final: léela en voz alta — si no suena a Mark resumiéndole su propia pieza a un amigo, reescríbela.
-- quick_hits: 2–4 items de las noticias provistas, cada uno { "text": una línea <= 22 palabras, útil y sin exageración, "story_id": el id de la noticia }. El texto será un enlace a esa historia en el sitio de Mark, así que debe corresponderle.
+- quick_hits: un item por cada noticia provista, máximo 4 (con más de 4 noticias, las 4 más útiles) — NUNCA dos items sobre la misma noticia: una noticia significa un item. Cada uno { "text": una línea <= 22 palabras, útil y sin exageración, "story_id": el id de la noticia }. El texto será un enlace a esa historia en el sitio de Mark, así que debe corresponderle.
 - booking_headline: <= 8 palabras con el ángulo más reservable de la semana (una oferta, una temporada, un destino) — o un ángulo permanente si nada califica. Directo y específico, sin signos de exclamación.
 - booking_body: 2–3 frases como un amigo que pasa un dato tomando algo — por qué vale la pena, sin lenguaje de ventas, sin exclamaciones — cerrando con la oferta tranquila: Mark puede revisarlo contra tus fechas (responde o toca el botón).
 - sunny_side: 2–4 frases para "El Lado Soleado" — el espíritu de RÍE MÁS: la vida, la diversión, los pequeños placeres de crucerear. Ánclalo en lo más disfrutable del material de la semana (una historia amable, una temporada, el gusto simple de un día de mar). Cálido y juguetón — el humor vive DENTRO de la escritura, nunca como chiste suelto. Puedes integrar UN dato curioso real y ampliamente documentado si cabe con naturalidad (nunca inventes cifras). Sin anécdotas inventadas de Mark.
@@ -522,17 +523,23 @@ export async function draftNewsletter(edition: Lang = "en"): Promise<NewsletterD
   // related headline should hyperlink to the story). Unknown ids → no link.
   const esNewsPrefix = lang === "es" ? "/es/news/" : "/news/";
   const storyById = new Map(stories.map((s) => [s.id, s]));
-  const quickHits = (Array.isArray(parsed.quick_hits) ? parsed.quick_hits : [])
+  const writtenHits = (Array.isArray(parsed.quick_hits) ? parsed.quick_hits : [])
     .map((h) => {
       if (typeof h === "string") return { text: h.trim() };
       const text = String(h.text ?? "").trim();
       const id = String(h.story_id ?? "").trim();
-      const hit: { text: string; url?: string } = { text };
+      const hit: QuickHit = { text };
       if (id && storyById.has(id)) hit.url = `${SITE}${esNewsPrefix}${storySlug({ id })}.html`;
       return hit;
     })
-    .filter((h) => h.text)
-    .slice(0, 4);
+    .filter((h) => h.text);
+  // One quick hit per story (2026-12-17: one story in the window, two hits about it, both linking the
+  // same page). A quiet week gives a shorter list, never a padded one — lib/newsletter-quick-hits.ts.
+  const onePerStory = oneHitPerStory(writtenHits);
+  if (onePerStory.length < writtenHits.length) {
+    logger.warn({ lang, written: writtenHits.length, kept: onePerStory.length }, "newsletter: the model wrote more than one quick hit about the same story — the first for each story was kept");
+  }
+  const quickHits = onePerStory.slice(0, 4);
   // The model sometimes answers with no quick hits, or with hits whose story_id matches nothing
   // (the 2026-10-08 Spanish draft: 3 stories in, 0 hits out). A letter with stories and no story
   // links fails the release gate (audience.newsletter-email, flows.newsletter-links) and leaves the

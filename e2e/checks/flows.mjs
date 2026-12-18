@@ -713,10 +713,15 @@ export default [
         }
         L.check(unsub === 1, `the ${lang} issue has ${unsub} unsubscribe links (must be exactly 1)`);
         L.check(booking >= 1, `the ${lang} issue has no Work-with-Mark link`);
-        const hits = (draft.quickHits || []).filter((h) => h && h.url).length;
-        L.check((story.length > 0) === (hits > 0) && story.length >= hits, `the ${lang} issue carries ${hits} story quick hits but its email has ${story.length} story links`);
+        // 2026-12-17: one approved story, two quick hits about it, both linking the same page. The email's links above are
+        // held with repeats removed, so the issue's side is counted the same way: the story PAGES its quick hits point to,
+        // each once. The next line still holds every single hit to a link in the email.
+        const hitPath = (h) => { try { return new URL(h.url).pathname; } catch { return ""; } };
+        const linkedHits = (draft.quickHits || []).filter((h) => h && h.url);
+        const hits = new Set(linkedHits.map(hitPath)).size;
+        L.check((story.length > 0) === (hits > 0) && story.length >= hits, `the ${lang} issue's quick hits point to ${hits} story pages but its email has ${story.length} story links`);
         // the saved issue's pieces are all in the email
-        for (const h of draft.quickHits || []) if (h && h.url) L.check(story.some((u) => u.pathname === new URL(h.url).pathname), `the ${lang} issue's quick hit "${String(h.text).slice(0, 40)}" lost its story link in the email`);
+        for (const h of linkedHits) L.check(story.some((u) => u.pathname === hitPath(h)), `the ${lang} issue's quick hit "${String(h.text).slice(0, 40)}" lost its story link in the email`);
         L.check(!draft.video || (video === draft.video.id && hrefs.includes(draft.video.url)), `the ${lang} issue features video ${draft.video?.id} but the email links ${video}`);
         L.check(!draft.commentary || (commentary && commentary.searchParams.get("id") === draft.commentary.id), `the ${lang} issue's commentary link is missing or points at another post`);
         L.check(!draft.affiliate || hrefs.includes(draft.affiliate.link), `the ${lang} issue's gear pick "${draft.affiliate?.title}" has no link in the email`);
