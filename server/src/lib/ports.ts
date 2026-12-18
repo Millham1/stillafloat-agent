@@ -187,7 +187,7 @@ const DEST_ALIASES: Record<string, string> = {
 // text; the LAST code in the string wins (that's the current leg).
 const DEST_LOCODES: Record<string, string> = {
   USMIA: "miami", USPEF: "fort-lauderdale", USFLL: "fort-lauderdale",
-  USPCV: "port-canaveral", USTPA: "tampa", USGLS: "galveston",
+  USPCV: "port-canaveral", USPCN: "port-canaveral", USTPA: "tampa", USGLS: "galveston",
   USNYC: "new-york", USBAY: "new-york", USMSY: "new-orleans",
   USSEA: "seattle", USLAX: "los-angeles", USLGB: "los-angeles",
   USHNL: "honolulu", USBAL: "baltimore", USSFO: "san-francisco",
@@ -222,14 +222,35 @@ function normalizeDest(text: string): string {
   return text.toUpperCase().replace(/[^A-Z ]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// Crews chain "from" and "to" with arrows of any length: ">", ">>>", "->", "=>", "→", "»".
+const LEG_ARROW = /(?:[-=]+)?>+|[»→⇒]+/;
+
+/**
+ * The part of a crew-typed AIS destination that says where the ship is HEADED:
+ * the text after the last arrow ("SX PHI >>>US PCN" → "US PCN": St. Maarten is
+ * where she has been, Port Canaveral is where she is going). With no arrow it is
+ * the whole string. An arrow with nothing after it declares no destination → null.
+ */
+export function declaredLeg(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const parts = raw.split(LEG_ARROW);
+  const last = (parts[parts.length - 1] ?? "").trim();
+  return last || null;
+}
+
 /**
  * Match a crew-typed AIS destination string to a known cruise location.
- * AIS destinations sometimes chain legs ("US MIA > BS NAS") — the LAST
- * matching segment wins (that's where the ship is headed).
+ * AIS destinations sometimes chain legs ("US MIA > BS NAS"): only the LAST leg
+ * (the text after the last arrow) is where the ship is headed. If that leg is not
+ * one we can read, the answer is null — never an earlier leg's port, which is
+ * where she has already been (Star of the Seas, 2026-12-18: "SX PHI >>>US PCN"
+ * was shown as St. Maarten, a port she had just left, because "US PCN" was
+ * unknown and the scan fell back to the first port in the string).
  */
 export function matchDestination(raw: string | null | undefined): CruiseLocation | null {
-  if (!raw) return null;
-  const norm = normalizeDest(raw);
+  const leg = declaredLeg(raw);
+  if (!leg) return null;
+  const norm = normalizeDest(leg);
   if (!norm) return null;
   // LOCODE pass first — "US JNU" style codes are unambiguous when present.
   const compact = norm.replace(/ /g, "");

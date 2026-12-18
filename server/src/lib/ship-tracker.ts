@@ -294,7 +294,10 @@ export function applyExternalFix(mmsi: string, fix: PositionFix): boolean {
   pos.track = appendTrack(pos.track ?? [], fix.lat, fix.lon, fix.at);
   if (fix.destination) {
     pos.destinationRaw = fix.destination;
-    pos.destinationSlug = matchDestination(fix.destination)?.slug ?? pos.destinationSlug;
+    // Null when the text is not one we can read — exactly as the free feed does in
+    // handleStaticData. Keeping the PREVIOUS slug here put a port the ship had
+    // already left on the page beside her new destination text.
+    pos.destinationSlug = matchDestination(fix.destination)?.slug ?? null;
   }
   if (fix.etaUtc) pos.etaUtc = fix.etaUtc;
   for (const g of groundsForPoint(fix.lat, fix.lon)) {
@@ -643,9 +646,11 @@ async function warmFromSnapshot() {
         portCalls: Array.isArray(s.portCalls) ? s.portCalls : [],
         track: Array.isArray(s.track) ? s.track : [],
         // The slug is decoded when the static message arrives, so a decode
-        // table that learns a new code ("GSC") would not help a ship until her
-        // next static report — hours to days. Re-read the raw string on boot.
-        destinationSlug: s.destinationSlug ?? (s.destinationRaw ? (matchDestination(s.destinationRaw)?.slug ?? null) : null),
+        // table that learns a new code ("GSC") — or a parser that stops reading
+        // the wrong leg ("SX PHI >>>US PCN") — would not help a ship until her
+        // next static report: hours to days. The slug is always a function of the
+        // raw string, so re-read it on every boot rather than trusting the stored one.
+        destinationSlug: s.destinationRaw ? (matchDestination(s.destinationRaw)?.slug ?? null) : (s.destinationSlug ?? null),
       });
     }
   }

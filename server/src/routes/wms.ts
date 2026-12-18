@@ -20,6 +20,7 @@ import { trackingEmail, verifyWatchSig, watchStopUrl } from "../lib/ship-watch";
 import { portBySlug } from "../lib/ports";
 import { estimatePosition, routeLine, nearbyShips, NEARBY_RADIUS_NM } from "../lib/dead-reckoning";
 import { plannedRouteFor } from "../lib/planned-route-service";
+import { shownDestination } from "../lib/wms-display";
 import { staleForInquiry } from "../lib/position-provider";
 import { gapPaths, seaRoute } from "../lib/sea-route";
 import { clientIp } from "../lib/client-ip";
@@ -164,7 +165,12 @@ router.get("/wms/position", async (req: Request, res: Response) => {
 
     const now = new Date();
     const ageMin = Math.round((now.getTime() - Date.parse(pos.lastPosAt)) / 60000);
-    const destination = pos.destinationSlug ? portBySlug(pos.destinationSlug) : null;
+    // The destination is the port in the text after the LAST arrow of her AIS
+    // destination, checked against her planned itinerary: a port the plan does not
+    // contain is dropped (nothing shown, nothing drawn toward it), never guessed.
+    const planned = await plannedRouteFor(pos.name, now).catch(() => null);
+    const shown = shownDestination(pos.destinationRaw, pos.destinationSlug, planned);
+    const destination = shown.slug ? portBySlug(shown.slug) : null;
     const lastPort = pos.lastPortSlug ? portBySlug(pos.lastPortSlug) : null;
     // Between AIS fixes (terrestrial coverage fades a few dozen miles offshore)
     // the page shows an ESTIMATED position, the route as a thin line, and any
@@ -187,7 +193,6 @@ router.get("/wms/position", async (req: Request, res: Response) => {
     });
     const centre = estimate ?? { lat: pos.lat, lon: pos.lon };
     const nearby = nearbyShips(allPositions(), centre, pos.name, now);
-    const planned = await plannedRouteFor(pos.name, now).catch(() => null);
     return res.json({
       ok: true,
       tracking: true,
@@ -200,7 +205,7 @@ router.get("/wms/position", async (req: Request, res: Response) => {
       destination: destination
         ? { slug: destination.slug, name: destination.name, lat: destination.lat, lon: destination.lon }
         : null,
-      destinationRaw: pos.destinationRaw,
+      destinationRaw: shown.raw,
       etaUtc: pos.etaUtc,
       departed: lastPort && pos.lastPortDepartedAt
         ? { port: lastPort.name, at: pos.lastPortDepartedAt }
