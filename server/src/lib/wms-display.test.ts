@@ -2,7 +2,7 @@
 // Star of the Seas as prod reported her on 2026-12-18 (see wms-display.ts).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { destinationOnPlan, shownDestination, crewEtaForDisplay, departureObservedAt, DEPARTURE_BRACKET_MAX_MIN } from "./wms-display";
+import { destinationOnPlan, shownDestination, crewEtaForDisplay, departureObservedAt, DEPARTURE_BRACKET_MAX_MIN, CREW_ETA_MAX_AHEAD_DAYS } from "./wms-display";
 import { matchDestination } from "./ports";
 
 // Her planned sailing, 2026-12-13 → 2026-12-20: out of Port Canaveral, round the Eastern Caribbean, home again.
@@ -68,6 +68,13 @@ describe("crewEtaForDisplay: a crew-entered ETA is shown only while it is still 
   it("an ETA still ahead of both the clock and the report is shown, untouched", () => {
     assert.equal(crewEtaForDisplay("2026-12-20T11:30Z", REPORTED, NOW), "2026-12-20T11:30Z");
     assert.equal(crewEtaForDisplay("2026-12-18T20:00:00Z", REPORTED, NOW), "2026-12-18T20:00:00Z");
+  });
+  it("the free feed has no year and rolls an old ETA into next year: 19 October read in December is 2027, and is not shown", () => {
+    assert.equal(crewEtaForDisplay("2027-10-19T11:30Z", REPORTED, NOW), null);
+  });
+  it(`${CREW_ETA_MAX_AHEAD_DAYS} days ahead is still an arrival, a day past that is not`, () => {
+    assert.equal(crewEtaForDisplay("2027-01-17T17:33:00Z", REPORTED, NOW), "2027-01-17T17:33:00Z");
+    assert.equal(crewEtaForDisplay("2027-01-17T17:34:00Z", REPORTED, NOW), null);
   });
   it("no ETA, an unreadable ETA, or no report time", () => {
     assert.equal(crewEtaForDisplay(null, REPORTED, NOW), null);

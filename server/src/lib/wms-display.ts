@@ -51,6 +51,9 @@ export function shownDestination(
   return { slug: slug ?? null, raw: declaredLeg(raw), contradicted: false };
 }
 
+/** The farthest ahead a crew ETA may be and still read as the next arrival. */
+export const CREW_ETA_MAX_AHEAD_DAYS = 30;
+
 /**
  * The arrival time the page shows: the crew's own ETA, only while it is still
  * ahead of us. A crew-entered ETA that is already past, or earlier than the
@@ -66,6 +69,10 @@ export function crewEtaForDisplay(
   const eta = Date.parse(etaUtc);
   if (!Number.isFinite(eta)) return null;
   if (eta <= now.getTime()) return null;
+  // The free AIS feed sends the ETA as month/day/hour with no year, and etaToIso rolls any date more than a
+  // week gone into NEXT year: a leftover ETA of 19 October read on 18 December comes out as October 2027.
+  // No cruise leg is a month long, so an ETA that far ahead is that leftover, not an arrival.
+  if (eta - now.getTime() > CREW_ETA_MAX_AHEAD_DAYS * 86_400_000) return null;
   const reported = lastReportedAt ? Date.parse(lastReportedAt) : NaN;
   if (Number.isFinite(reported) && eta <= reported) return null;
   return etaUtc;
