@@ -25,7 +25,7 @@ import { selectFreshStories, issueHasStories, EMPTY_ISSUE_MESSAGE } from "./news
 import { planWeeklySend, SPANISH_NEEDS_ENGLISH, type EditionState, type WeeklySendPlan } from "./newsletter-editions";
 import { unsubscribeUrl } from "../routes/subscribe";
 import { commentaryText } from "./newsletter-commentary";
-import { oneHitPerStory, type QuickHit } from "./newsletter-quick-hits";
+import { oneHitPerStory, linkHitsInOrder, type QuickHit } from "./newsletter-quick-hits";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Newsletter agent — assembles the weekly "Still Afloat Weekly" email:
@@ -553,8 +553,12 @@ export async function draftNewsletter(edition: Lang = "en"): Promise<NewsletterD
     }
     logger.warn({ lang, stories: stories.length }, "newsletter: the model returned no quick hits — story headlines used instead");
   } else if (quickHits.length > 0 && !quickHits.some((h) => h.url)) {
-    quickHits.forEach((h, i) => { const st = stories[i]; if (st) h.url = `${SITE}${esNewsPrefix}${storySlug({ id: st.id })}.html`; });
-    logger.warn({ lang }, "newsletter: no quick hit named a story id — hits linked to the stories in order");
+    // Hit 1 gets story 1's page, hit 2 story 2's, and so on. A hit left over once the stories run out is
+    // dropped: it would be a second blurb about a story that already has one (lib/newsletter-quick-hits.ts).
+    const written = quickHits.length;
+    const linked = linkHitsInOrder(quickHits, stories.map((st) => `${SITE}${esNewsPrefix}${storySlug({ id: st.id })}.html`));
+    quickHits.splice(0, quickHits.length, ...linked);
+    logger.warn({ lang, written, kept: quickHits.length }, "newsletter: no quick hit named a story id — hits linked to the stories in order");
   }
 
   // The approved commentary is the story: when one is fresh, its title and its own text ARE the

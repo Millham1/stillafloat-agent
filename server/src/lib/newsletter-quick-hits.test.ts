@@ -2,7 +2,7 @@
 // wrote two quick hits about it, both linking the same story page.
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { oneHitPerStory } from "./newsletter-quick-hits";
+import { oneHitPerStory, linkHitsInOrder } from "./newsletter-quick-hits";
 
 const CELESTYAL = "https://stillafloatcruising.com/news/celestyal-2027-wave-offer-1a2b3c.html";
 const MUSTER = "https://stillafloatcruising.com/news/muster-drills-4d5e6f.html";
@@ -39,4 +39,33 @@ test("hits with no story link are never treated as repeats of each other", () =>
 
 test("no hits in, no hits out", () => {
   assert.deepEqual(oneHitPerStory([]), []);
+});
+
+// The older fallback: the model wrote hits but none of them named a story, so they are linked in order.
+test("fallback: two unlabelled hits and ONE story — the first gets the story's page, the second is dropped", () => {
+  const hits = [{ text: "Celestyal's 2027 Wave offer is open" }, { text: "What the Celestyal offer includes" }];
+  assert.deepEqual(linkHitsInOrder(hits, [CELESTYAL]), [{ text: "Celestyal's 2027 Wave offer is open", url: CELESTYAL }]);
+});
+
+test("fallback: as many hits as stories — each hit gets its story's page, in order", () => {
+  const hits = [{ text: "Celestyal's 2027 Wave offer is open" }, { text: "Muster drills are changing" }];
+  assert.deepEqual(linkHitsInOrder(hits, [CELESTYAL, MUSTER]), [
+    { text: "Celestyal's 2027 Wave offer is open", url: CELESTYAL },
+    { text: "Muster drills are changing", url: MUSTER },
+  ]);
+});
+
+test("fallback: fewer hits than stories — every hit is linked, no hit is invented for the spare story", () => {
+  assert.deepEqual(linkHitsInOrder([{ text: "Celestyal's 2027 Wave offer is open" }], [CELESTYAL, MUSTER]), [{ text: "Celestyal's 2027 Wave offer is open", url: CELESTYAL }]);
+});
+
+test("fallback: with no stories the hits come back untouched", () => {
+  const hits = [{ text: "A note with no story" }];
+  assert.deepEqual(linkHitsInOrder(hits, []), hits);
+});
+
+test("fallback: the hits handed in are not altered", () => {
+  const hits = [{ text: "Celestyal's 2027 Wave offer is open" }, { text: "What the Celestyal offer includes" }];
+  linkHitsInOrder(hits, [CELESTYAL]);
+  assert.deepEqual(hits, [{ text: "Celestyal's 2027 Wave offer is open" }, { text: "What the Celestyal offer includes" }]);
 });
