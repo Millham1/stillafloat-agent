@@ -9,7 +9,7 @@ import {
   num, mapSource, dedupeRepeats, fixFromTrack, callsFromTrack, trackGaps, calledAt,
   creditCost, trackDays, liveAisUrl, distanceKm,
   parseBbox, isPassengerType, bboxCreditsCharged, boxAround,
-  blankCreditState, foldMonthlyUsage, creditStatus, creditAlarm,
+  parseBalance, creditStatus, creditAlarm, creditStateFrom, creditStep,
   DEFAULT_LIVE_AIS_CAP, MAX_TRACK_DAYS, CALL_RADIUS_KM, DEFAULT_LOW_CREDIT_THRESHOLD,
   type TrackPoint, type PortPoint,
 } from "./live-ais-core";
@@ -351,89 +351,73 @@ describe("boxAround", () => {
   });
 });
 
-const creditStatusUsed = (s: ReturnType<typeof blankCreditState>): number => s.bankedUsed + s.lastMonthUsed;
-
-describe("credit balance — there is no balance endpoint, so it is computed", () => {
-  const withPurchased = (n: string | undefined, fn: () => void) => {
-    const prev = process.env["LIVEAIS_CREDITS_PURCHASED"];
-    if (n === undefined) delete process.env["LIVEAIS_CREDITS_PURCHASED"]; else process.env["LIVEAIS_CREDITS_PURCHASED"] = n;
-    try { fn(); } finally {
-      if (prev === undefined) delete process.env["LIVEAIS_CREDITS_PURCHASED"]; else process.env["LIVEAIS_CREDITS_PURCHASED"] = prev;
+describe("credit balance — read from the provider, never worked out", () => {
+  it("takes credits_remaining from the profile", () => {
+    assert.equal(parseBalance({ credits_monthly: 5000, credits_remaining: 2448, tier: "payg" }), 2448);
+    assert.equal(parseBalance({ credits_remaining: 0 }), 0, "zero is a real balance");
+  });
+  it("is unknown, not zero, when the field is missing or not a number", () => {
+    for (const b of [null, undefined, {}, [], "x", { credits_remaining: null }, { credits_remaining: "" }, { credits_remaining: NaN }]) {
+      assert.equal(parseBalance(b), null);
     }
-  };
-
-  it("banks a closed month instead of forgiving it when the month rolls over", () => {
-    let s = blankCreditState();
-    s = foldMonthlyUsage(s, "2026-09", 13);
-    assert.equal(creditStatusUsed(s), 13);
-    s = foldMonthlyUsage(s, "2026-09", 400);          // same month, latest figure wins
-    assert.equal(creditStatusUsed(s), 400);
-    s = foldMonthlyUsage(s, "2026-10", 25);           // rollover: September is banked
-    assert.equal(s.bankedUsed, 400);
-    assert.equal(creditStatusUsed(s), 425, "a new month must not forgive the last one");
   });
-
-  it("ignores an out-of-order report", () => {
-    let s = foldMonthlyUsage(blankCreditState(), "2026-10", 25);
-    s = foldMonthlyUsage(s, "2026-09", 999);
-    assert.equal(creditStatusUsed(s), 25);
-  });
-
-  it("reports remaining against what was purchased", () => {
-    withPurchased("2500", () => {
-      const s = foldMonthlyUsage(blankCreditState(), "2026-09", 13);
-      const st = creditStatus(s);
-      assert.equal(st.purchased, 2500);
-      assert.equal(st.remaining, 2487);
-      assert.equal(st.low, false);
-    });
-  });
-
-  it("goes low under the threshold", () => {
-    withPurchased("2500", () => {
-      const s = foldMonthlyUsage(blankCreditState(), "2026-09", 2460);
-      const st = creditStatus(s);
-      assert.equal(st.remaining, 40);
-      assert.equal(st.threshold, DEFAULT_LOW_CREDIT_THRESHOLD);
-      assert.equal(st.low, true);
-    });
-  });
-
-  it("cannot report a balance when the purchase is unset — and never guesses one", () => {
-    withPurchased(undefined, () => {
-      const st = creditStatus(foldMonthlyUsage(blankCreditState(), "2026-09", 13));
-      assert.equal(st.remaining, null);
-      assert.equal(st.low, false, "unknown must not raise a false alarm");
-    });
+  it("is low only under the threshold", () => {
+    assert.equal(creditStatus(DEFAULT_LOW_CREDIT_THRESHOLD).low, false);
+    assert.equal(creditStatus(DEFAULT_LOW_CREDIT_THRESHOLD - 1).low, true);
   });
 });
 
 describe("creditAlarm — one alert per crossing, not one per tick", () => {
-  const st = (remaining: number | null): ReturnType<typeof creditStatus> =>
-    ({ purchased: 2500, used: 0, remaining, threshold: 50, low: remaining !== null && remaining < 50 });
-
   it("fires the first time the balance crosses the line", () => {
-    const a = creditAlarm(st(40), null);
-    assert.equal(a.alert, true);
-    assert.equal(a.warnAt, 40);
+    assert.deepEqual(creditAlarm(creditStatus(290), null), { alert: true, clear: false, warnAt: 290 });
   });
-  it("stays quiet on every tick after that", () => {
-    assert.equal(creditAlarm(st(38), 40).alert, false);
-    assert.equal(creditAlarm(st(12), 40).alert, false);
+  it("stays quiet until another step's worth is gone", () => {
+    assert.equal(creditAlarm(creditStatus(191), 290).alert, false);
+    assert.deepEqual(creditAlarm(creditStatus(190), 290), { alert: true, clear: false, warnAt: 190 });
   });
-  it("speaks again only after another threshold's worth is gone", () => {
-    const a = creditAlarm(st(-11), 40);
-    assert.equal(a.alert, true, "40 → -11 is more than another 50 credits");
-    assert.equal(a.warnAt, -11);
+  it("clears the latch when a top-up or monthly reset lifts it back over the line", () => {
+    assert.deepEqual(creditAlarm(creditStatus(2500), 40), { alert: false, clear: true, warnAt: null });
   });
-  it("clears the latch when a top-up lifts it back over the line", () => {
-    const a = creditAlarm(st(2500), 40);
-    assert.equal(a.alert, false);
-    assert.equal(a.clear, true);
-    assert.equal(a.warnAt, null, "so the next crossing alerts again");
+});
+
+describe("creditStep — one tick of the listener", () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 23, h));
+  const OLD_ROW = { bankedUsed: 2201, lastMonth: "2026-12", lastMonthUsed: 347, warnedAt: -48 };
+
+  it("the 12/23 false alarm: the old -48 row and a real 2,448 is silence", () => {
+    const s = creditStep(creditStateFrom(OLD_ROW), 2448, at(0));
+    assert.equal(s.status?.remaining, 2448);
+    assert.equal(s.message, null);
   });
-  it("never alarms on an unknown balance", () => {
-    assert.equal(creditAlarm(st(null), null).alert, false);
+  it("the old wrong warning does not mute a genuine low balance", () => {
+    assert.equal(creditStep(creditStateFrom(OLD_ROW), 299, at(0)).message?.title, "Live-AIS credits low: 299 left");
+  });
+  it("alerts once when low, and again after a refill runs down (state survives storage)", () => {
+    const titles: string[] = [];
+    let state = creditStateFrom({});
+    for (const [i, n] of [280, 270, 2770, 250].entries()) {
+      const s = creditStep(state, n, at(i * 4));
+      if (s.message) titles.push(s.message.title);
+      state = creditStateFrom(JSON.parse(JSON.stringify(s.state)));
+    }
+    assert.deepEqual(titles, ["Live-AIS credits low: 280 left", "Live-AIS credits low: 250 left"]);
+  });
+  it("reports an unreadable balance once after 8 hours, never as a number, then recovers", () => {
+    const titles: (string | undefined)[] = [];
+    let state = creditStateFrom({});
+    for (const h of [0, 4, 8, 12]) {
+      const s = creditStep(state, null, at(h));
+      assert.equal(s.status, null);
+      titles.push(s.message?.title);
+      state = creditStateFrom(JSON.parse(JSON.stringify(s.state)));
+    }
+    assert.deepEqual(titles, [undefined, undefined, "Live-AIS balance can't be read", undefined]);
+    assert.equal(creditStep(state, 2448, at(16)).state.failingSince, null);
+  });
+  it("an outage does not forget that a low balance was already reported", () => {
+    let s = creditStep(creditStateFrom({}), 280, at(0));
+    s = creditStep(s.state, null, at(4));
+    assert.equal(creditStep(s.state, 275, at(8)).message, null);
   });
 });
 

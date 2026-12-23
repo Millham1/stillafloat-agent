@@ -353,15 +353,10 @@ function scheduleGuidesPrerender() {
 // ── Live-AIS credit listener ──────────────────────────────────────────────────
 // Mark, 2026-09-21: "we need a listener to alert me when credits drop below 50."
 //
-// Reads the provider's FREE usage endpoint — this costs no credits, so it can
-// run often — folds it into the running balance and pushes ONE alert per
-// crossing (see creditAlarm: a latch stops it repeating every tick, and a
-// top-up clears the latch so the next crossing speaks again).
-//
-// Four-hourly rather than hourly: the balance only moves when someone looks up
-// a ship, and a four-hour warning is ample for a top-up that takes a minute.
-// No-ops without LIVEAIS_API_KEY, and reports `remaining: null` rather than
-// inventing a number when LIVEAIS_CREDITS_PURCHASED is unset.
+// Reads the REAL balance from the provider (free, no credits) and pushes ONE alert
+// per crossing (see creditAlarm: a latch stops it repeating every tick, and a
+// top-up clears the latch so the next crossing speaks again). No-ops without
+// LIVEAIS_API_KEY. If the balance cannot be read it says so; it never works one out.
 function scheduleLiveAisCredits() {
   if (!liveAisEnabled()) {
     logger.info("Live-AIS credit listener idle — no LIVEAIS_API_KEY");
@@ -369,21 +364,8 @@ function scheduleLiveAisCredits() {
   }
   const tick = () => runJob("scheduleLiveAisCredits", async () => {
       const status = await checkLiveAisCredits();
-      // Field names matter here: a human reads this line in a hurry. It used
-      // to log `cap: 50` — the ALERT THRESHOLD — beside a spend figure, which
-      // reads as "a $50 cap has been blown" when the truth was 21 credits,
-      // $0.42 of a $50 balance. Name the threshold for what it is and put the
-      // dollars in the line so nobody has to multiply by 0.02 to know whether
-      // to worry.
-      if (status) {
-        logger.info({
-          creditsRemaining: status.remaining,
-          creditsUsed: status.used,
-          alertBelow: status.threshold,
-          dollarsUsed: Number((status.used * 0.02).toFixed(2)),
-        }, "Live-AIS credit check");
-      }
-      return status ? { creditsRemaining: status.remaining, creditsUsed: status.used } : null;
+      if (status) logger.info({ creditsRemaining: status.remaining, alertBelow: status.threshold }, "Live-AIS credit check");
+      return status ? { creditsRemaining: status.remaining } : null;
   }, { logFail: "Live-AIS credit check failed" });
   setTimeout(() => { tick().catch(() => {}); }, 70_000);
   setInterval(() => { tick().catch(() => {}); }, 4 * 60 * 60 * 1000);

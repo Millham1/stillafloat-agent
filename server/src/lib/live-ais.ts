@@ -17,10 +17,10 @@ import {
 } from "./position-provider";
 import {
   type VesselRecord, type TrackPoint, type ScheduledPort, type LiveAisCall,
-  type BboxVessel, type Box, type CreditState, type CreditStatus,
+  type BboxVessel, type Box, type CreditStatus,
   liveAisEnabled, liveAisKey, liveAisCap, liveAisUrl, trackDays, creditCost,
   parseVessel, parseTrack, parsePorts, parseBbox, fixFromTrack, bboxCreditsCharged,
-  blankCreditState, foldMonthlyUsage, creditStatus, creditAlarm, monthKeyOf,
+  parseBalance, creditStateFrom, creditStep,
   BBOX_MAX_LIMIT,
 } from "./live-ais-core";
 import { notifyMark } from "./notify";
@@ -210,69 +210,38 @@ export async function liveAisPorts(
   return body ? parsePorts(body) : null;
 }
 
-/** Free: the provider's own count, to reconcile against our ledger. */
-export async function liveAisRemoteUsage(
-  fetchImpl: typeof fetch = fetch,
-): Promise<{ requests: number; credits: number; month: string } | null> {
+/** Free: the balance the provider's own dashboard shows. Null = could not read it. */
+export async function liveAisBalance(fetchImpl: typeof fetch = fetch): Promise<number | null> {
   if (!liveAisEnabled()) return null;
-  const res = await getJson("usage/monthly", fetchImpl);
-  if (!res.ok) return null;
-  const b = res.body as Record<string, unknown>;
-  return {
-    requests: Number(b["total_requests"]) || 0,
-    credits: Number(b["total_credits_used"]) || 0,
-    month: typeof b["month"] === "string" ? b["month"] : monthKeyOf(),
-  };
+  const res = await getJson("user/profile", fetchImpl);
+  return res.ok ? parseBalance(res.body) : null;
 }
 
 /**
- * THE LOW-CREDIT LISTENER (Mark, 2026-09-21: "alert me when credits drop below
- * 50"). Reads the free usage endpoint, folds it into the running balance and
- * pushes ONE alert per crossing — see creditAlarm() for the latch. Safe to run
- * as often as you like: the read costs nothing and only a crossing notifies.
- *
- * Returns the status so the brief and /api/health can show it without a
- * second call.
+ * THE LOW-CREDIT LISTENER (Mark, 2026-09-21; real balance since 2026-12-23).
+ * Reads the balance from the provider and pushes ONE alert per crossing — see
+ * creditAlarm() for the latch. The read costs nothing. A balance that cannot be
+ * read is reported as exactly that (once per outage), never as a number.
  */
 export async function checkLiveAisCredits(
   fetchImpl: typeof fetch = fetch, now = new Date(),
 ): Promise<CreditStatus | null> {
   if (!liveAisEnabled()) return null;
-  const usage = await liveAisRemoteUsage(fetchImpl);
-  if (!usage) {
-    logger.warn("live-ais: credit check could not read usage");
-    return null;
-  }
-  const stored = await readJson<Partial<CreditState>>(PATHS.liveAisCredits, {});
-  let state: CreditState = { ...blankCreditState(), ...stored };
-  state = foldMonthlyUsage(state, usage.month, usage.credits);
-  const status = creditStatus(state);
-  const alarm = creditAlarm(status, state.warnedAt);
-  state.warnedAt = alarm.warnAt;
-  try { await writeJson(PATHS.liveAisCredits, state); } catch (err) { logger.warn({ err }, "live-ais: credit state persist failed"); }
+  const state = creditStateFrom(await readJson<unknown>(PATHS.liveAisCredits, {}));
+  const step = creditStep(state, await liveAisBalance(fetchImpl), now);
+  try { await writeJson(PATHS.liveAisCredits, step.state); } catch (err) { logger.warn({ err }, "live-ais: credit state persist failed"); }
 
-  if (alarm.clear) logger.info({ remaining: status.remaining }, "live-ais: credits back above the threshold");
-  if (alarm.alert) {
-    const left = status.remaining ?? 0;
-    logger.warn({ remaining: left, threshold: status.threshold, used: status.used }, "live-ais: LOW CREDITS");
+  if (!step.status) logger.warn({ failingSince: step.state.failingSince }, "live-ais: could not read the credit balance");
+  if (step.cleared) logger.info({ remaining: step.status?.remaining }, "live-ais: credits back above the threshold");
+  if (step.message) {
+    logger.warn({ title: step.message.title }, "live-ais: credit alert");
     await notifyMark({
-      kind: "fault",
-      source: "live-ais",
-      title: `Live-AIS credits low: ${left} left`,
-      body: `${left} of ${status.purchased} credits remain (${status.used} used). When these run out we stop seeing ships at Nassau, Cozumel and the private islands — the gap the free feed cannot cover. Top up: dashboard.live-ais.com → Add Credits.`,
-      url: "https://dashboard.live-ais.com/",
-      tag: "live-ais-credits",
+      kind: "fault", source: "live-ais", ...step.message,
+      url: "https://dashboard.live-ais.com/", tag: "live-ais-credits",
       // A FAULT, not a nudge: running dry silently blinds the island lookups,
       // so this one earns the email floor when no device is reachable.
       priority: "high",
-    }).catch((err) => logger.warn({ err }, "live-ais: low-credit notify failed"));
+    }).catch((err) => logger.warn({ err }, "live-ais: credit notify failed"));
   }
-  return status;
-}
-
-/** For the brief / health, without spending or notifying. */
-export async function liveAisCreditStatus(): Promise<CreditStatus | null> {
-  if (!liveAisEnabled()) return null;
-  const stored = await readJson<Partial<CreditState>>(PATHS.liveAisCredits, {});
-  return creditStatus({ ...blankCreditState(), ...stored });
+  return step.status;
 }

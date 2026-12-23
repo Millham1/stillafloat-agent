@@ -35,6 +35,7 @@
 //   GET /api/v1/vessel/{mmsi}/track/{days} 1/day, ≤15 — lat/lon points
 //   GET /api/v1/vessel/{mmsi}/ports        5 credits  — (1 when no schedule)
 //   GET /api/v1/usage/monthly              free
+//   GET /api/v1/user/profile               free   (credits_remaining = the real balance)
 //   GET /api/v1/rate-limit                 free
 //   GET /api/v1/health                     free, no auth
 // An MMSI slot also accepts a 7-digit IMO, which survives reflagging — see
@@ -69,93 +70,117 @@ export function trackDays(): number {
 // ── Credit balance + the low-credit alarm ─────────────────────────────────────
 //
 // Mark, 2026-09-21: "we need a listener to alert me when credits drop below 50."
-// There is NO balance endpoint — /account, /credits, /balance and eight other
-// spellings all 404 (probed 2026-09-21), and /usage/monthly reports only the
-// CURRENT month's consumption, which resets. So the balance is computed:
+// Mark, 2026-12-23: read the REAL balance and alert from that. Until then the
+// balance was worked out as "credits bought (typed in by hand) − credits used",
+// so his 12/18 top-up produced a false "-48 left" alarm with 2,448 in hand, and
+// a monthly allowance would have broken it at every reset.
 //
-//     remaining = purchased − (consumed in months already closed + this month)
+//     GET /api/v1/user/profile   free   { credits_remaining, credits_monthly, tier, … }
 //
-// `purchased` is what he actually bought (dashboard "API CREDITS REMAINING",
-// 2,500 on 2026-09-21) and is re-stamped whenever he tops up. Closed months
-// are banked into our own state as each new month starts, because the
-// provider will not tell us about them again. Credits never expire, so this
-// is a running-down balance, not a monthly allowance.
+// That is the figure the provider's own dashboard shows, and it answers to our
+// API key. NEVER calculate a balance again: if it cannot be read, say so.
+// (The reply also carries the account email — never log the body.)
 
-export const DEFAULT_LOW_CREDIT_THRESHOLD = 50;
+/** Under this, tell Mark. 300 = more than the busiest day so far (233). */
+export const DEFAULT_LOW_CREDIT_THRESHOLD = 300;
+/** Once low, speak again only after this many more are gone. */
+export const LOW_CREDIT_REALERT_STEP = 100;
+/** Unreadable for this long → say so, once. One missed read is not news. */
+export const BALANCE_UNREADABLE_ALERT_HOURS = 8;
 
-export function creditsPurchased(): number | null {
-  const n = Number(process.env["LIVEAIS_CREDITS_PURCHASED"]);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
 export function lowCreditThreshold(): number {
   const n = Number(process.env["LIVEAIS_LOW_CREDIT_THRESHOLD"]);
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_LOW_CREDIT_THRESHOLD;
 }
 
 export interface CreditState {
-  /** Credits consumed in months that have CLOSED. */
-  bankedUsed: number;
-  /** The month `lastMonthUsed` refers to, e.g. "2026-09". */
-  lastMonth: string | null;
-  /** The newest figure the provider reported for `lastMonth`. */
-  lastMonthUsed: number;
+  /** The last balance the provider reported, and when. */
+  remaining: number | null;
+  readAt: string | null;
   /** The balance we last warned at, so one crossing sends one alert. */
   warnedAt: number | null;
+  /** First failed read since the last good one. */
+  failingSince: string | null;
+  /** Whether this outage has already been reported. */
+  failureAlerted: boolean;
 }
 
 export interface CreditStatus {
-  purchased: number | null;
-  used: number;
-  remaining: number | null;
+  remaining: number;
   threshold: number;
   low: boolean;
 }
 
 export function blankCreditState(): CreditState {
-  return { bankedUsed: 0, lastMonth: null, lastMonthUsed: 0, warnedAt: null };
+  return { remaining: null, readAt: null, warnedAt: null, failingSince: null, failureAlerted: false };
 }
 
-export function monthKeyOf(now = new Date()): string {
-  return now.toISOString().slice(0, 7);
+/** The balance out of a /user/profile reply. Anything but a real number is null, never 0. */
+export function parseBalance(body: unknown): number | null {
+  const v = (body as Record<string, unknown> | null)?.["credits_remaining"];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/**
- * Fold a /usage/monthly reading into the running total. That endpoint is free
- * and authoritative — our own ledger drifts, because the provider refunds
- * incomplete responses at end of day rather than inline — but it reports only
- * the CURRENT month, so a closed month's figure is banked the moment the month
- * rolls over. Miss that and every new month silently forgives the last one.
- */
-export function foldMonthlyUsage(state: CreditState, month: string, monthUsed: number): CreditState {
-  const used = Math.max(0, monthUsed);
-  if (state.lastMonth === null) return { ...state, lastMonth: month, lastMonthUsed: used };
-  if (state.lastMonth === month) return { ...state, lastMonthUsed: used };
-  if (month < state.lastMonth) return state;                     // a stale/out-of-order report
-  return { ...state, bankedUsed: state.bankedUsed + state.lastMonthUsed, lastMonth: month, lastMonthUsed: used };
-}
-
-export function creditStatus(state: CreditState): CreditStatus {
-  const purchased = creditsPurchased();
-  const used = state.bankedUsed + state.lastMonthUsed;
+export function creditStatus(remaining: number): CreditStatus {
   const threshold = lowCreditThreshold();
-  const remaining = purchased === null ? null : purchased - used;
-  return { purchased, used, remaining, threshold, low: remaining !== null && remaining < threshold };
+  return { remaining, threshold, low: remaining < threshold };
 }
 
 /**
  * Should this reading raise an alarm? One alert per crossing: re-alert only if
- * the balance has fallen another threshold's worth since the last warning, or
- * if a top-up lifted it back above the line (which clears the latch).
+ * another LOW_CREDIT_REALERT_STEP is gone since the last warning, or if a
+ * top-up / monthly reset lifted it back above the line (which clears the latch).
  */
 export function creditAlarm(
   status: CreditStatus, warnedAt: number | null,
 ): { alert: boolean; clear: boolean; warnAt: number | null } {
-  if (status.remaining === null) return { alert: false, clear: false, warnAt: warnedAt };
   if (!status.low) return { alert: false, clear: warnedAt !== null, warnAt: null };
   if (warnedAt === null) return { alert: true, clear: false, warnAt: status.remaining };
-  // Already warned. Only speak again after another threshold's worth is gone.
-  if (warnedAt - status.remaining >= status.threshold) return { alert: true, clear: false, warnAt: status.remaining };
+  if (warnedAt - status.remaining >= LOW_CREDIT_REALERT_STEP) return { alert: true, clear: false, warnAt: status.remaining };
   return { alert: false, clear: false, warnAt: warnedAt };
+}
+
+/** Record a failed read. `alert` is true once per outage, after it has lasted. */
+export function noteUnreadable(state: CreditState, now: Date): { state: CreditState; alert: boolean } {
+  const failingSince = state.failingSince ?? now.toISOString();
+  const hours = (now.getTime() - Date.parse(failingSince)) / 3_600_000;
+  const alert = !state.failureAlerted && hours >= BALANCE_UNREADABLE_ALERT_HOURS;
+  return { state: { ...state, failingSince, failureAlerted: state.failureAlerted || alert }, alert };
+}
+
+/** A stored state, or a blank one when the row is still the old bought-minus-used shape
+ * (its `warnedAt` of -48 came from a wrong sum and must not mute a genuine warning). */
+export function creditStateFrom(stored: unknown): CreditState {
+  const o = (stored ?? {}) as Partial<CreditState>;
+  return "failingSince" in o ? { ...blankCreditState(), ...o } : blankCreditState();
+}
+
+export interface CreditMessage { title: string; body: string }
+
+/** One tick of the listener, as a pure step: what to store, and what (if anything) to tell Mark. */
+export function creditStep(
+  state: CreditState, remaining: number | null, now: Date,
+): { state: CreditState; status: CreditStatus | null; cleared: boolean; message: CreditMessage | null } {
+  if (remaining === null) {
+    const failed = noteUnreadable(state, now);
+    return {
+      state: failed.state, status: null, cleared: false,
+      message: failed.alert ? {
+        title: "Live-AIS balance can't be read",
+        body: `The site has not been able to read the credit balance for ${BALANCE_UNREADABLE_ALERT_HOURS} hours or more, so a low-credit warning would not reach you. Check the balance at dashboard.live-ais.com.`,
+      } : null,
+    };
+  }
+  const status = creditStatus(remaining);
+  const alarm = creditAlarm(status, state.warnedAt);
+  return {
+    state: { remaining, readAt: now.toISOString(), warnedAt: alarm.warnAt, failingSince: null, failureAlerted: false },
+    status, cleared: alarm.clear,
+    message: alarm.alert ? {
+      title: `Live-AIS credits low: ${remaining} left`,
+      body: `${remaining} credits remain. When these run out we stop seeing ships at Nassau, Cozumel and the private islands. Top up: dashboard.live-ais.com → Add Credits.`,
+    } : null,
+  };
 }
 
 /** What one call will cost, so the cap can be checked BEFORE spending it. */
