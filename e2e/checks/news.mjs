@@ -622,7 +622,12 @@ export default [
       t.equal(q.json?.success, false, "the website's /api/editorial-queue did not answer as the agent does (expected a JSON refusal)");
       const qa = t.success(await t.get("/api/editorial-queue", { auth: true }));
       t.ok(Array.isArray(qa.stories), "the editorial queue (through the website) has no stories array");
-      t.fresh(qa.generatedAt, 36, "the editorial queue through the website");
+      // checkedAt = the last scan that ran against this queue. It equals generatedAt, except on a
+      // "nothing new" day, when the scan keeps the queue and stamps it checked (Mark 2026-11-02: a
+      // quiet day is a note, not a fault). A day with no scan at all moves neither stamp, so this
+      // still goes red when the scan is missed (2026-12-23 on prod: the queue was 40.2 hours old the
+      // morning after a quiet scan that had run on time, and this line read generatedAt alone).
+      t.fresh(qa.checkedAt ?? qa.generatedAt, 36, "the editorial queue's last scan, read through the website");
       const viaSite = t.html(await t.get("/review"), { mustContain: ["/api/editorial-queue", "/api/agent-action"] });
       const direct = t.html(await t.get("/review", { service: "news" }), { mustContain: ["/api/editorial-queue", "/api/agent-action"] });
       t.ok(/noindex/i.test(H.metaContent(direct, "robots")), "the editorial review page is not marked noindex");

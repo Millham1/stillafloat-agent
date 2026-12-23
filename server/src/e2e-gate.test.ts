@@ -90,3 +90,61 @@ test("every request the gate makes is its own visitor to the site's per-address 
   assert.match(gateClientAddress(() => 0), /^198\.18\.0\.1$/);
   assert.match(gateClientAddress(() => 0.999), /^198\.19\.255\.254$/);
 });
+
+// 2026-12-23 on prod: news.agent-reachable-through-site went red the morning after a quiet scan. The
+// scan had run on time, found nothing new and kept the queue (the 12/15 news rules), so the queue was
+// 40.2 hours old while its last scan was 16 hours old. The check read the queue's age alone. It now
+// reads the last scan's own stamp (checkedAt), so "the scan ran and kept the queue" passes and "no scan
+// ran" still fails. The fake site below plays the website routing /review and /api/editorial-queue to
+// the news agent; only the two stamps change between cases.
+test("news.agent-reachable-through-site: a quiet scan that kept the queue passes, a missed scan fails", async () => {
+  const { loadChecks } = await load("run.mjs");
+  const { runCheck } = await load("lib/harness.mjs");
+  const { checks } = await loadChecks(e2eDir);
+  const check = checks.find((c: { id: string }) => c.id === "news.agent-reachable-through-site");
+  assert.ok(check, "the check news.agent-reachable-through-site no longer exists");
+
+  const NOW = Date.parse("2026-12-23T05:12:00Z");
+  const hoursAgo = (h: number | null) => (h === null ? null : new Date(NOW - h * 3_600_000).toISOString());
+  const reviewPage = `<!doctype html><html><head><title>Editorial review</title><meta name="robots" content="noindex, nofollow"></head><body>${"<p>review</p>".repeat(60)}<script>fetch("/api/editorial-queue");fetch("/api/agent-action")</script></body></html>`;
+  const answer = (status: number, body: string, type = "application/json") => new Response(body, { status, headers: { "content-type": type } });
+
+  // queueAgeH: hours since the queue was last replaced; scanAgeH: hours since a scan last ran against it
+  // (undefined = an agent that sends no checkedAt at all).
+  const run = async (queueAgeH: number | null, scanAgeH?: number | null) => {
+    const fetchImpl = async (url: string, init: { headers: Record<string, string> }) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/review") return answer(200, reviewPage, "text/html");
+      if (pathname !== "/api/editorial-queue") return answer(404, JSON.stringify({ success: false, error: "not found" }));
+      if (init.headers["x-affiliate-token"] !== "gate-test-token") return answer(401, JSON.stringify({ success: false, error: "Unauthorized" }));
+      const queue: Record<string, unknown> = { success: true, generatedAt: hoursAgo(queueAgeH), degradedMode: false, count: 0, stories: [] };
+      if (scanAgeH !== undefined) queue.checkedAt = hoursAgo(scanAgeH);
+      return answer(200, JSON.stringify(queue));
+    };
+    return runCheck(check, {
+      mode: "prod", token: "gate-test-token", fetchImpl, now: () => NOW,
+      bases: { site: "http://site.invalid", news: "http://news.invalid", ops: "http://ops.invalid" },
+    });
+  };
+
+  // the scan ran within the limit
+  assert.equal((await run(16.2, 16.2)).status, "pass", "a scan that replaced the queue 16 hours ago");
+  const quiet = await run(40.2, 16.2);
+  assert.equal(quiet.status, "pass", `the morning after a quiet scan (queue 40.2 h old, last scan 16.2 h ago): ${quiet.failures.join("; ")}`);
+  assert.equal((await run(64.2, 16.2)).status, "pass", "two quiet scans in a row (queue 64.2 h old, last scan 16.2 h ago)");
+  assert.equal((await run(100, 35.9)).status, "pass", "a last scan just inside the 36-hour limit");
+
+  // no scan ran within the limit
+  const missed = await run(40.2, 40.2);
+  assert.equal(missed.status, "fail", "a missed scan (queue and last scan both 40.2 h old) must fail");
+  assert.match(missed.failures.join(" "), /last scan.*stale: 40\.2 hours old, limit 36 hours/, "the failure names the last scan and its age");
+  assert.equal((await run(64.2, 40.2)).status, "fail", "a missed scan the day after a quiet one (last scan 40.2 h ago) must fail");
+  assert.equal((await run(100, 36.1)).status, "fail", "a last scan just outside the 36-hour limit must fail");
+
+  // an agent that says nothing about its last scan is judged on the queue's own age, never waved through
+  assert.equal((await run(16.2)).status, "pass", "no checkedAt, queue 16.2 h old");
+  assert.equal((await run(40.2)).status, "fail", "no checkedAt, queue 40.2 h old must fail");
+  assert.equal((await run(null, null)).status, "fail", "a queue with no stamps at all must fail");
+  assert.equal((await run(16.2, null)).status, "pass", "checkedAt null falls back to the queue's own age (16.2 h)");
+  assert.equal((await run(40.2, null)).status, "fail", "checkedAt null and a 40.2-hour-old queue must fail");
+});
