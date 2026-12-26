@@ -5,6 +5,8 @@ import { notifyMark } from "../lib/notify";
 import { logger } from "../lib/logger";
 import { transcribe } from "../lib/transcriber";
 import { PATHS, readJson, writeJson } from "../lib/persistence";
+import { KEEP_NAMES_RULE, HEADLINE_SYSTEM, headlineRequest, headlineFromReply, namesLostInSpanish } from "../lib/spanish-names";
+import { publishedCopyOf } from "../lib/commentary-publish";
 import {
   loadCommentaryDraft,
   saveCommentaryDraft,
@@ -43,6 +45,31 @@ async function saveStore(store: CommentaryStore): Promise<void> {
   await writeJson(PATHS.commentary, store);
 }
 
+// ── One published copy per piece (2026-12-26) ──
+// "Book a Cruise Far Out and Keep a Spare Plan in Your Pocket" went live twice on 2026-10-28, ten seconds
+// apart: the Approve button stayed armed while the first press was still translating (~10 s), a second press
+// found the draft still "drafted", and each press translated and stored its own copy. Two guards:
+//   • addPublishedPost: every publish goes through one queue, and a piece whose title and English body are
+//     already published is answered with the copy that exists instead of being stored again;
+//   • publish-draft: a press that arrives while one is in flight waits for it and gets the same post back.
+let publishQueue: Promise<unknown> = Promise.resolve();
+async function addPublishedPost(post: CommentaryPost): Promise<{ post: CommentaryPost; duplicate: boolean }> {
+  const run = publishQueue.then(async () => {
+    const store = await getStore();
+    const existing = publishedCopyOf(store.posts, post);
+    if (existing) {
+      logger.warn({ id: existing.id, title: existing.title }, "commentary: this piece is already published — the second copy was not stored");
+      return { post: existing, duplicate: true };
+    }
+    store.posts.unshift(post);
+    await saveStore(store);
+    return { post, duplicate: false };
+  });
+  publishQueue = run.catch(() => undefined);
+  return run;
+}
+let draftPublishInFlight: Promise<{ post: CommentaryPost; duplicate: boolean }> | null = null;
+
 function checkToken(req: Request): boolean {
   const expected = process.env["AGENT_APPROVAL_TOKEN"];
   if (!expected) return false;
@@ -73,6 +100,13 @@ router.get("/commentary", async (req: Request, res: Response) => {
         return;
       }
       if (post.status === "unpublished" && !authed) {
+        // A copy taken down because the same piece is published under another id (the 2026-10-28 double
+        // publish): a link to it that is already out in the world opens the published copy, never "Post not found".
+        const live = publishedCopyOf(store.posts, post);
+        if (live) {
+          res.json({ success: true, post: live });
+          return;
+        }
         res.status(404).json({ success: false, error: "Post not found" });
         return;
       }
@@ -108,7 +142,7 @@ async function autoTranslate(text: string, attempt = 0): Promise<string> {
     return await llmText({
       job: "commentary.translate",
       system:
-        "You are a professional translator. Translate the following English text to Latin American Spanish (es-419). Preserve ALL HTML tags exactly as-is — only translate the visible text content between tags. Preserve the tone, personality, paragraph structure, and formatting. Return only the translated HTML — no explanations, no preamble.",
+        "You are a professional translator. Translate the following English text to Latin American Spanish (es-419). Preserve ALL HTML tags exactly as-is — only translate the visible text content between tags. Preserve the tone, personality, paragraph structure, and formatting. Return only the translated HTML — no explanations, no preamble. " + KEEP_NAMES_RULE,
       user: text,
       cheap: true,
       // A commentary body is long-form HTML; it must not be clipped mid-tag.
@@ -117,6 +151,30 @@ async function autoTranslate(text: string, attempt = 0): Promise<string> {
   } catch (err) {
     if (attempt === 0) return autoTranslate(text, 1);
     logger.error({ err }, "commentary: auto-translation failed twice — Spanish twin will be missing");
+    return "";
+  }
+}
+
+// A headline is translated WITH the opening of its article, never alone: alone, "Book a Cruise Far Out" came back
+// as "un Crucero Extraordinario" (lib/spanish-names.ts). What comes back is checked for cruise line and product
+// names that were turned into Spanish; one more try names them, and a headline that still loses one is logged.
+async function translateTitle(title: string, bodyHtml: string, attempt = 0, mustKeep: string[] = []): Promise<string> {
+  if (!anthropicConfigured() || !title.trim()) return "";
+  try {
+    const es = headlineFromReply(await llmText({
+      job: "commentary.translate",
+      system: HEADLINE_SYSTEM,
+      user: headlineRequest(title, bodyHtml, mustKeep),
+      cheap: true,
+      maxTokens: 300,
+    }));
+    const lost = namesLostInSpanish(title, es);
+    if (lost.length && attempt === 0) return translateTitle(title, bodyHtml, 1, lost);
+    if (lost.length) logger.error({ title, es, lost }, "commentary: the Spanish headline still translates a name after a second try");
+    return es;
+  } catch (err) {
+    if (attempt === 0) return translateTitle(title, bodyHtml, 1, mustKeep);
+    logger.error({ err }, "commentary: headline translation failed twice — Spanish headline will be missing");
     return "";
   }
 }
@@ -160,8 +218,7 @@ router.post("/commentary", async (req: Request, res: Response) => {
     const resolvedBodyEs = (body_es || "").trim()
       ? String(body_es)
       : await autoTranslate(String(body_en));
-    const resolvedTitleEs = stripHtml(await autoTranslate(stripHtml(String(title))));
-    const store = await getStore();
+    const resolvedTitleEs = stripHtml(await translateTitle(stripHtml(String(title)), String(body_en)));
     const now = new Date().toISOString();
     const post: CommentaryPost = {
       id: crypto.randomUUID(),
@@ -176,9 +233,8 @@ router.post("/commentary", async (req: Request, res: Response) => {
       ...(videoUrl ? { videoUrl: String(videoUrl) } : {}),
       ...(imageUrl ? { imageUrl: String(imageUrl) } : {}),
     };
-    store.posts.unshift(post);
-    await saveStore(store);
-    res.json({ success: true, post });
+    const added = await addPublishedPost(post);
+    res.json({ success: true, post: added.post, ...(added.duplicate ? { duplicate: true } : {}) });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }
@@ -259,7 +315,7 @@ router.post("/translate-commentary", async (req: Request, res: Response) => {
       translation = await llmText({
         job: "commentary.translate-text",
         system:
-          "You are a professional translator. Translate the following English text to Latin American Spanish (es-419). Preserve the tone, personality, paragraph structure, and formatting. Return only the translated text — no explanations, no preamble.",
+          "You are a professional translator. Translate the following English text to Latin American Spanish (es-419). Preserve the tone, personality, paragraph structure, and formatting. Return only the translated text — no explanations, no preamble. " + KEEP_NAMES_RULE,
         user: String(text),
         cheap: true,
         maxTokens: 8000,
@@ -422,32 +478,41 @@ router.post("/commentary/publish-draft", async (req: Request, res: Response) => 
     return;
   }
   try {
+    // a second press while the first is still translating: wait for it and answer with the same post
+    if (draftPublishInFlight) {
+      const first = await draftPublishInFlight;
+      res.json({ success: true, post: first.post, duplicate: true });
+      return;
+    }
     const draft = await loadCommentaryDraft();
     if (!draft || draft.status !== "drafted") {
       res.status(400).json({ success: false, error: "No synthesized commentary to publish — give your take first" });
       return;
     }
-    const store = await getStore();
-    const now = new Date().toISOString();
-    const draftTitle = stripHtml(draft.suggestedTitle);
-    const draftTitleEs = stripHtml(await autoTranslate(draftTitle));
-    const post: CommentaryPost = {
-      id: crypto.randomUUID(),
-      title: draftTitle,
-      ...(draftTitleEs ? { title_es: draftTitleEs } : {}),
-      body_en: draft.draftHtml,
-      body_es: await autoTranslate(draft.draftHtml),
-      tags: draft.tags,
-      status: "published",
-      published_at: now,
-      updated_at: now,
-    };
-    store.posts.unshift(post);
-    await saveStore(store);
-    const esMissing = await warnIfEsMissing(post);
-    draft.status = "published";
-    await saveCommentaryDraft(draft);
-    res.json({ success: true, post });
+    draftPublishInFlight = (async () => {
+      const now = new Date().toISOString();
+      const draftTitle = stripHtml(draft.suggestedTitle);
+      const draftTitleEs = stripHtml(await translateTitle(draftTitle, draft.draftHtml));
+      const post: CommentaryPost = {
+        id: crypto.randomUUID(),
+        title: draftTitle,
+        ...(draftTitleEs ? { title_es: draftTitleEs } : {}),
+        body_en: draft.draftHtml,
+        body_es: await autoTranslate(draft.draftHtml),
+        tags: draft.tags,
+        status: "published",
+        published_at: now,
+        updated_at: now,
+      };
+      const added = await addPublishedPost(post);
+      if (!added.duplicate) await warnIfEsMissing(post);
+      draft.status = "published";
+      await saveCommentaryDraft(draft);
+      return added;
+    })();
+    let added: { post: CommentaryPost; duplicate: boolean };
+    try { added = await draftPublishInFlight; } finally { draftPublishInFlight = null; }
+    res.json({ success: true, post: added.post, ...(added.duplicate ? { duplicate: true } : {}) });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }
@@ -712,9 +777,16 @@ async function publish(){
   // we can tell the difference — we cannot, so ask inline instead.
   if(!window.__pubOk){ window.__pubOk=true; const b=event.target;
     b.textContent="Tap again to confirm — publishes EN + ES"; b.style.background="#b45309";
-    setTimeout(()=>{window.__pubOk=false;b.textContent="✅ Approve as-is — publish EN + ES";b.style.background="";},6000);
+    setTimeout(()=>{window.__pubOk=false;if(window.__publishing)return;b.textContent="✅ Approve as-is — publish EN + ES";b.style.background="";},6000);
     return; }
+  // One press publishes. The button used to stay live for the ~10 seconds the Spanish translation takes, and a
+  // third tap published the piece a second time (2026-10-28). It is off while a publish is in flight and says why.
+  if(window.__publishing) return;
+  window.__publishing=true;
+  const btn=event.target;
+  btn.disabled=true; btn.textContent="Publishing… translating to Spanish, about 20 seconds. Leave this page open.";
   if(await call("/api/commentary/publish-draft")) { alert("Published!"); location.reload(); }
+  else { window.__publishing=false; window.__pubOk=false; btn.disabled=false; btn.textContent="✅ Approve as-is — publish EN + ES"; btn.style.background=""; }
 }
 async function discard(){ if(confirm("Skip this week?") && await call("/api/commentary/draft/discard")) location.reload(); }
 </script>
