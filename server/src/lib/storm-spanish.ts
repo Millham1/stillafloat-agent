@@ -12,6 +12,7 @@
 // (visible, and the release gate's flows.storm-spanish-reader names it) — never a half-translated mix.
 
 import { anthropicConfigured, llmJson } from "./llm";
+import { KEEP_NAMES_RULE } from "./spanish-names";
 import { logger } from "./logger";
 import { labelGrounds } from "./storm-grounds";
 
@@ -24,6 +25,7 @@ Translate it faithfully: the same facts, the same distances, directions and name
 tone (a calm, experienced friend). Do not add, drop, soften or sharpen anything. Do not forecast. Keep the markdown
 (**bold**, paragraphs) exactly as structured. Translate the bolded lead-in "What this means for you" as
 "Qué significa esto para usted". Keep storm names, ship names, port names and cruise-line names unchanged.
+${KEEP_NAMES_RULE}
 Use "usted". Return JSON: {"headline_es": string, "body_md_es": string}; headline_es stays under 90 characters.`;
 
 const TRANSLATE_SCHEMA = {

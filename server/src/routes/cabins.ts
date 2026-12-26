@@ -36,6 +36,7 @@ import { obstructionLine, placementLines } from "../lib/cabin-placement.js";
 import { saysYouSaid, withoutYouSaid } from "../lib/no-you-said";
 import { logger } from "../lib/logger";
 import { llmJson, anthropicConfigured } from "../lib/llm";
+import { KEEP_NAMES_RULE } from "../lib/spanish-names";
 import { factsSentence, type CabinFacts } from "../lib/cabin-facts-sentence";
 import { clientIp } from "../lib/client-ip";
 import { shipStandings, standingFor, cruiserFit, readDial, type CruiserScoreRow } from "../lib/ship-scores";
@@ -546,7 +547,7 @@ NEVER tell them what they said or asked for: no "you said", "you asked for", "yo
 
 Speak ONLY to concerns they actually told you. REQUIRED, not optional: at least one genuinely funny dry line across the set, in your register (situational — buffets, conga lines, pool-chair hogs, pajamas at sea — never at the traveler). Final check before answering: if any sentence contains "best match", "perfect for", "exactly what you're after", "boasts", "offers", "features", or could run in a cruise brochure unchanged, rewrite it first.${lang === "es" ? `
 
-Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American Spanish (es-419) — Mark's same warm, plain-spoken, slightly salty voice, never textbook Spanish, never brochure Spanish ("perfecto para", "ofrece", "cuenta con" banned; no "de hecho" as filler). Cabin numbers, deck numbers, ship names and enclave names stay exactly as-is.` : ""} Respond with ONLY a JSON object:
+Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American Spanish (es-419) — Mark's same warm, plain-spoken, slightly salty voice, never textbook Spanish, never brochure Spanish ("perfecto para", "ofrece", "cuenta con" banned; no "de hecho" as filler). Cabin numbers, deck numbers, ship names and enclave names stay exactly as-is. ${KEEP_NAMES_RULE}` : ""} Respond with ONLY a JSON object:
 {"recommendations":[{"cabin":"<number>","hook":"...","reason":"..."}],"steerClear":[{"cabin":"<number or area>","reason":"..."}]}`;
 
   // 4 timeouts logged since 2026-09-05 at the 25s budget below, each one a
@@ -681,7 +682,7 @@ Rules that are not negotiable:
 - Use ONLY the facts given. Do not mention any cabin number except the one on that entry, and do not mention any deck except that entry's deck.
 - Never say or imply the cruise line hid, mislabelled or failed to disclose anything. Describe what is there and what it means.
 - Never cite a review site, a forum, or "a reviewer".
-- Facts with a little fun: one dry, warm line — the well-travelled friend at the bar, not a comedian and not a brochure.${lang === "es" ? "\n- Write in neutral Latin American Spanish (es-419), Mark's same plain, warm voice." : ""}
+- Facts with a little fun: one dry, warm line — the well-travelled friend at the bar, not a comedian and not a brochure.${lang === "es" ? "\n- Write in neutral Latin American Spanish (es-419), Mark's same plain, warm voice. " + KEEP_NAMES_RULE : ""}
 
 Respond with ONLY JSON: {"lines":[{"cabin":"<number>","reason":"..."}]}`;
 

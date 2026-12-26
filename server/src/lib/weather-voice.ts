@@ -8,6 +8,7 @@
 // port means for a cruiser, and it must not cost a model call per page view.
 
 import { llmText } from "./llm";
+import { KEEP_NAMES_RULE_ES } from "./spanish-names";
 
 export type DayRow = { day: string; high: number; low: number; weatherCode: number };
 export type Lang = "en" | "es";
@@ -49,7 +50,9 @@ EL TRABAJO: dos o tres oraciones, menos de 70 palabras, que le digan al cruceris
 
 APERTURAS: empieza por lo práctico. Nunca abras con el mes, el nombre del lugar, "El clima" ni la muletilla "hace lo que sabe hacer": quien abre tres puertos no debe leer tres veces la misma frase.
 
-NUNCA inventes viajes, anécdotas ni experiencias para Mark. La tabla del pronóstico es la única fuente. Escribe en español.`;
+NUNCA inventes viajes, anécdotas ni experiencias para Mark. La tabla del pronóstico es la única fuente. Escribe en español.
+
+NOMBRES: ${KEEP_NAMES_RULE_ES}`;
 
 function label(day: string, lang: Lang): string {
   const dt = new Date(day + "T12:00:00Z");

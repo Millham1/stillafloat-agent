@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { llmJson } from "./llm";
+import { KEEP_NAMES_RULE } from "./spanish-names";
 import { logger } from "./logger";
 import { readJson, writeJson } from "./persistence";
 import { normalizeHashtags } from "./hashtags";
@@ -162,6 +163,8 @@ Caption rules:
 - For Instagram (link_in_bio = true), do NOT put a URL in the caption — say "link in bio" (or "enlace en la bio" for Spanish).
 - For Facebook/YouTube, do NOT write the URL yourself; the system appends it. Just write the CTA sentence.
 - hashtags: 3–6 relevant tags, each written WITH its leading "#" (e.g. "#crucero"), lowercase, no spaces (Spanish hashtags for Track A). Empty array for Personal Facebook posts.
+
+In a Spanish caption: ${KEEP_NAMES_RULE}
 
 When the caption is in Spanish, ALSO include "en_gloss": a faithful, natural English translation of that caption (so a non-Spanish speaker can review exactly what it says). For English captions, omit en_gloss.
 

@@ -13,6 +13,10 @@
 export const KEEP_NAMES_RULE =
   "Names stay exactly as written in English and are never translated: cruise lines (Princess, Carnival, Norwegian, Celebrity, Royal Caribbean, Holland America, Virgin Voyages), ships, and the names of their products, packages, fare classes, loyalty programs, venues and private islands (for example Princess Premier, Princess Plus, The Haven, MSC Yacht Club, Free at Sea, VIFP Club, Celebration Key). Do not put an article in front of a cruise line or product name (\"Princess\", never \"La Princesa\"). Translate idioms by what they mean, never word for word: to book \"far out\" is to book well in advance (\"con mucha anticipación\").";
 
+/** The same rule in Spanish, for the prompts that are themselves written in Spanish (the Spanish newsletter writer, the forecast synopsis). */
+export const KEEP_NAMES_RULE_ES =
+  "Los nombres se escriben exactamente como en inglés y nunca se traducen: navieras (Princess, Carnival, Norwegian, Celebrity, Royal Caribbean, Holland America, Virgin Voyages), barcos, y los nombres de sus productos, paquetes, tarifas, programas de lealtad, lugares a bordo e islas privadas (por ejemplo Princess Premier, Princess Plus, The Haven, MSC Yacht Club, Free at Sea, VIFP Club, Celebration Key, Half Moon Cay). No pongas artículo delante del nombre de una naviera o de un producto (\"Princess\", nunca \"La Princesa\"). Una expresión idiomática del inglés se dice por su sentido, nunca palabra por palabra: reservar \"far out\" es reservar con mucha anticipación.";
+
 /** Names checked after a headline comes back. A cruise line whose name is also an ordinary word comes first: those are the ones a translator turns into Spanish. */
 export const KEPT_NAMES: readonly string[] = [
   "Princess Premier", "Princess Plus", "Princess", "Carnival", "Norwegian", "Celebrity", "Royal Caribbean",

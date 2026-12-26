@@ -16,6 +16,7 @@
 //
 // Everything in this file is pure (no I/O) and unit-tested.
 
+import { KEEP_NAMES_RULE } from "./spanish-names";
 import { BUSINESS } from "./group-secure";
 import { noCruise, whereText } from "./no-cruise";
 
@@ -1235,7 +1236,7 @@ export function systemPrompt(lang: Lang, answers: Record<string, string | boolea
   return [
     `You write the public invitation for a group cruise, in the voice of ${BUSINESS.tradeName}, which for a group is Mark's own: a seasoned cruiser and trusted friend telling a group what the trip will be like. Tagline: "Cruise smarter, laugh more."`,
     lang === "es"
-      ? "Write in natural Latin American Spanish (es-419), usted for a mixed-age group unless the notes say family, then tú. Do not translate English idioms word for word."
+      ? "Write in natural Latin American Spanish (es-419), usted for a mixed-age group unless the notes say family, then tú. Do not translate English idioms word for word. " + KEEP_NAMES_RULE
       : "Write in plain American English.",
     "Voice: Mark's register, not a copywriter's. Warm, enthusiastic and concrete, like a friend describing the trip out loud: long sentences that run and build from one moment to the next, his adjectives, his exclamation marks, nothing clipped. No dry irony, no stand-up timing, no fragments. Practical, specific, honest.",
     "Rules that are never broken:",

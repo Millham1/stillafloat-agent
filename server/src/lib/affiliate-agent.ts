@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { anthropicConfigured, llmJson } from "./llm";
+import { KEEP_NAMES_RULE } from "./spanish-names";
 import { logger } from "./logger";
 import { blurbProblems, scrubBlurb } from "./affiliate-blurb-rules";
 import { readJson, writeJson, PATHS } from "./persistence";
@@ -131,7 +132,7 @@ export async function describeAndCategorize(products: RawProduct[]): Promise<Map
   const parsed = await llmJson<{ items?: LlmItem[] }>({
     job: "affiliate.describe",
     system: SYSTEM_PROMPT,
-    user: `Write a blurb + category for each product, and the same blurb in Latin American Spanish (descriptionEs — the Spanish gear pages show it; English only is a bug):\n\n${userContent}`,
+    user: `Write a blurb + category for each product, and the same blurb in Latin American Spanish (descriptionEs — the Spanish gear pages show it; English only is a bug). In the Spanish: ${KEEP_NAMES_RULE}\n\n${userContent}`,
     schema: ITEMS_SCHEMA as unknown as Record<string, unknown>,
     cheap: true,
     maxTokens: 4000,
@@ -285,7 +286,7 @@ export async function spanishBlurbs(items: Array<{ title: string; description: s
   if (!items.length || !anthropicConfigured()) return out;
   const parsed = await llmJson<{ items?: Array<{ idx?: number; descriptionEs?: string }> }>({
     job: "affiliate.describe",
-    system: "You translate short product blurbs for a cruise-travel gear page into Latin American Spanish (es-419). Keep the facts and the friendly tone; no new claims; keep brand and product names. Return JSON {\"items\":[{\"idx\":n,\"descriptionEs\":\"...\"}]}.",
+    system: "You translate short product blurbs for a cruise-travel gear page into Latin American Spanish (es-419). Keep the facts and the friendly tone; no new claims; keep brand and product names. " + KEEP_NAMES_RULE + " Return JSON {\"items\":[{\"idx\":n,\"descriptionEs\":\"...\"}]}.",
     user: JSON.stringify(items.map((p, idx) => ({ idx, title: p.title, description: p.description })), null, 2),
     schema: ES_SCHEMA as unknown as Record<string, unknown>,
     cheap: true,
