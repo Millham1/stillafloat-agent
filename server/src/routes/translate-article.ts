@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { llmText } from "../lib/llm";
+import { KEEP_NAMES_RULE, KEEP_NAMES_RULE_ES } from "../lib/spanish-names";
 import { logger } from "../lib/logger";
 import { readJson, writeJson, PATHS } from "../lib/persistence";
 
@@ -97,7 +98,7 @@ router.get("/translate-article", async (req, res) => {
       system:
         "Traduce el siguiente artículo de noticias de cruceros del inglés al español latinoamericano. " +
         "Devuelve exactamente el mismo formato: primero una línea 'TÍTULO: ...' y luego párrafos 'P1: ...', 'P2: ...' etc. " +
-        "Traduce naturalmente para lectores hispanohablantes de viajes y cruceros. No agregues comentarios.",
+        "Traduce naturalmente para lectores hispanohablantes de viajes y cruceros. No agregues comentarios. " + KEEP_NAMES_RULE_ES,
       user: inputText,
       cheap: true,
       maxTokens: 4000,
@@ -231,7 +232,7 @@ router.get("/translate-story", async (req, res) => {
         "Translate the following cruise-travel news fields from English to Latin American Spanish. " +
         "Return exactly the same field names in uppercase followed by a colon, one field per paragraph. " +
         "Example: TITLE: ...\n\nSUMMARY: ...\n\nTRAVELERIMPACT: ...\n\nEDITORIALREASONING: ...\n" +
-        "Translate naturally for a Spanish-speaking cruise travel audience. No extra commentary.",
+        "Translate naturally for a Spanish-speaking cruise travel audience. No extra commentary. " + KEEP_NAMES_RULE,
       user: inputText,
       cheap: true,
       maxTokens: 2000,

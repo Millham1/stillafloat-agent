@@ -102,7 +102,7 @@ const PAGES = [
   // weather + cams + favorites
   { path: "/weather.html", lang: "en", kind: "customer" },
   { path: "/es/weather.html", lang: "es", kind: "customer" },
-  { path: "/forecast.html", lang: "en", kind: "template", noTwin: "one page for both languages: the Spanish weather page opens it with &lang=es and its script switches the text (weather.search-path-synopsis checks those links)" },
+  { path: "/forecast.html", lang: "en", kind: "template", langParam: true, noTwin: "one page for both languages: the Spanish weather page opens it with &lang=es and its script switches the text (weather.search-path-synopsis checks those links); langParam = the menu must treat lang=es as the Spanish page" },
   { path: "/webcams.html", lang: "en", kind: "customer" },
   { path: "/es/webcams.html", lang: "es", kind: "customer" },
   { path: "/favorites.html", lang: "en", kind: "customer" },
@@ -506,6 +506,23 @@ async function crawl(t, paths, { label }) {
       const sw = hrefOfClass(r.desktop, "sa-lang-link"); const swm = hrefOfClass(r.mobile, "sa-mobile-lang");
       if (!sw) { bad(`the menu on ${p.path} has no language link`); continue; }
       if (sw !== swm) bad(`on ${p.path} the desktop language link opens ${sw} but the phone menu's opens ${swm}`);
+      if (p.langParam) {
+        // ONE page for both languages (2026-12-26: a Spanish forecast wore the English menu and its language link
+        // opened the Spanish home page). Spanish is this same address with lang=es; nothing else in the query changes.
+        const esSearch = `${q ? `${q}&` : "?"}lang=es`;
+        if (sw !== p.path + esSearch) bad(`the "En Español" link on ${p.path}${q} opens ${sw}; it should open this same page in Spanish (${p.path}${esSearch})`);
+        const esBrowser = nav(visit, { search: q, languages: ["es-MX", "es"] });
+        if (esBrowser.redirect !== p.path + esSearch) bad(`a Spanish-language browser on ${p.path}${q} is ${esBrowser.redirect ? `sent to ${esBrowser.redirect}` : "not sent"}; it should be sent to ${p.path}${esSearch}`);
+        if (nav(visit, { search: q, languages: ["es-MX", "es"], pref: "en" }).redirect) bad(`${p.path} redirects a reader who chose English — the explicit English choice does not stick`);
+        const spanish = nav(visit, { search: esSearch, languages: ["es-MX", "es"] });
+        const back = hrefOfClass(spanish.desktop, "sa-lang-link");
+        if (back !== p.path + q) bad(`the "English" link on ${p.path}${esSearch} opens ${back || "nothing"}; it should open this same page in English (${p.path}${q})`);
+        if (back !== hrefOfClass(spanish.mobile, "sa-mobile-lang")) bad(`on ${p.path}${esSearch} the desktop and phone language links differ`);
+        const english = menuLinks(spanish.desktop).filter((h) => !h.startsWith("/es/"));
+        if (english.length) bad(`${p.path}${esSearch} is the Spanish page but its menu opens English pages: ${english.slice(0, 4).join(", ")}`);
+        if (spanish.redirect) bad(`${p.path}${esSearch} redirects to ${spanish.redirect} — a redirect loop for Spanish readers`);
+        continue;
+      }
       if (q && !sw.endsWith(q)) bad(`the language link on ${p.path} drops the address's query string (${sw}) — the other language opens without the item the reader was looking at`);
       const to = sw.split("?")[0];
       if (p.lang === "en") {

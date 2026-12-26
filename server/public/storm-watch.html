@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Cruise Storm Watch — Still Afloat</title>
+<meta name="description" content="Active storm warnings for cruise routes: the storms threatening cruise ports and sea lanes, the sailings that may be affected, and what the cruise lines have said. Sources: NOAA's National Hurricane Center and the NWS Ocean Prediction Center.">
 <meta name="robots" content="index,follow">
 <style>
   :root{ --navy:#0a1a2f; --panel:#0f2440; --line:rgba(255,255,255,.12); --gold:#ffb703; --ink:#eaf1f8; --muted:#9fb2c6; }
@@ -71,6 +72,8 @@
   function md(t){if(!t)return"";return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").split(/\n{2,}/).map(function(p){return "<p>"+p.trim().replace(/\n/g,"<br>")+"</p>";}).join("");}
   function fmtDate(d){if(!d)return"";return d;}
   var id=new URLSearchParams(location.search).get("id");
+  // Search engines: the list of warnings names itself; an advisory names its own address.
+  (function(){var l=document.createElement("link");l.rel="canonical";l.href="https://stillafloatcruising.com/storm-watch.html"+(id?"?id="+encodeURIComponent(id):"");document.head.appendChild(l);})();
   var host=document.getElementById("content");
   if(!id){
     // No advisory in the address (the storm email's "all warnings" button lands here): list every active one.

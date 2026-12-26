@@ -4,7 +4,19 @@
 (function () {
 
   const path     = window.location.pathname;
-  const isSpanish = path.startsWith('/es/') || path === '/es';
+  const search   = window.location.search || '';
+  // Pages that are ONE file for both languages: Spanish is the same address with lang=es (the ten-day
+  // forecast, by design since 2026-10-02). Until 2026-12-27 this script judged language by the path
+  // alone, so a Spanish forecast wore the English menu and its language link opened the Spanish home page.
+  const LANG_PARAM_PAGES = new Set(['/forecast.html']);
+  const onLangParamPage = LANG_PARAM_PAGES.has(path);
+  // The query string with its lang item set to Spanish or removed; every other item is kept, in order.
+  const withLang = (qs, es) => {
+    const rest = String(qs).replace(/^\?/, '').split('&').filter(p => p && !/^lang=/i.test(p));
+    if (es) rest.push('lang=es');
+    return rest.length ? '?' + rest.join('&') : '';
+  };
+  const isSpanish = path.startsWith('/es/') || path === '/es' || (onLangParamPage && /[?&]lang=es(&|$)/i.test(search));
 
   // Strict equality on purpose. The previous test used
   // ['', '/', ...].some(s => path.endsWith(s)) — and every string ends with '',
@@ -26,17 +38,23 @@
     if (p === '/' || p === '' || p === '/index.html') return '/es/index.html';
     return ES_PAGES.has(p) ? '/es' + p : null;
   };
+  // The address of this same page in Spanish (with its query string), or null when it has none.
+  const esUrlOfThisPage = onLangParamPage
+    ? path + withLang(search, true)
+    : (esTwinOf(path) ? esTwinOf(path) + search : null);
   let langUrl;
-  if (isSpanish) {
+  if (onLangParamPage) {
+    // same page, other language: only the lang item of the query string changes
+    langUrl = path + withLang(search, !isSpanish);
+  } else if (isSpanish) {
     let eng = path.replace(/^\/es(\/.*)?$/, (_m, rest) => rest || '/index.html');
     if (eng === '/' || eng === '') eng = '/index.html';
-    langUrl = eng;
+    // Preserve query string (e.g. ?id=... on story pages) when switching languages
+    langUrl = eng + search;
   } else {
     // Fall back to /es/index.html for pages without a Spanish counterpart
-    langUrl = esTwinOf(path) || '/es/index.html';
+    langUrl = esUrlOfThisPage || ('/es/index.html' + search);
   }
-  // Preserve query string (e.g. ?id=... on story pages) when switching languages
-  langUrl = langUrl + window.location.search;
   const langLabel = isSpanish ? '🇺🇸 English' : '🌎 En Español';
 
   // ── Language auto-routing (Mark, 2026-08-29) ──
@@ -57,10 +75,9 @@
     // explicit English choice ('en' pref, via the switcher) turns it off.
     const browserLangs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
     const prefersEs = langPref === 'es' || browserLangs.some(l => String(l).toLowerCase().startsWith('es'));
-    const esTwin = esTwinOf(path);
-    if (prefersEs && esTwin) {
+    if (prefersEs && esUrlOfThisPage) {
       rememberLang('es');
-      window.location.replace(esTwin + window.location.search);
+      window.location.replace(esUrlOfThisPage);
     }
   }
 

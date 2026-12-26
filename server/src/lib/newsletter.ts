@@ -1,4 +1,5 @@
 import { llmJson } from "./llm";
+import { KEEP_NAMES_RULE, KEEP_NAMES_RULE_ES } from "./spanish-names";
 
 /**
  * The weekly letter runs from a cron and nobody waits on it, so it may take the
@@ -417,6 +418,8 @@ Recibirás las noticias de la semana, posiblemente el commentary más reciente d
 - video_blurb: una frase honesta e invitadora sobre el video.
 - affiliate_blurb: una frase sincera de por qué el producto se gana su lugar en la maleta.
 - agency_ps: una posdata breve y personal ofreciendo ayuda para reservar.
+
+NOMBRES: ${KEEP_NAMES_RULE_ES}
 
 Responde SOLO con JSON: { "subject", "letter_title", "letter", "quick_hits":[{"text","story_id"}], "booking_headline", "booking_body", "sunny_side", "photo_caption", "pps", "video_blurb", "affiliate_blurb", "agency_ps" }.`;
 
@@ -998,7 +1001,7 @@ export async function sendWeeklyIssue(opts: { auto?: boolean } = {}): Promise<We
 // text Mark wrote or edited (subject, letter, quick hits, booking pitch, sunny side, P.S.). No new
 // editorial choices are made here.
 const TRANSLATE_SYSTEM = `You translate Still Afloat's weekly newsletter from English into Latin American Spanish (es-419) for its Spanish-speaking readers.
-Rules: same facts, same length, same dry warmth as the English — this is Mark's letter, translated, not rewritten. Never add, drop, soften or explain anything. Keep numbers, prices, dates, ship names, cruise-line names and "Still Afloat" exactly. Keep each quick hit a one-liner and keep their count and order. An empty field stays empty. Never use the word "realmente". Respond ONLY with the JSON object requested.`;
+Rules: same facts, same length, same dry warmth as the English — this is Mark's letter, translated, not rewritten. Never add, drop, soften or explain anything. Keep numbers, prices, dates, ship names, cruise-line names and "Still Afloat" exactly. Keep each quick hit a one-liner and keep their count and order. An empty field stays empty. Never use the word "realmente". ${KEEP_NAMES_RULE} Respond ONLY with the JSON object requested.`;
 
 const TRANSLATE_SCHEMA = {
   type: "object",

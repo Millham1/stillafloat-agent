@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Forecast | Still Afloat</title>
+<title>10-Day Cruise Weather Forecast | Still Afloat</title>
+<meta name="description" id="meta-desc" content="Ten-day weather forecast for cruise departure ports and destinations: each day's high, low and conditions, with Mark's read of the week for cruisers.">
 <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Baloo+2:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
 body{margin:0;font-family:'Baloo 2',system-ui,sans-serif;background:#06111f;color:white;}
@@ -150,6 +151,32 @@ const T = LANG === 'es'
   : { sub: '10-day cruise weather outlook', low: 'low', locale: 'en-US', unavailable: 'Forecast unavailable',
       err: 'Could not load that forecast.', back: '← Back to Weather', backHref: 'weather.html' };
 
+// What search engines and browser tabs read. Until 2026-12-27 every forecast was titled "Forecast | Still Afloat"
+// with no description and no address of its own. A place the site lists (a port slug) names its own address in
+// both languages; a place typed into the search has no fixed address and gets the title and description only.
+const SITE = 'https://stillafloatcruising.com';
+function describePage(loc, title) {
+  document.title = LANG === 'es'
+    ? `${title}: pronóstico de 10 días para cruceros | Still Afloat`
+    : `${title}: 10-Day Cruise Weather Forecast | Still Afloat`;
+  document.getElementById('meta-desc').setAttribute('content', LANG === 'es'
+    ? `Pronóstico del tiempo a 10 días para ${title}: la máxima, la mínima y las condiciones de cada día, con la lectura de Mark sobre la semana para cruceristas.`
+    : `Ten-day weather forecast for ${title}: each day's high, low and conditions, with Mark's read of the week for cruisers.`);
+  if (!loc.slug || /^ll:/.test(loc.slug)) return;
+  const en = `${SITE}/forecast.html?place=${encodeURIComponent(loc.slug)}`;
+  const es = `${en}&lang=es`;
+  const link = (rel, href, hreflang) => {
+    const l = document.createElement('link');
+    l.rel = rel; l.href = href;
+    if (hreflang) l.hreflang = hreflang;
+    document.head.appendChild(l);
+  };
+  link('canonical', LANG === 'es' ? es : en);
+  link('alternate', en, 'en');
+  link('alternate', es, 'es-419');
+  link('alternate', en, 'x-default');
+}
+
 async function loadFromApi(query, displayName) {
   query.set('lang', LANG);
   const r = await fetch(`/api/weather?${query.toString()}`);
@@ -158,6 +185,7 @@ async function loadFromApi(query, displayName) {
   const loc = d.forecast;
   const title = displayName || loc.name;
   document.getElementById('title').textContent = title;
+  describePage(loc, title);
   loadHeroImage(loc.name);
   renderDays(loc.forecast);
   if (loc.synopsis) {
@@ -204,6 +232,6 @@ async function loadForecast() {
 
 loadForecast();
 </script>
-<script src="/components/navbar.js?v=20261206-genie"></script>
+<script src="/components/navbar.js?v=20261227-forecast"></script>
 </body>
 </html>

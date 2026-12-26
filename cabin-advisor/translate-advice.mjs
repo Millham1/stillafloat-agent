@@ -44,6 +44,10 @@ Rules:
 - es-419, not Castilian. "tú", never "vosotros". No "coger".
 - Translate MEANING, not word order. It must read as though written in Spanish.
 - Keep cabin/room references exactly as written if any appear inside the text.
+- Names stay exactly as written in English and are never translated: cruise lines, ships, and the names of
+  their products, packages, fare classes, loyalty programs, venues and private islands (Princess Premier,
+  The Haven, MSC Yacht Club, Free at Sea). No article in front of a cruise line or product name
+  ("Princess", never "La Princesa"). (The site's rule: server/src/lib/spanish-names.ts.)
 - Never add, drop or reorder items. Same count, same order.
 - No brochure language: no "ideal para", "cuenta con", "ofrece", "disfrute de".
 - Keep hooks SHORT (5-10 words), like the English.

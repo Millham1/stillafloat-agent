@@ -111,6 +111,26 @@ export default [
     },
   },
   {
+    id: "weather.tiles-open",
+    basis: "code: server/src/routes/weather.ts — a forecast link by place opens only for a slug in CRUISE_LOCATIONS (the list ?list=true returns); every tile the weather pages draw must name one of them",
+    title: "Every weather tile on the English and Spanish weather pages points at a place the site knows",
+    covers: ["GET /api/weather", "page /weather.html", "page /es/weather.html"],
+    modes: ["dev", "prod"],
+    incident: "2026-12-26: the Half Moon Cay tile asked for 'half-moon-cay', the site knows 'halfmoon-cay'; the tile opened 'Forecast unavailable' in both languages",
+    run: async (t) => {
+      const all = t.success(await t.get("/api/weather?list=true"), "ok");
+      const known = new Set([...(all.allEmbarkationPorts || []), ...(all.allDestinations || [])].map((p) => p.slug));
+      t.atLeast(known.size, 40, "places the site knows");
+      for (const [path, what] of [["/weather.html", "English weather page"], ["/es/weather.html", "Spanish weather page"]]) {
+        const page = t.html(await t.get(path), { mustContain: ["forecast.html?place="] });
+        const tiles = [...page.matchAll(/\{\s*name:\s*'([^']+)',\s*slug:\s*'([^']+)'/g)].map((m) => ({ name: m[1], slug: m[2] }));
+        t.atLeast(tiles.length, 20, `${what}: weather tiles`);
+        for (const tile of tiles) t.ok(known.has(tile.slug), `${what}: the ${tile.name} tile asks for "${tile.slug}", which the site does not know — it opens "Forecast unavailable"`);
+        t.observe(`tiles (${what})`, tiles.length, "min");
+      }
+    },
+  },
+  {
     id: "weather.hero-photo",
     basis: "ruling: stillafloat-forecast-synopsis-and-pexels.md — 10/2 incident, Pexels key readable in forecast.html: the page calls /api/weather/hero on our server and carries no key",
     title: "Forecast pages get their destination photo from our server, and the page carries no API key",

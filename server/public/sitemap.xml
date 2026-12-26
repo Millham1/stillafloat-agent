@@ -107,6 +107,12 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://stillafloatcruising.com/es/room-concierge.html"/>
   </url>
   <url>
+    <loc>https://stillafloatcruising.com/vacation-genie.html</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://stillafloatcruising.com/favorites.html</loc>
     <lastmod>2026-10-08</lastmod>
     <changefreq>monthly</changefreq>
