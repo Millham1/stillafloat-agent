@@ -76,6 +76,7 @@ const CONTENT_LINES = [
 // Descriptions are the pages' own meta descriptions or the old llms.txt lines.
 const TOOL_LINES = [
   `- [Where's My Ship? — cruise ship tracker](${SITE}/wheres-my-ship.html): Free cruise ship tracker. Type a ship's name and see where your cruise ship is right now on a live satellite map: course, speed, next port, and arrival-day weather.`,
+  `- [Cruise Genie](${SITE}/vacation-genie.html): Answer a few questions and Mark names the ship, the room and the price for your sailing, then calls you to finish the quote.`,
   `- [Room Concierge](${SITE}/room-concierge.html): Tell Mark how you cruise and he'll name the cabins he'd book himself — and the ones he'd walk his family past.`,
   `- [Cruise Port & Destination Weather](${SITE}/weather.html): Live conditions at major U.S. embarkation ports and Caribbean/Bahamas destinations.`,
   `- [Live Cruise Cams](${SITE}/webcams.html): Live webcams from popular cruise ports and beach destinations.`,
@@ -89,6 +90,7 @@ const SPANISH_LINES = [
   `- [Versión en Español](${SITE}/es/): Full Spanish-language site for Latin American cruisers.`,
   `- [Noticias de Cruceros](${SITE}/es/news.html): Cruise news in Spanish.`,
   `- [¿Dónde Está Mi Crucero?](${SITE}/es/wheres-my-ship.html): The ship tracker in Spanish.`,
+  `- [Genio de Cruceros](${SITE}/es/vacation-genie.html): The Cruise Genie in Spanish.`,
   `- [Concierge de Camarotes](${SITE}/es/room-concierge.html): The Room Concierge in Spanish.`,
 ];
 

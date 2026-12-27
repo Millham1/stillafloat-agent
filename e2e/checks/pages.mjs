@@ -319,11 +319,10 @@ const CDN_HOSTS = new Set(["unpkg.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.ne
 const cdnUrl = (ref, pageUrl) => { const u = H.resolve(ref, pageUrl); try { return u && CDN_HOSTS.has(new URL(u).host) ? u : null; } catch { return null; } };
 // Mark 2026-12-06: "build the CTA card on the home page... On all the other pages the Genie needs to be added to the nav bar."
 const GENIE_PAGE = "/vacation-genie.html";
-// English menu pages allowed to have no Spanish twin YET. The Cruise Genie went live in English on 2026-12-06 and
-// its Spanish page is not built; a Spanish menu may not open an English page, so the Spanish menu and the Spanish
-// home page wait for it. pages.navbar-menu fails by itself the day the Spanish page exists and the menu still
-// leaves it out. Adding a page here is Mark's decision, never a way to get a check to pass.
-const EN_ONLY_MENU = [GENIE_PAGE];
+// English menu pages allowed to have no Spanish twin YET: none. The Cruise Genie was the last one, until its Spanish
+// page was built (Mark 2026-12-26: "build the spanish version"). Adding a page here is Mark's decision, never a way
+// to get a check to pass.
+const EN_ONLY_MENU = [];
 const readEsPages = (js) => {
   const m = /const\s+ES_PAGES\s*=\s*new\s+Set\(\s*\[([^\]]*)\]/.exec(String(js));
   return m ? new Set([...m[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1])) : null;
@@ -955,7 +954,7 @@ export default [
         // home (Mark 2026-12-27, the home page in the review's format: "i want the navigation at the very top
         // and the still afloat sized as GPT suggests"): the page opens with its top bar (<header
         // id="sa-home-top">), where the menu draws the logo and the one row and no cards; the planning cards
-        // (Cruise Genie and Room Concierge; Spanish: Concierge and Gear) are the page's own, under the hero.
+        // (Cruise Genie and Room Concierge, in both languages) are the page's own, under the hero.
         // The menu's quick cards still belong to no inner page.
         const homePage = await get(homePath === "/" ? "/index.html" : "/es/index.html");
         const hasTop = /\bid\s*=\s*["']sa-home-top["']/.test(homePage.text || "");
@@ -983,10 +982,10 @@ export default [
         }
         t.observe(`card pictures ${lang}`, figs.join(", ") || "none");
         // Mark 2026-12-06: the Cruise Genie has a card on the home page and a place in the menu of every other page
-        if (lang === "en") {
-          if (!pills.includes(GENIE_PAGE)) problems.push(`the English home page has no Cruise Genie card (cards there: ${pills.join(", ") || "none"})`);
-          if (!desk.includes(GENIE_PAGE)) problems.push(`the English menu on ${inner} has no Cruise Genie link`);
-        }
+        // (in Spanish too since its Spanish page was built, 2026-12-27)
+        const geniePage = lang === "es" ? `/es${GENIE_PAGE}` : GENIE_PAGE;
+        if (!pills.includes(geniePage)) problems.push(`the ${word} home page has no Cruise Genie card (cards there: ${pills.join(", ") || "none"})`);
+        if (!desk.includes(geniePage)) problems.push(`the ${word} menu on ${inner} has no Cruise Genie link`);
         // Mark 2026-12-26 (site audit): the Cruising Guides are in the menu in both languages, and the cams button
         // says what the page is ("Live Port Cams"; it said "Live Streams")
         const guidesPage = lang === "es" ? "/es/guides.html" : "/guides.html";

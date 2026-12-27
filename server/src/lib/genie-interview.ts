@@ -433,6 +433,8 @@ export interface RoomVerdict {
   /** The same reason said to the visitor, on the ship cards (Mark, 2026-12-02: the reason "should also
    *  tell them what room category you are suggesting and why"). */
   toThem: string;
+  /** The same, on the Spanish page. */
+  toThemEs: string;
   /** The four tests as run (empty when they named the room themselves). */
   tests: { name: string; passed: boolean; detail: string }[];
 }
@@ -440,13 +442,11 @@ export interface RoomVerdict {
 /** The room the interview points to. Deterministic, and every step is reported so a wrong room can be traced. */
 export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdict {
   const scene = trip.roomScene;
-  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: `${ROOM_SENTENCE.fits.en}.` };
+  if (scene === null) return { room: trip.room, interiorCandidate: false, why: "They named this room type themselves.", tests: [], toThem: `${ROOM_SENTENCE.fits.en}.`, toThemEs: `${ROOM_SENTENCE.fits.es}.` };
   const said = ROOM_CHOICES.find((c) => c.value === scene)!.label;
   if (scene === "oceanview" || scene === "balcony" || scene === "suite") {
-    const toThem = scene === "oceanview" ? `${ROOM_SENTENCE.oceanview.en}.`
-      : scene === "balcony" ? `${ROOM_SENTENCE.balcony.en}.`
-      : `${ROOM_SENTENCE.suite.en}.`;
-    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [], toThem };
+    return { room: scene, interiorCandidate: false, why: `They told us: "${said}".`, tests: [],
+      toThem: `${ROOM_SENTENCE[scene].en}.`, toThemEs: `${ROOM_SENTENCE[scene].es}.` };
   }
   const deals = gave(DEAL_ANSWERS, choices), busy = gave(OUT_ALL_DAY_ANSWERS, choices);
   const perRoom = guestsPerRoom(trip);
@@ -470,21 +470,24 @@ export function roomFor(trip: TripFacts, choices: readonly number[]): RoomVerdic
   ];
   const failed = tests.filter((t) => !t.passed);
   const opener = scene === "crash" ? "The room is mostly for crashing and recharging" : "The room was left to me";
+  const openerEs = scene === "crash" ? "El camarote es sobre todo para dormir y recargar pilas" : "La elección del camarote queda en mis manos";
   if (failed.length === 0) {
     return { room: "inside", interiorCandidate: true, tests,
       toThem: `${opener}. The fare matters and the days are spent out of the room, so the money does more on the trip than on a window nobody is in the room to look through.`,
+      toThemEs: `${openerEs}. La tarifa importa y los días se van fuera del camarote, así que el dinero rinde más en el viaje que en una ventana por la que nadie va a mirar.`,
       why: `Interior candidate: they said "${said}", and the budget, the deal-hunting, the time out of the room and the rule-outs all point to an interior.` };
   }
   // The first reason that holds, said to them: what they told us outright before what we inferred.
-  const because = trip.priority === "ocean" ? "what's important to you is waking up to the ocean"
-    : trip.priority === "space" ? "what's important to you is room to spread out"
-    : trip.seasick ? "someone with you gets seasick, and fresh air and a view of the horizon help"
-    : trip.occasion === "anniversary" ? "this is an anniversary trip, and that is not the week to go without a view"
-    : perRoom > 2 ? `${perRoom} of you share the room, and the balcony is the extra space`
-    : trip.budget !== "lean" ? "your budget has room for it, and it is the room most people are glad they paid for"
-    : "you did not sound like someone who wants the lowest fare at any cost, and it is the room most people are glad they paid for";
+  const [because, porque] = trip.priority === "ocean" ? ["what's important to you is waking up to the ocean", "lo que es importante para ti es despertar viendo el mar"]
+    : trip.priority === "space" ? ["what's important to you is room to spread out", "lo que es importante para ti es tener espacio de sobra"]
+    : trip.seasick ? ["someone with you gets seasick, and fresh air and a view of the horizon help", "alguien del grupo se marea, y el aire fresco y la vista del horizonte ayudan"]
+    : trip.occasion === "anniversary" ? ["this is an anniversary trip, and that is not the week to go without a view", "es un viaje de aniversario, y esa no es la semana para quedarse sin vista"]
+    : perRoom > 2 ? [`${perRoom} of you share the room, and the balcony is the extra space`, `son ${perRoom} en el camarote, y el balcón es el espacio extra`]
+    : trip.budget !== "lean" ? ["your budget has room for it, and it is the room most people are glad they paid for", "el presupuesto alcanza, y es el camarote que casi todos se alegran de haber pagado"]
+    : ["you did not sound like someone who wants the lowest fare at any cost, and it is the room most people are glad they paid for", "esto no suena a la tarifa más baja a cualquier costo, y es el camarote que casi todos se alegran de haber pagado"];
   return { room: "balcony", interiorCandidate: false, tests,
     toThem: `${opener}. I would still put you in a balcony: ${because}.`,
+    toThemEs: `${openerEs}. Aun así, yo te daría uno con balcón: ${porque}.`,
     why: `Balcony: they said "${said}", and an interior needs all four tests. Not met: ${failed.map((t) => t.name.toLowerCase()).join("; ")}.` };
 }
 

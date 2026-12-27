@@ -121,6 +121,9 @@ a.hv-row:hover strong{color:#0077b6;}
   .hv-hero-copy{max-width:none;}
   .hv-section{padding:38px 14px 44px;}
   .hv-plan-card{min-height:190px;padding:22px 40% 22px 20px;}
+  /* The Spanish button words are longer: on a phone the genie and the butler stood on top of them (2026-12-27). */
+  html[lang^="es"] .hv-plan-text{position:relative;z-index:1;}
+  html[lang^="es"] .hv-plan-card .hv-btn{font-size:15px;padding:11px 12px;}
   .hv-row img{flex-basis:104px;width:104px;height:70px;}
   .hv-row strong{font-size:19px;}
   .hv-mark-in{flex-direction:column;text-align:center;}

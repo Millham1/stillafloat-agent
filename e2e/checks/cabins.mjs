@@ -895,6 +895,33 @@ export default [
     },
   },
   {
+    id: "cabins.genie-spanish-page",
+    basis: "ruling: Mark 2026-12-26 (site review, #8: 'build the spanish version') — the Cruise Genie in Spanish, every step. code: server/scripts/genie-es/build.mjs makes es/vacation-genie.html from the English page and a list of Spanish strings, so both pages have the same steps",
+    title: "The Spanish Cruise Genie page loads, takes the same steps as the English one, tells the server it is the Spanish page, and points back to the English page",
+    covers: ["page /es/vacation-genie.html"],
+    modes: ["dev", "prod"],
+    run: async (t) => {
+      const en = t.html(await t.get("/vacation-genie.html"));
+      const es = t.html(await t.get("/es/vacation-genie.html"), { mustContain: ['const LANG="es"', "GENIE_PERSONALITY_QS", "Genio de Cruceros"] });
+      t.equal(H.htmlLang(es), "es-419", "the page's language");
+      t.equal(H.canonical(es), `https://${PROD_HOST}/es/vacation-genie.html`, "the page's canonical link");
+      for (const page of [en, es]) for (const [code, at] of [["en", "/vacation-genie.html"], ["es-419", "/es/vacation-genie.html"]]) {
+        t.ok(page.includes(`hreflang="${code}" href="https://${PROD_HOST}${at}"`), `a Genie page does not name its ${code} version`);
+      }
+      // The same steps, in the same order: the functions of the page and the calls it makes are the English page's.
+      const steps = (h) => [...h.matchAll(/this\.api\("([a-z]+)"/g)].map((m) => m[1]).join(",");
+      t.equal(steps(es), steps(en), "the steps the Spanish page asks the server for");
+      const scenes = (h) => [...(h.match(/const GENIE_PERSONALITY_QS\s*=\s*\[([\s\S]*?)\n\];/)?.[1] ?? "").matchAll(/key:"([A-Za-z0-9]+)"/g)].map((m) => m[1]).join(",");
+      t.equal(scenes(es), scenes(en), "the questions about the traveler, in order (an answer is sent by its place in the list)");
+      // Every call says which page it came from, so answers, refusals and the email come back in Spanish.
+      t.matches(es, /Object\.assign\(\{session:this\.session,key:this\.key,lang:LANG\}/, "the page's own calls (each must say it is the Spanish page)");
+      t.matches(es, /onlyShown:true,lang:LANG/, "the rooms (asked for in Spanish)");
+      t.matches(es, /\/rating\?lang=es/, "the ship reviews (asked for in Spanish)");
+      // The line above the name-and-email question was dropped on Mark's word (2026-12-27) and never goes into Spanish.
+      t.ok(!/who am I talking to|con quién (hablo|estoy hablando)/i.test(es), "the Spanish page carries the line Mark dropped from the name-and-email screen");
+    },
+  },
+  {
     id: "cabins.genie-refuses-bad-requests",
     basis: "code: server/src/routes/genie.ts — /genie/start refuses a missing name or a bad email with one sentence saying what to fix (400) before anything is written; every later step refuses a missing or wrong interview key (401)",
     title: "The Vacation Genie refuses a bad name or email with what to fix, and refuses every later step without a real interview key (refusals only: a real interview writes a person's file and emails Mark)",
@@ -905,6 +932,15 @@ export default [
       const noName = await t.send("POST", "/api/genie/start", { body: { firstName: "", lastName: "Walker", email: "walker@example.com" } });
       t.ok(noName.status === 400 && /first name/i.test(noName.json?.error || ""), `a start with no first name should be 400 naming the first name: ${noName.describe()}`);
       const badEmail = await t.send("POST", "/api/genie/start", { body: { firstName: "Gate", lastName: "Walker", email: "not-an-address" } });
+      // The Spanish page is told the same things in Spanish (Mark 2026-12-26: "build the spanish version").
+      const sinNombre = await t.send("POST", "/api/genie/start", { body: { lang: "es", firstName: "", lastName: "Walker", email: "walker@example.com" } });
+      t.ok(sinNombre.status === 400 && /falta tu nombre/i.test(sinNombre.json?.error || ""), `a Spanish start with no first name should be 400 in Spanish: ${sinNombre.describe()}`);
+      const correoMalo = await t.send("POST", "/api/genie/start", { body: { lang: "es", firstName: "Gate", lastName: "Walker", email: "not-an-address" } });
+      t.ok(correoMalo.status === 400 && /correo/i.test(correoMalo.json?.error || ""), `a Spanish start with a bad email should be 400 in Spanish: ${correoMalo.describe()}`);
+      for (const step of ["ships", "sailings", "price", "finish"]) {
+        const res = await t.send("POST", `/api/genie/${step}`, { body: { lang: "es" } });
+        t.ok(res.status === 401 && /empieza de nuevo/i.test(res.json?.error || ""), `"${step}" on the Spanish page without a real interview key should be 401 in Spanish: ${res.describe()}`);
+      }
       t.ok(badEmail.status === 400 && /email/i.test(badEmail.json?.error || ""), `a start with a bad email should be 400 naming the email: ${badEmail.describe()}`);
       const wrongKeys = [{}, { session: "not-a-uuid", key: "k".repeat(48) }, { session: "00000000-0000-4000-8000-000000000000", key: "k".repeat(48) }];
       for (const step of ["ships", "sailings", "price", "finish"]) {
@@ -951,6 +987,19 @@ export default [
       for (const later of ["room", "roomWhy"]) t.ok(!(later in d), `the ship match returns "${later}" before the email was given`);
       t.ok(!/"price"|fromPrice|roomPrice/i.test(JSON.stringify(d)), "a price is in the ship match, before the email was given");
       t.observe("genie match", shown.map((x) => x.slug).join(","), "info");
+      // The same trip from the Spanish page: the same ships, chosen by the same rules, with every reason in Spanish.
+      const es = await t.send("POST", "/api/genie/match", { auth: true, body: { trip, choices: Array.from({ length: 17 }, (_, i) => i % 4), lang: "es", scheduleOnly: true } });
+      t.ok(es.status === 200, `the Spanish ship match should answer 200: ${es.describe()}`);
+      const e = es.json || {};
+      const mostrados = [...(e.picks || []), ...(e.worthALook ? [e.worthALook] : [])];
+      t.equal(mostrados.map((x) => x.slug).join(","), shown.map((x) => x.slug).join(","), "the ships on the Spanish page (the same answers must name the same ships in both languages)");
+      const english = /\b(the|her|she|with|and|your|you|than|aboard)\b/i;
+      for (const sh of mostrados) for (const line of [...(sh.fit?.fits || []), sh.fit?.miss, sh.nextLevel?.why, sh.why].filter(Boolean)) {
+        t.ok(!english.test(line), `the Spanish ship match says a reason in English: "${line}"`);
+      }
+      t.ok(e.reason && !english.test(e.reason), `the Spanish ship match's opening line is not in Spanish: "${e.reason}"`);
+      const vacio = await t.send("POST", "/api/genie/match", { body: { lang: "es" } });
+      t.ok(vacio.status === 400 && /adultos/i.test(vacio.json?.error || ""), `a Spanish match with no trip should be 400 saying what to fix in Spanish: ${vacio.describe()}`);
       // The page's start mark answers 204 whatever it is sent (an id that is not a real one writes nothing).
       t.status(await t.send("POST", "/api/genie/visit", { body: { visit: "not-a-visit", lang: "en" } }), 204);
     },
