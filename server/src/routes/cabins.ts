@@ -37,7 +37,7 @@ import { saysYouSaid, withoutYouSaid } from "../lib/no-you-said";
 import { logger } from "../lib/logger";
 import { llmJson, anthropicConfigured } from "../lib/llm";
 import { KEEP_NAMES_RULE } from "../lib/spanish-names";
-import { TU_RULE, rowsToTu, toTu } from "../lib/spanish-tu";
+import { HOUSE_SPANISH_RULE, houseSpanish, rowsInHouseSpanish } from "../lib/house-spanish";
 import { factsSentence, type CabinFacts } from "../lib/cabin-facts-sentence";
 import { clientIp } from "../lib/client-ip";
 import { shipStandings, standingFor, cruiserFit, readDial, type CruiserScoreRow } from "../lib/ship-scores";
@@ -548,7 +548,7 @@ NEVER tell them what they said or asked for: no "you said", "you asked for", "yo
 
 Speak ONLY to concerns they actually told you. REQUIRED, not optional: at least one genuinely funny dry line across the set, in your register (situational — buffets, conga lines, pool-chair hogs, pajamas at sea — never at the traveler). Final check before answering: if any sentence contains "best match", "perfect for", "exactly what you're after", "boasts", "offers", "features", or could run in a cruise brochure unchanged, rewrite it first.${lang === "es" ? `
 
-Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American Spanish (es-419) — Mark's same warm, plain-spoken, slightly salty voice, never textbook Spanish, never brochure Spanish ("perfecto para", "ofrece", "cuenta con" banned; no "de hecho" as filler). Cabin numbers, deck numbers, ship names and enclave names stay exactly as-is. ${TU_RULE} ${KEEP_NAMES_RULE}` : ""} Respond with ONLY a JSON object:
+Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American Spanish (es-419) — Mark's same warm, plain-spoken, slightly salty voice, never textbook Spanish, never brochure Spanish ("perfecto para", "ofrece", "cuenta con" banned; no "de hecho" as filler). Cabin numbers, deck numbers, ship names and enclave names stay exactly as-is. ${HOUSE_SPANISH_RULE} ${KEEP_NAMES_RULE}` : ""} Respond with ONLY a JSON object:
 {"recommendations":[{"cabin":"<number>","hook":"...","reason":"..."}],"steerClear":[{"cabin":"<number or area>","reason":"..."}]}`;
 
   // 4 timeouts logged since 2026-09-05 at the 25s budget below, each one a
@@ -611,8 +611,8 @@ Write EVERYTHING (hooks, reasons, steer-clear reasons) in neutral Latin American
   // The copy rule the prompt states, checked on what came back (lib/no-you-said.ts): a sentence that tells the
   // traveler what they said or asked for is taken out; a headline that does it is dropped, and a reason with
   // nothing left falls back to the stored text for that cabin (the caller's `written.get(cabin) || stored`).
-  // House Spanish says "tú" (lib/spanish-tu.ts): told in the prompt, corrected here when the model slips into "vos".
-  if (lang === "es") out = { ...out, recommendations: rowsToTu(out.recommendations), steerClear: rowsToTu(out.steerClear) };
+  // House Spanish (lib/house-spanish.ts): told in the prompt, corrected here when the model slips into "vos" or leaves English in.
+  if (lang === "es") out = { ...out, recommendations: rowsInHouseSpanish(out.recommendations), steerClear: rowsInHouseSpanish(out.steerClear) };
   let cut = 0;
   for (const r of out.recommendations as { hook?: string; reason?: string }[]) {
     if (saysYouSaid(r.hook)) { r.hook = ""; cut++; }
@@ -685,7 +685,7 @@ Rules that are not negotiable:
 - Use ONLY the facts given. Do not mention any cabin number except the one on that entry, and do not mention any deck except that entry's deck.
 - Never say or imply the cruise line hid, mislabelled or failed to disclose anything. Describe what is there and what it means.
 - Never cite a review site, a forum, or "a reviewer".
-- Facts with a little fun: one dry, warm line — the well-travelled friend at the bar, not a comedian and not a brochure.${lang === "es" ? "\n- Write in neutral Latin American Spanish (es-419), Mark's same plain, warm voice. " + TU_RULE + " " + KEEP_NAMES_RULE : ""}
+- Facts with a little fun: one dry, warm line — the well-travelled friend at the bar, not a comedian and not a brochure.${lang === "es" ? "\n- Write in neutral Latin American Spanish (es-419), Mark's same plain, warm voice. " + HOUSE_SPANISH_RULE + " " + KEEP_NAMES_RULE : ""}
 
 Respond with ONLY JSON: {"lines":[{"cabin":"<number>","reason":"..."}]}`;
 
@@ -709,7 +709,7 @@ Respond with ONLY JSON: {"lines":[{"cabin":"<number>","reason":"..."}]}`;
     for (const line of parsed.lines ?? []) {
       const f = facts.find((x) => x.cabin === String(line.cabin));
       if (!f) { rejected++; continue; }
-      const safe = validateSteerProse(scrubBanned(lang === "es" && line.reason ? toTu(line.reason) : line.reason), f, facts.map((x) => x.cabin));
+      const safe = validateSteerProse(scrubBanned(lang === "es" && line.reason ? houseSpanish(line.reason) : line.reason), f, facts.map((x) => x.cabin));
       const fingerprint = safe?.toLowerCase().replace(/\b\d{3,5}[a-z]?\b/g, "#").replace(/[^a-z# ]/g, "");
       if (safe && fingerprint && !seen.has(fingerprint)) {
         seen.add(fingerprint);
@@ -1460,8 +1460,8 @@ router.post("/cabins/recommend", async (req: Request, res: Response) => {
       rows = rows.map((r) => ({
         ...r,
         label: r.label_es || r.label,
-        recommendations: rowsToTu(r.recommendations_es) ?? r.recommendations,
-        steer_clear: rowsToTu(r.steer_clear_es) ?? r.steer_clear,
+        recommendations: rowsInHouseSpanish(r.recommendations_es) ?? r.recommendations,
+        steer_clear: rowsInHouseSpanish(r.steer_clear_es) ?? r.steer_clear,
       }));
     }
 

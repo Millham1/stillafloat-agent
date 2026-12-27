@@ -774,6 +774,10 @@ test("writer: a deck we did not supply is rejected", () => {
   // the exact failure in the raw research text: a Deck 4 cabin explained with a Deck 5 fact
   assert.equal(validateSteerProse("Deck 5 balcony cabins look down onto the boats.", F), null);
   assert.ok(validateSteerProse("Deck 4 puts the pool right over you.", F));
+  // the same rule in Spanish, and a two-digit deck is a deck, not a cabin number
+  assert.equal(validateSteerProse("La Cubierta 5 mira hacia los botes.", F), null);
+  assert.ok(validateSteerProse("En la Cubierta 4 tienes la piscina encima.", F));
+  assert.ok(validateSteerProse("En la cubierta 12 tienes la piscina encima.", { ...F, deck: 12 }));
 });
 
 test("writer: research citations never reach a customer", () => {
