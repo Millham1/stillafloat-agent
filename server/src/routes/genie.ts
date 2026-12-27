@@ -46,6 +46,8 @@ import {
   fareSearchBody, faresFromRows, guestsToAsk, sailingChoices, fareLine, fareAcross, soloPriced, withSoloPrices, STUDIO_LINE, type SoloFacts,
   type SailingFares, type SailingRow, type SailingChoice,
 } from "../lib/genie-pricing";
+import { genieLine, ofTheShip, fitIn, faresIn, sailingIn, type GenieLang } from "../lib/genie-es";
+import { genieClientEmail } from "../lib/genie-email";
 
 const router: IRouter = Router();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,6 +67,11 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
+/** The page's language: both pages say theirs with every step. */
+const langOf = (req: Request): GenieLang => ((req.body ?? {}) as Record<string, unknown>)["lang"] === "es" ? "es" : "en";
+/** What a visitor is told when a step is refused, in the page's language (Spanish lines: lib/genie-es.ts). */
+const refused = (req: Request, res: Response, status: number, line: string) => res.status(status).json({ error: genieLine(line, langOf(req)) });
+
 interface Row {
   id: string; access_key: string; email: string; first_name: string; last_name: string; phone: string | null; lang: "en" | "es";
   trip: TripFacts | null; choices: number[] | null; answers_words: { key: string; title?: string; answer: string }[] | null;
@@ -76,16 +83,16 @@ interface Row {
 
 /** The interview a step belongs to, or null (and the reply already sent). The key is compared in constant time. */
 async function sessionFor(req: Request, res: Response): Promise<Row | null> {
-  if (stepLimited(clientIp(req))) { res.status(429).json({ error: "Too many requests. Give it a few minutes and try again." }); return null; }
+  if (stepLimited(clientIp(req))) { refused(req, res, 429, "Too many requests. Give it a few minutes and try again."); return null; }
   const b = (req.body ?? {}) as Record<string, unknown>;
   const id = typeof b["session"] === "string" ? b["session"] : "";
   const key = typeof b["key"] === "string" ? b["key"] : "";
-  if (!UUID_RE.test(id) || key.length !== 48) { res.status(401).json({ error: "This interview has expired. Start again from the top." }); return null; }
+  if (!UUID_RE.test(id) || key.length !== 48) { refused(req, res, 401, "This interview has expired. Start again from the top."); return null; }
   const { data, error } = await db().from("genie_sessions").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   const row = data as Row | null;
   const ok = !!row && row.access_key.length === key.length && timingSafeEqual(Buffer.from(row.access_key), Buffer.from(key));
-  if (!ok) { res.status(401).json({ error: "This interview has expired. Start again from the top." }); return null; }
+  if (!ok) { refused(req, res, 401, "This interview has expired. Start again from the top."); return null; }
   return row;
 }
 
@@ -97,17 +104,17 @@ async function patch(id: string, fields: Record<string, unknown>): Promise<void>
 // ── 1. The gate: name and email ──────────────────────────────────────────────
 router.post("/genie/start", async (req: Request, res: Response) => {
   try {
-    if (startLimited(clientIp(req))) return res.status(429).json({ error: "Too many tries from this connection. Give it an hour, or email mark@stillafloatcruising.com." });
+    if (startLimited(clientIp(req))) return refused(req, res, 429, "Too many tries from this connection. Give it an hour, or email mark@stillafloatcruising.com.");
     const b = (req.body ?? {}) as Record<string, unknown>;
     const first = String(b["firstName"] ?? "").trim().slice(0, 60);
     const last = String(b["lastName"] ?? "").trim().slice(0, 60);
     const email = trailEmail(b["email"]);
     const phone = String(b["phone"] ?? "").trim().slice(0, 30) || null;
-    if (!first) return res.status(400).json({ error: "Add your first name." });
-    if (!last) return res.status(400).json({ error: "Add your last name." });
-    if (!email) return res.status(400).json({ error: "That email address does not look right. Check it and try again." });
+    if (!first) return refused(req, res, 400, "Add your first name.");
+    if (!last) return refused(req, res, 400, "Add your last name.");
+    if (!email) return refused(req, res, 400, "That email address does not look right. Check it and try again.");
     const turnstileOk = await verifyTurnstile((b["cf-turnstile-response"] as string) || null);
-    if (!turnstileOk) return res.status(400).json({ error: "The spam check did not pass. Refresh the page and try again." });
+    if (!turnstileOk) return refused(req, res, 400, "The spam check did not pass. Refresh the page and try again.");
 
     const key = randomBytes(24).toString("hex");
     const { data, error } = await db().from("genie_sessions")
@@ -120,7 +127,7 @@ router.post("/genie/start", async (req: Request, res: Response) => {
     return res.json({ session: id, key });
   } catch (err) {
     logger.error({ err }, "genie/start failed");
-    return res.status(500).json({ error: "Something broke on my end. Email mark@stillafloatcruising.com and I will take it from there." });
+    return refused(req, res, 500, "Something broke on my end. Email mark@stillafloatcruising.com and I will take it from there.");
   }
 });
 
@@ -301,6 +308,7 @@ async function chooseShips(read: Interview, lang: "en" | "es", opts: ChoiceOpts)
   let out = await suggest(first);
   if (out && first && out.picks.length === 0) out = await suggest(null);
   if (!out) throw new Error("virtue matrix unavailable");
+  out = { ...out, reason: ofTheShip(out.reason, lang), worthALook: out.worthALook && { ...out.worthALook, why: ofTheShip(out.worthALook.why, lang) } };
   return { out, live, roomFare };
 }
 
@@ -324,12 +332,12 @@ const searchesUsed = async () => { try { return (await cruiseApiUsage()).searchU
 
 router.post("/genie/match", async (req: Request, res: Response) => {
   try {
-    if (matchLimited(clientIp(req))) return res.status(429).json({ error: "Too many tries from this connection. Give it an hour, or email mark@stillafloatcruising.com." });
+    if (matchLimited(clientIp(req))) return refused(req, res, 429, "Too many tries from this connection. Give it an hour, or email mark@stillafloatcruising.com.");
     const b = (req.body ?? {}) as Record<string, unknown>;
     const read = readInterview(b);
-    if ("error" in read) return res.status(400).json({ error: read.error });
+    if ("error" in read) return refused(req, res, 400, read.error!);
     const { trip, profile } = read;
-    const lang = b["lang"] === "es" ? "es" : "en";
+    const lang = langOf(req);
 
     // The release sweep asks for a match on every dev push. With Mark's token it may ask for one made from the
     // schedule table alone, so a sweep never spends the month's fare searches. The page never sends this.
@@ -346,14 +354,14 @@ router.post("/genie/match", async (req: Request, res: Response) => {
       const { virtues, ...rest } = sh;
       return { ...rest, fit: shipFit(profile, trip, virtues ?? {}) };
     };
-    const shown = varyFits([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]);
+    const shown = varyFits([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]).map((x) => ({ ...x, fit: fitIn(x.fit, lang) }));
     const picks = shown.slice(0, out.picks.length);
     const worthALook = out.worthALook ? shown[shown.length - 1]! : null;
     void visitSeen(b["visit"], lang, true);
     return res.json({ ...out, picks, worthALook, party: partyOf(trip), noSailings: out.picks.length === 0 });
   } catch (err) {
     logger.error({ err }, "genie/match failed");
-    return res.status(500).json({ error: "I could not match a ship just now. Try again in a minute." });
+    return refused(req, res, 500, "I could not match a ship just now. Try again in a minute.");
   }
 });
 
@@ -364,7 +372,7 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
     if (!row) return;
     const b = (req.body ?? {}) as Record<string, unknown>;
     const read = readInterview(b);
-    if ("error" in read) return res.status(400).json({ error: read.error });
+    if ("error" in read) return refused(req, res, 400, read.error!);
     const { trip, choices, profile, verdict, axes } = read;
 
     // The ships the match showed them, sent back by the page. A page from before 2026-12-27 sends none, and
@@ -400,10 +408,13 @@ router.post("/genie/ships", async (req: Request, res: Response) => {
       trip: { ...trip, roomWhy: verdict.why, roomTests: verdict.tests, shipFits }, choices, answers_words: answersInWords(choices), traits: profile, axes,
       suggested_ships: [...out.picks.map((p) => p.slug), ...(out.worthALook ? [out.worthALook.slug] : [])],
     });
-    return res.json({ ...out, picks, worthALook, party: partyOf(trip), noSailings: out.picks.length === 0, room: verdict.room, roomWhy: verdict.toThem });
+    // The file keeps the fit lines in English for Mark; the page gets them in its own language.
+    const said = <T extends { fit: { fits: string[]; miss: string | null } }>(x: T): T => ({ ...x, fit: fitIn(x.fit, row.lang) });
+    return res.json({ ...out, picks: picks.map(said), worthALook: worthALook && said(worthALook), party: partyOf(trip), noSailings: out.picks.length === 0, room: verdict.room,
+      roomWhy: row.lang === "es" ? verdict.toThemEs : verdict.toThem });
   } catch (err) {
     logger.error({ err }, "genie/ships failed");
-    return res.status(500).json({ error: "I could not match a ship just now. Try again in a minute." });
+    return refused(req, res, 500, "I could not match a ship just now. Try again in a minute.");
   }
 });
 
@@ -412,12 +423,12 @@ router.post("/genie/sailings", async (req: Request, res: Response) => {
   try {
     const row = await sessionFor(req, res);
     if (!row) return;
-    if (!row.trip) return res.status(400).json({ error: "Answer the trip questions first." });
+    if (!row.trip) return refused(req, res, 400, "Answer the trip questions first.");
     const slug = String((req.body as Record<string, unknown>)["ship"] ?? "");
-    if (!SLUG_RE.test(slug)) return res.status(400).json({ error: "Pick a ship first." });
+    if (!SLUG_RE.test(slug)) return refused(req, res, 400, "Pick a ship first.");
     const { data: shipData } = await db().from("cabin_ships").select("slug,ship,line").eq("slug", slug).eq("in_fleet", true).maybeSingle();
     const ship = shipData as { slug: string; ship: string; line: string } | null;
-    if (!ship) return res.status(404).json({ error: "I do not know that ship." });
+    if (!ship) return refused(req, res, 404, "I do not know that ship.");
 
     // The same answer the ship was offered on: the fare service's sailings when it carries her, our table when not.
     const { live, carried } = await liveFor(row.trip, ship.ship);
@@ -427,10 +438,10 @@ router.post("/genie/sailings", async (req: Request, res: Response) => {
       : live?.complete && isCarried(ship.ship, carried) ? []
       : sailingChoices(await plannedRowsFor(ship.ship, row.trip), row.trip);
     await patch(row.id, { ship_slug: ship.slug, ship_name: ship.ship, ship_line: ship.line, sailing: null, fares: null, cabins: null });
-    return res.json({ ship: { slug: ship.slug, ship: ship.ship, line: ship.line }, sailings });
+    return res.json({ ship: { slug: ship.slug, ship: ship.ship, line: ship.line }, sailings: sailings.map((x) => sailingIn(x, row.lang)) });
   } catch (err) {
     logger.error({ err }, "genie/sailings failed");
-    return res.status(500).json({ error: "I could not read the sailing list just now. Try again in a minute." });
+    return refused(req, res, 500, "I could not read the sailing list just now. Try again in a minute.");
   }
 });
 
@@ -442,10 +453,10 @@ router.post("/genie/price", async (req: Request, res: Response) => {
   try {
     const row = await sessionFor(req, res);
     if (!row) return;
-    if (!row.trip || !row.ship_name) return res.status(400).json({ error: "Pick a ship first." });
+    if (!row.trip || !row.ship_name) return refused(req, res, 400, "Pick a ship first.");
     const b = (req.body ?? {}) as Record<string, unknown>;
     const start = String(b["start"] ?? "");
-    if (!ISO_DAY.test(start) || start < row.trip.earliest || start > row.trip.latest) return res.status(400).json({ error: "Pick one of the sailing dates on the list." });
+    if (!ISO_DAY.test(start) || start < row.trip.earliest || start > row.trip.latest) return refused(req, res, 400, "Pick one of the sailing dates on the list.");
     const nights = Number.isInteger(b["nights"]) ? (b["nights"] as number) : null;
     const end = typeof b["end"] === "string" && ISO_DAY.test(b["end"]) ? b["end"] : null;
     const ports = Array.isArray(b["ports"]) ? (b["ports"] as unknown[]).filter((p): p is string => typeof p === "string").slice(0, 30).map((p) => p.slice(0, 80)) : [];
@@ -483,10 +494,10 @@ router.post("/genie/price", async (req: Request, res: Response) => {
     if (priced && code) solo = { priced, studio: code.line === STUDIO_LINE ? await studiosOn(row.ship_slug) : null };
     if (priced === "two-in-a-room" && fares) fares = withSoloPrices(fares);
     await patch(row.id, { sailing, fares, cabins: null });
-    return res.json({ sailing, fares, why, solo });
+    return res.json({ sailing, fares: fares && { ...fares, fares: faresIn(fares.fares, row.lang) }, why, solo });
   } catch (err) {
     logger.error({ err }, "genie/price failed");
-    return res.status(500).json({ error: "I could not get the fare just now. Try again in a minute." });
+    return refused(req, res, 500, "I could not get the fare just now. Try again in a minute.");
   }
 });
 
@@ -534,6 +545,7 @@ export function fileRows(row: Row): [string, string][] {
   const out: [string, string][] = [
     ["Name", `${row.first_name} ${row.last_name}`], ["Email", row.email], ["Phone", row.phone ?? "not given"],
   ];
+  if (row.lang === "es") out.push(["Language", "Spanish. They used the Spanish page, so what the site sends them is in Spanish."]);
   if (row.call_when) out.push(["Best time to call", row.call_when]);
   if (row.call_event) out.push(["On your calendar", `${callWhenText(row.call_event.start, "en")} (phone call, ${row.call_event.minutes} minutes)`]);
   else if (row.call_when && row.status !== "started") out.push(["On your calendar", "Nothing was added. Pick a time with them and add it yourself."]);
@@ -587,7 +599,7 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
   try {
     const row = await sessionFor(req, res);
     if (!row) return;
-    if (!row.trip) return res.status(400).json({ error: "Answer the trip questions first." });
+    if (!row.trip) return refused(req, res, 400, "Answer the trip questions first.");
     if (row.status !== "started") return res.json({ ok: true });   // sent already: one file, one email
     const b = (req.body ?? {}) as Record<string, unknown>;
     const cabins = [...new Set((Array.isArray(b["cabins"]) ? b["cabins"] : []).map((c) => String(c).trim()).filter((c) => CABIN_RE.test(c)))].slice(0, 24);
@@ -607,6 +619,7 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
       const booked = await opsBook({
         start, minutes: CALL.minutes, title: `Cruise Genie call (phone): ${name}${row.ship_name ? ` (${row.ship_name})` : ""}`,
         description: ["PHONE call: ring the client. They picked this time in the Cruise Genie.", `Client: ${name}`, `Ring: ${phone ?? "no number given"}`, `Email: ${row.email}`,
+          row.lang === "es" ? "Language: Spanish (they used the Spanish page)" : null,
           row.ship_name ? `Ship: ${row.ship_name}${row.sailing ? `, sailing ${row.sailing.start}` : ""}` : null, others ? `All the times they offered: ${others}` : null].filter(Boolean).join("\n"),
         requestId: `genie-${row.id}-${Math.floor(Date.parse(start) / 60_000)}`,
       });
@@ -635,21 +648,14 @@ router.post("/genie/finish", async (req: Request, res: Response) => {
       });
     }
     void sendMail({
-      to: row.email, fromName: "Mark at Still Afloat",
-      subject: "I have your trip. Here is what happens next",
-      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#07183f;max-width:560px">
-<p>Hi ${esc(row.first_name)},</p>
-<p>Your answers came through${row.ship_name ? `, along with ${esc(row.ship_name)}${row.sailing ? ` on ${esc(row.sailing.start)}` : ""}` : ""}. I will go through all of it myself and then get in touch to walk it with you.</p>${callEvent ? `
-<p>I have us down for a phone call on ${esc(callWhenText(callEvent.start, "en"))}${phone ? `. I will ring you at ${esc(phone)}` : ""}.</p>` : ""}
-<p>The fare you saw is the cruise line's advertised price today. Before I give you a final number I check it against the group rates and extras I can get you, so your quote may come back better than what the screen showed.</p>
-<p>Nothing is booked and nothing is owed. If you think of something you forgot to tell me, reply to this email.</p>
-<p>Mark Millham<br>Still Afloat Cruising</p></div>`,
+      to: row.email,
+      ...genieClientEmail({ lang: row.lang, firstName: row.first_name, shipName: row.ship_name, sailingStart: row.sailing?.start ?? null, callStart: callEvent?.start ?? null, phone }),
     });
     logger.info({ id: row.id, ship: row.ship_slug }, "genie: file handed to Mark");
     return res.json({ ok: true });
   } catch (err) {
     logger.error({ err }, "genie/finish failed");
-    return res.status(500).json({ error: "Your answers did not send. Try the button again, or email mark@stillafloatcruising.com." });
+    return refused(req, res, 500, "Your answers did not send. Try the button again, or email mark@stillafloatcruising.com.");
   }
 });
 

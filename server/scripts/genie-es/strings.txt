@@ -1,0 +1,1687 @@
+# strings.txt — the Spanish Cruise Genie's words, beside the English they stand for. Read by build.mjs.
+#
+# House rules for this copy: neutral Latin American Spanish, "tú"; never tells the traveler what they said or
+# asked for; lines, ships and their products keep their English names; the same words as the Concierge de
+# Camarotes wherever both pages ask the same thing. An entry is used top to bottom, so a longer English piece
+# comes before a shorter one it contains.
+
+@@
+<html lang="en">
+==>
+<html lang="es-419">
+@@
+<title>Cruise Genie | Still Afloat</title>
+==>
+<title>Genio de Cruceros | Still Afloat</title>
+@@
+<link rel="canonical" href="https://stillafloatcruising.com/vacation-genie.html">
+==>
+<link rel="canonical" href="https://stillafloatcruising.com/es/vacation-genie.html">
+@@
+content="Answer a few questions and Mark names the ship, the room and the price for your sailing, then calls you to finish the quote. The Still Afloat Cruise Genie."
+==>
+content="Contesta unas preguntas y Mark te dice el barco, el camarote y el precio de tu salida, y luego te llama para terminar la cotización. El Genio de Cruceros de Still Afloat."
+@@
+aria-label="The Still Afloat Cruise Genie"
+==>
+aria-label="El Genio de Cruceros de Still Afloat"
+@@
+<div class="hero-title">Cruise Genie</div>
+==>
+<div class="hero-title">Genio de Cruceros</div>
+@@
+alt="Mark as the Cruise Genie, in a turban with a plume, rising from a lamp on a cruise ship lido deck at sunset"
+==>
+alt="Mark como el Genio de Cruceros, con turbante y pluma, saliendo de una lámpara en la cubierta de la piscina de un crucero al atardecer"
+@@
+Currently searching the following cruise lines
+==>
+Actualmente buscamos en las siguientes navieras
+@@
+&larr; Back</button>
+==>
+&larr; Atrás</button>
+@@
+Cruise smarter. Laugh more.
+==>
+Navega más inteligente. Ríe más.
+@@
+Many sources were pulled to create this list. There is always a possibility we got it wrong. Prices shown are the cruise line's advertised fares and can change; Mark confirms your final quote before anything is booked.
+==>
+Se consultaron muchas fuentes para armar esta lista. Siempre existe la posibilidad de que nos hayamos equivocado. Los precios son las tarifas que anuncia la naviera y pueden cambiar; Mark confirma tu cotización final antes de reservar nada.
+
+# ── the seventeen scenes ──
+@@
+q:"It's a sea day and the ship has posted forty things to do. By dinner you have…"
+==>
+q:"Día de navegación, y el barco anuncia cuarenta actividades. Llega la cena y el balance es…"
+@@
+"Done six of them, and I'm annoyed about the seventh"
+==>
+"Seis hechas, y me duele la séptima"
+@@
+"Done one, and it was a good one"
+==>
+"Una sola, y fue buena"
+@@
+"Read the list, laughed, and gone back to my chair"
+==>
+"Leí la lista, me reí y volví a mi silla"
+@@
+"Never saw the list. I was busy making my own day"
+==>
+"Ni vi la lista. Andaba armando mi propio día"
+@@
+q:"The elevator stops between decks for ten minutes. There are six strangers in it. When the doors open…"
+==>
+q:"El ascensor se detiene diez minutos entre dos cubiertas, con seis desconocidos adentro. Cuando se abren las puertas…"
+@@
+"We have dinner plans together"
+==>
+"Ya quedamos todos para cenar"
+@@
+"I know where every one of them is from"
+==>
+"Ya sé de dónde es cada uno"
+@@
+"I was polite, and I'm taking the stairs from now on"
+==>
+"Fui amable, y de ahora en adelante uso las escaleras"
+@@
+"I never looked up from my phone"
+==>
+"Nunca levanté la vista del teléfono"
+@@
+q:"Day four. You take a wrong turn and find a part of the ship you have never seen. That is…"
+==>
+q:"Cuarto día. Una vuelta equivocada, y aparece una parte del barco que nunca habías visto. Eso es…"
+@@
+"The best part. I want a ship I can't finish in a week"
+==>
+"Lo mejor. Quiero un barco que no se acabe en una semana"
+@@
+"Fine, as long as I can find my way back"
+==>
+"Está bien, mientras encuentre el camino de regreso"
+@@
+"A sign the ship is too big"
+==>
+"Señal de que el barco es demasiado grande"
+@@
+"Impossible. I had her memorized by day two, and I like it that way"
+==>
+"Imposible. Me lo aprendí al segundo día, y así me gusta"
+@@
+q:"The dining room is included. The steakhouse upstairs is $60 a head. You…"
+==>
+q:"El comedor principal está incluido. El restaurante de carnes de arriba cuesta $60 por persona. ¿Qué haces?"
+@@
+"Book it for the first night, and ask what else they've got"
+==>
+"Lo reservo para la primera noche, y pregunto qué más tienen"
+@@
+"Go once, for the occasion"
+==>
+"Voy una vez, por la ocasión"
+@@
+"Skip it. The included dinner is already more than I eat at home"
+==>
+"Paso. La cena incluida ya es más de lo que como en casa"
+@@
+"Couldn't tell you where either one is. I eat by the pool"
+==>
+"No sé dónde queda ninguno de los dos. Yo como junto a la piscina"
+@@
+q:"By the third night, the bartender…"
+==>
+q:"Para la tercera noche, el bartender…"
+@@
+"Has my drink started when he sees me coming"
+==>
+"Empieza a preparar mi trago cuando me ve llegar"
+@@
+"Has told me his life story, and I've told him mine"
+==>
+"Ya me contó su vida, y yo le conté la mía"
+@@
+"Is fast and leaves me alone, which is all I ask"
+==>
+"Es rápido y me deja en paz, que es todo lo que necesito"
+@@
+"Couldn't pick me out. I'm at a different bar every night"
+==>
+"No me reconocería. Cada noche estoy en un bar distinto"
+@@
+q:"Dinner is at 6:15, table 42, every night. Same waiter, same tablemates. Your first feeling is…"
+==>
+q:"La cena es a las 6:15, mesa 42, todas las noches. El mismo mesero, los mismos compañeros de mesa. Lo primero que sientes es…"
+@@
+"Relief. One less thing to decide"
+==>
+"Alivio. Una cosa menos que decidir"
+@@
+"Fine, if the tablemates are any good"
+==>
+"Está bien, si los compañeros de mesa valen la pena"
+@@
+"Trapped"
+==>
+"Claustrofobia"
+@@
+"I'll show up twice. The rest of the week I eat when I'm hungry"
+==>
+"Iré dos veces. El resto de la semana como cuando tengo hambre"
+@@
+q:"Someone hands you $300 that can only be spent aboard. It goes on…"
+==>
+q:"Alguien te regala $300 que solo se pueden gastar a bordo. Se van en…"
+@@
+"One dinner I'll still be talking about in a year"
+==>
+"Una cena de la que seguiré hablando en un año"
+@@
+"The thing with a harness and a waiver"
+==>
+"Eso que lleva arnés y un papel que hay que firmar"
+@@
+"A day somewhere quiet, behind a door the crowd can't open"
+==>
+"Un día en un lugar tranquilo, detrás de una puerta que la multitud no puede abrir"
+@@
+"Nothing yet. First I find out what's already included"
+==>
+"Nada, por ahora. Primero averiguo qué está incluido"
+@@
+q:"The people at the next loungers. What finally makes you get up and move?"
+==>
+q:"Los vecinos de las sillas de al lado. ¿Qué es lo que por fin te hace levantarte y cambiar de lugar?"
+@@
+"They're running a party at ten in the morning"
+==>
+"Tienen una fiesta armada a las diez de la mañana"
+@@
+"They've complained about three things since breakfast"
+==>
+"Llevan tres quejas desde el desayuno"
+@@
+"They've been asleep since nine. It's a vacation, do something"
+==>
+"Duermen desde las nueve. Son vacaciones, hagan algo"
+@@
+"Nothing. I've joined them"
+==>
+"Nada. Ya me uní a ellos"
+@@
+q:"It's midnight and you're hungry. The right answer is…"
+==>
+q:"Es medianoche y hay hambre. La respuesta correcta es…"
+@@
+"Pizza, standing up, no regrets"
+==>
+"Pizza, de pie, sin remordimientos"
+@@
+"Whatever the cooks are eating. I asked"
+==>
+"Lo que estén comiendo los cocineros. Ya pregunté"
+@@
+"A proper sit-down place that's still open"
+==>
+"Un restaurante de verdad, con mesa y mesero, que siga abierto"
+@@
+"I'm asleep at midnight"
+==>
+"A medianoche ya estoy durmiendo"
+@@
+q:"The buffet has two hundred things on it. Your plate is…"
+==>
+q:"El bufé tiene doscientas cosas. En tu plato hay…"
+@@
+"Whatever was closest. I'm due at the pool"
+==>
+"Lo que estaba más cerca. Me esperan en la piscina"
+@@
+"One thing from every country. I'm doing research"
+==>
+"Una cosa de cada país. Estoy investigando"
+@@
+"Empty. I booked a real restaurant instead"
+==>
+"Nada. Mejor reservé en un restaurante de verdad"
+@@
+"The same breakfast I eat at home, and I'm happy"
+==>
+"El mismo desayuno de mi casa, y feliz"
+@@
+q:"The port you came for is cancelled for weather. An hour later you are…"
+==>
+q:"Cancelan por mal tiempo el puerto por el que viniste. Una hora después…"
+@@
+"Over it. A free sea day is a gift"
+==>
+"Ya se me pasó. Un día de navegación gratis es un regalo"
+@@
+"At the desk, asking what they're going to do about it"
+==>
+"Estoy en el mostrador, preguntando qué piensan hacer al respecto"
+@@
+"Rebuilding the day from the ship's schedule"
+==>
+"Estoy rearmando el día con el programa del barco"
+@@
+"In the hot tub with everybody else who's over it"
+==>
+"Estoy en el jacuzzi, con todos los demás a los que ya se les pasó"
+@@
+q:"A cannonball contest breaks out at the pool. Average age: nine. You think…"
+==>
+q:"Se arma un concurso de clavados de bomba en la piscina. Edad promedio: nueve años. Lo primero que piensas es…"
+@@
+"That's the sound of a vacation"
+==>
+"Así suenan las vacaciones"
+@@
+"Cute, from over here"
+==>
+"Qué ternura, desde aquí"
+@@
+"Is there a pool where that can't happen?"
+==>
+"¿Habrá una piscina donde eso no pueda pasar?"
+@@
+"Those are mine, and they're winning"
+==>
+"Esos son los míos, y van ganando"
+@@
+q:"A friend who has sailed this ship gets one sentence of advice. You want it to be…"
+==>
+q:"Un amigo que ya conoce este barco puede darte un solo consejo. Ojalá sea…"
+@@
+"Where to eat, and what to order"
+==>
+"Dónde comer, y qué ordenar"
+@@
+"What not to miss"
+==>
+"Qué no hay que perderse"
+@@
+"Where nobody goes"
+==>
+"A dónde no va nadie"
+@@
+"How not to overpay"
+==>
+"Cómo no pagar de más"
+@@
+q:"The invitation says \"elegant night.\" You…"
+==>
+q:"La invitación dice \"noche elegante\". ¿Cuál es el plan?"
+@@
+"Packed for it months ago"
+==>
+"Tengo la maleta lista para eso desde hace meses"
+@@
+"Put on the one nice shirt and enjoy it"
+==>
+"Me pongo la única camisa buena y la disfruto"
+@@
+"Go find the place that doesn't care what I'm wearing"
+==>
+"Busco el lugar donde no les importa lo que llevo puesto"
+@@
+"Did not come on vacation to wear shoes"
+==>
+"No vine de vacaciones a ponerme zapatos"
+@@
+q:"It's 1 a.m. and you're still up. Where?"
+==>
+q:"Es la 1 a. m. y el sueño no llega. ¿Dónde estás?"
+@@
+"Where the music is. I requested the last song"
+==>
+"Donde está la música. La última canción la escogí yo"
+@@
+"At a piano bar, singing badly with strangers"
+==>
+"En un piano bar, cantando mal con desconocidos"
+@@
+"On an open deck with nobody around"
+==>
+"En una cubierta al aire libre, sin nadie alrededor"
+@@
+"I'm not. I haven't seen 1 a.m. in years and I don't miss it"
+==>
+"En la cama. Hace años que no veo la 1 a. m. y no la extraño"
+@@
+q:"At the airport, somebody is telling their cruise story. Which line makes you jealous?"
+==>
+q:"En el aeropuerto, alguien cuenta su crucero. ¿Qué frase te da envidia?"
+@@
+"The crew knew our names by the second day"
+==>
+"La tripulación se sabía nuestros nombres al segundo día"
+@@
+"We never did the same thing twice"
+==>
+"Nunca hicimos lo mismo dos veces"
+@@
+"It was so quiet we forgot what day it was"
+==>
+"Había tanta calma que se nos olvidó qué día era"
+@@
+"We paid half what you'd think"
+==>
+"Pagamos la mitad de lo que te imaginas"
+@@
+q:"Last night aboard. Which regret would bother you most?"
+==>
+q:"Última noche a bordo. ¿Qué arrepentimiento te pesaría más?"
+@@
+"There was something on this ship I never tried"
+==>
+"Había algo en este barco que nunca probé"
+@@
+"I never got one full day of doing nothing"
+==>
+"Nunca tuve un día completo sin hacer nada"
+@@
+"We ate fine, but nothing I'll remember"
+==>
+"Comimos bien, pero nada que vaya a recordar"
+@@
+"I never really met anybody"
+==>
+"Nunca llegué a conocer a nadie"
+
+# ── the trip and the room: the Concierge de Camarotes' own words ──
+@@
+q:"Where are you dreaming of?"
+==>
+q:"¿Con qué destino sueñas?"
+@@
+["Eastern Caribbean","e_caribbean"],["Western Caribbean","w_caribbean"]
+==>
+["Caribe Oriental","e_caribbean"],["Caribe Occidental","w_caribbean"]
+@@
+["Southern Caribbean","s_caribbean"],["The Bahamas","bahamas"]
+==>
+["Caribe Sur","s_caribbean"],["Las Bahamas","bahamas"]
+@@
+["Alaska","alaska"],["The Mediterranean","mediterranean"]
+==>
+["Alaska","alaska"],["El Mediterráneo","mediterranean"]
+@@
+["Mexican Riviera","mexican_riviera"]
+==>
+["Riviera Mexicana","mexican_riviera"]
+@@
+"Surprise me — anywhere the ship fits"
+==>
+"Sorpréndeme — donde el barco encaje"
+@@
+q:"How does the trip budget work, honestly?"
+==>
+q:"¿Cómo anda el presupuesto del viaje, siendo honestos?"
+@@
+"There's a number, and we respect it"
+==>
+"Hay un número, y lo respetamos"
+@@
+"Comfortable, but every dollar should earn its spot"
+==>
+"Cómodo, pero cada dólar debe ganarse su lugar"
+@@
+"For the right trip, the budget moves"
+==>
+"Por el viaje correcto, el presupuesto se mueve"
+@@
+"The budget is whatever makes it perfect"
+==>
+"El presupuesto es lo que haga falta para que quede perfecto"
+@@
+q:"Does anyone get seasick?"
+==>
+q:"¿Alguien se marea en el barco?"
+@@
+["Yes — keep us steady","yes"],["No, we're fine","no"]
+==>
+["Sí — mantennos estables","yes"],["No, estamos bien","no"]
+@@
+"I can grin and bear it"
+==>
+"Lo aguanto con una sonrisa"
+@@
+q:"How do you picture using your room?"
+==>
+q:"¿Cómo te imaginas usando tu habitación?"
+@@
+["Crash and recharge","crash"],["Wake up to daylight and water","oceanview"]
+==>
+["Para dormir y recargar pilas","crash"],["Despertar con luz de día y mar","oceanview"]
+@@
+["Coffee outside in my pajamas","balcony"],["The room is part of the vacation","suite"]
+==>
+["Café afuera en pijama","balcony"],["La habitación es parte de las vacaciones","suite"]
+@@
+"Honestly, no idea — pick for me"
+==>
+"La verdad, ni idea — elige por mí"
+@@
+q:"What matters most once you're aboard?"
+==>
+q:"¿Qué es lo que más importa ya a bordo?"
+@@
+["Waking up to the ocean","ocean"],["Peace and quiet","quiet"]
+==>
+["Despertar viendo el mar","ocean"],["Paz y tranquilidad","quiet"]
+@@
+["Being near the action","action"],["Room to spread out","space"]
+==>
+["Estar cerca de la acción","action"],["Espacio de sobra","space"]
+@@
+["No reason needed","none"],["Anniversary or honeymoon","anniversary"],["Birthday","birthday"]
+==>
+["No hace falta motivo","none"],["Aniversario o luna de miel","anniversary"],["Cumpleaños","birthday"]
+@@
+["Family get-together","family"],["Retirement","retirement"],["Something else","other"]
+==>
+["Reunión familiar","family"],["Jubilación","retirement"],["Otra cosa","other"]
+@@
+["A long weekend (3 to 5 nights)",3,5],["About a week (6 to 8 nights)",6,8]
+==>
+["Un fin de semana largo (3 a 5 noches)",3,5],["Más o menos una semana (6 a 8 noches)",6,8]
+@@
+["A good long one (9 to 14 nights)",9,14],["Any length (3 to 14 nights)",3,14]
+==>
+["Uno largo, de los buenos (9 a 14 noches)",9,14],["Cualquier duración (3 a 14 noches)",3,14]
+@@
+{e_caribbean:"Eastern Caribbean",w_caribbean:"Western Caribbean",s_caribbean:"Southern Caribbean",
+  bahamas:"The Bahamas",alaska:"Alaska",mediterranean:"The Mediterranean",mexican_riviera:"Mexican Riviera"}
+==>
+{e_caribbean:"el Caribe Oriental",w_caribbean:"el Caribe Occidental",s_caribbean:"el Caribe Sur",
+  bahamas:"las Bahamas",alaska:"Alaska",mediterranean:"el Mediterráneo",mexican_riviera:"la Riviera Mexicana"}
+@@
+const ROOM_WORD = {inside:"Interior",oceanview:"Ocean view",balcony:"Balcony",suite:"Suite",studio:"Studio"};
+==>
+const ROOM_WORD = {inside:"Interior",oceanview:"Vista al mar",balcony:"Balcón",suite:"Suite",studio:"Studio"};
+/* The same rooms inside a sentence: "uno con balcón", "Ver camarotes con balcón". */
+const ROOM_ONE = {inside:"uno interior",oceanview:"uno con vista al mar",balcony:"uno con balcón",suite:"una suite",studio:"un Studio"};
+const ROOM_MANY = {inside:"camarotes interiores",oceanview:"camarotes con vista al mar",balcony:"camarotes con balcón",suite:"suites",studio:"Studios"};
+/* A line's own room categories arrive in English. The plain ones are said in Spanish; a line's product name (The Haven,
+   AquaClass, Infinite Veranda) stays as the line writes it. */
+const CATEGORY_ES = {"balcony":"Balcón","interior":"Interior","inside":"Interior","ocean view":"Vista al mar","oceanview":"Vista al mar",
+  "porthole":"Ojo de buey","veranda":"Veranda","verandah":"Veranda","ocean view balcony":"Balcón con vista al mar","deluxe balcony":"Balcón Deluxe",
+  "spacious balcony":"Balcón amplio","spacious ocean view balcony":"Balcón amplio con vista al mar","premium balcony":"Balcón Premium",
+  "premium deluxe balcony":"Balcón Premium Deluxe","family balcony":"Balcón familiar","extended balcony":"Balcón extendido",
+  "aft-view extended balcony":"Balcón extendido con vista a popa","inward facing balcony":"Balcón con vista al interior del barco",
+  "central park balcony":"Balcón con vista a Central Park","boardwalk balcony":"Balcón con vista al Boardwalk","promenade balcony":"Balcón con vista al Promenade",
+  "promenade view interior":"Interior con vista al Promenade","boardwalk and park view":"Vista al Boardwalk y a Central Park",
+  "deluxe ocean view":"Vista al mar Deluxe","premium oceanview":"Vista al mar Premium","spacious ocean view":"Vista al mar amplia","spacious oceanview":"Vista al mar amplia",
+  "ultra spacious ocean view":"Vista al mar extra amplia","panoramic ocean view":"Vista al mar panorámica","panoramic oceanview":"Vista al mar panorámica",
+  "deluxe ocean view with veranda":"Vista al mar Deluxe con veranda","family suite":"Suite familiar"};
+function catName(c){ return CATEGORY_ES[String(c||"").trim().toLowerCase()]||c; }
+/* Port names arrive in English ("Cozumel, Mexico"). The places with a Spanish name are said in Spanish. */
+const PLACE_ES = {"Glacier Bay National Park":"Parque Nacional Glacier Bay","Denali National Park":"Parque Nacional Denali","Hubbard Glacier":"Glaciar Hubbard",
+  "Endicott Arm & Dawes Glacier":"Endicott Arm y glaciar Dawes","Inside Passage":"Pasaje Interior","Bahamas Carnival private island":"isla privada de Carnival, Bahamas",
+  "Bahamas NCL private island":"isla privada de NCL, Bahamas","Bahamas private island":"isla privada, Bahamas","US Virgin Islands":"Islas Vírgenes de EE. UU.","UK Virgin Islands":"Islas Vírgenes Británicas",
+  "British Virgin Islands":"Islas Vírgenes Británicas","St Thomas Island USVI":"St Thomas","St Croix Island USVI":"St Croix","St John Island USVI":"St John","USVI":"Islas Vírgenes de EE. UU.","BVI":"Islas Vírgenes Británicas","Netherlands Antilles":"Antillas Neerlandesas","Dominican Republic":"República Dominicana","Dominicana":"República Dominicana",
+  "French Polynesia":"Polinesia Francesa","Canary Islands":"Islas Canarias","New Zealand":"Nueva Zelanda","New York":"Nueva York","New Orleans":"Nueva Orleans","Nova Scotia":"Nueva Escocia","Costa Rica":"Costa Rica",
+  "Italy Riviera":"Riviera Italiana","France Riviera":"Riviera Francesa","Mexico Riviera":"Riviera Mexicana","Crete Greece":"Creta, Grecia","Sicily Italy":"Sicilia, Italia","Sardinia Italy":"Cerdeña, Italia",
+  "Italy":"Italia","Spain":"España","Greece":"Grecia","France":"Francia","Mexico":"México","Norway":"Noruega","Turkey":"Turquía","Brazil":"Brasil","England":"Inglaterra","Germany":"Alemania","Sicily":"Sicilia","Sardinia":"Cerdeña",
+  "Croatia":"Croacia","Canada":"Canadá","Hawaii Island":"isla de Hawái","Hawaii":"Hawái","Denmark":"Dinamarca","Martinique":"Martinica","Tunisia":"Túnez","Japan":"Japón","Iceland":"Islandia","Singapore":"Singapur","Bermuda":"Bermudas","Sweden":"Suecia",
+  "Belgium":"Bélgica","Panama":"Panamá","Belize":"Belice","Scotland":"Escocia","Netherlands":"Países Bajos","Korea":"Corea del Sur","Ireland":"Irlanda","Finland":"Finlandia","Curaçao":"Curazao","Curacao":"Curazao","Guadeloupe":"Guadalupe",
+  "Turks and Caicos":"Islas Turcas y Caicos","Turks & Caicos":"Islas Turcas y Caicos","Poland":"Polonia","Thailand":"Tailandia","Lithuania":"Lituania","UAE":"Emiratos Árabes Unidos","Louisiana":"Luisiana",
+  "Rome":"Roma","Florence":"Florencia","Venice":"Venecia","Naples":"Nápoles","Genoa":"Génova","Milan":"Milán","Marseille":"Marsella","Athens":"Atenas","Lisbon":"Lisboa","London":"Londres","Copenhagen":"Copenhague","Stockholm":"Estocolmo","Istanbul":"Estambul",
+  "Fort-de-France":"Fort-de-France","Vancouver Island Canada":"isla de Vancouver, Canadá","Vancouver Island":"isla de Vancouver","Belize City":"Ciudad de Belice","Panama City":"Ciudad de Panamá","Quebec City":"Ciudad de Quebec","New York City":"Nueva York","Ho Chi Minh City":"Ciudad Ho Chi Minh","Nagasaki City":"Nagasaki","Kochi City":"Kochi","Kagoshima City":"Kagoshima","Hiroshima City":"Hiroshima","Taipei City":"Taipéi","Jeju City":"Jeju","Hue City":"Hue","Panama Canal":"Canal de Panamá","Grand Cayman":"Gran Caimán","Cayman Islands":"Islas Caimán","Roatan":"Roatán","South Korea":"Corea del Sur","Northern Ireland":"Irlanda del Norte","South Africa":"Sudáfrica","New Caledonia":"Nueva Caledonia","New Jersey":"Nueva Jersey","Philadelphia":"Filadelfia","Pennsylvania":"Pensilvania","United Kingdom":"Reino Unido","United States":"Estados Unidos","Morocco":"Marruecos","Cyprus":"Chipre","Malaysia":"Malasia","Latvia":"Letonia","Haiti":"Haití","Taiwan China":"Taiwán","Taiwan":"Taiwán","Antarctica":"Antártida","Antarctic Peninsula":"Península Antártica","Drake Passage":"Pasaje de Drake","Strait of Messina":"Estrecho de Mesina","Messina":"Mesina","Amalfi Coast":"Costa Amalfitana","Corsica France":"Córcega, Francia","Corsica":"Córcega","Corfu":"Corfú","Rhodes":"Rodas","Ephesus":"Éfeso","Hamburg":"Hamburgo","Brussels":"Bruselas","Bruges":"Brujas","Dublin":"Dublín","Edinburgh":"Edimburgo","Tangier":"Tánger","Tokyo":"Tokio","Kyoto":"Kioto","Reykjavik":"Reikiavik","Tahiti":"Tahití","Balearic Spain":"Baleares, España","Majorca":"Mallorca","Society Islands":"Islas de la Sociedad","Fiordland National Park":"Parque Nacional Fiordland","Malaga":"Málaga","Cadiz":"Cádiz","Colon":"Colón","Limon":"Limón","Sevilla":"Sevilla","DR":"República Dominicana","Grenadines":"Granadinas","Grenada":"Granada","St. Lucia":"Santa Lucía","St Lucia":"Santa Lucía","Saint Vincent":"San Vicente","Bahamas DCL private island":"isla privada de Disney, Bahamas","Royal Caribbean private island":"isla privada de Royal Caribbean","NCL private island":"isla privada de NCL","Western Australia":"Australia Occidental","South Holland":"Holanda Meridional","North Holland":"Holanda Septentrional","Inter-island":"Entre islas","Bimini Islands":"Bimini","Lake Myvatn":"lago Myvatn"};
+const PLACE_RE = new RegExp("(?<![A-Za-zÀ-ÿ])("+Object.keys(PLACE_ES).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.&]/g,"\\$&")).join("|")+")(?![A-Za-zÀ-ÿ])","g");
+/* "Oahu Island Hawaii" → "Oahu, Hawái"; "Corfu Island, Greece" → "Corfú, Grecia". Two islands are named "… Island". */
+function portName(p){ return String(p||"").replace(PLACE_RE,m=>PLACE_ES[m]).replace(/(?<!Mystery|Willis) Island(?=,|$)/g,"").replace(/(?<!Mystery|Willis) Island(?= [A-ZÁÉÍÓÚ])/g,","); }
+@@
+pic:"a Studio room for one guest", name:"What's a Studio?"
+==>
+pic:"Un camarote Studio para una persona", name:"¿Qué es un Studio?"
+@@
+"Norwegian's room for one. It is small, it has a full-size bed and its own bathroom, and it is priced for one guest, so there is no single supplement on it. Studio guests also get the Studio Lounge, a keycard lounge with coffee and snacks, on most ships that have Studios. There are only so many on a ship and they go early."
+==>
+"El camarote de Norwegian para uno. Es pequeño, tiene cama de tamaño completo y baño propio, y su tarifa es para una sola persona, así que no lleva suplemento individual. En la mayoría de los barcos con Studios, sus huéspedes también tienen el Studio Lounge, un salón con acceso por tarjeta, café y bocadillos. Hay pocos por barco y se van temprano."
+@@
+{ match:/infinite/i, type:"infinite_veranda", pic:"an Infinite Veranda room with the window lowered and the sea beyond", name:"What's an Infinite Veranda?"
+==>
+{ match:/infinite/i, type:"infinite_veranda", pic:"Un camarote Infinite Veranda con la ventana abajo y el mar al fondo", name:"¿Qué es un Infinite Veranda?"
+@@
+"Celebrity's twist on a balcony: the whole room IS the veranda. The window's top half slides down and your sitting area becomes open-air. You get more indoor space out of it — but there's no separate outdoor chair zone, and people either love that or miss a true balcony."
+==>
+"La versión de Celebrity del balcón: la habitación entera ES la veranda. La mitad superior de la ventana baja y tu área de estar queda al aire libre. Ganas espacio interior — pero no hay una zona aparte con sillas afuera, y la gente o lo ama o extraña un balcón de verdad."
+@@
+{ match:/balcony|veranda/i, type:"balcony", pic:"a balcony room, showing the balcony and the view", name:"What's a balcony cabin?"
+==>
+{ match:/balcony|veranda|balc[oó]n/i, type:"balcony", pic:"Un camarote con balcón, con el balcón y la vista", name:"¿Qué es un camarote con balcón?"
+@@
+"Your own private outdoor space — a glass door, a couple of chairs, and the ocean. Morning coffee out there is the thing people can't give up once they've had it. And it's the one deck chair on the ship nobody can claim with a towel."
+==>
+"Tu propio espacio privado al aire libre — una puerta de vidrio, un par de sillas y el mar. El café de la mañana ahí afuera es lo que nadie quiere soltar después de probarlo. Y es la única silla del barco que nadie puede apartar con una toalla."
+@@
+{ match:/ocean\s?view|oceanview|window/i, type:"oceanview", pic:"an ocean view room, showing the window and the sea", name:"What's an ocean view?"
+==>
+{ match:/ocean\s?view|oceanview|window|vista al mar/i, type:"oceanview", pic:"Un camarote con vista al mar, con la ventana y el mar", name:"¿Qué es un camarote con vista al mar?"
+@@
+"A real window to the sea — daylight and a view of where you are, without an outdoor space. You see the ocean; you just don't sit outside in it."
+==>
+"Una ventana de verdad al mar — luz de día y vista de dónde estás, sin espacio al aire libre. Ves el mar; solo que no te sientas afuera con él."
+@@
+pic:"an interior room, showing the beds and the full room", name:"What's an interior cabin?"
+==>
+pic:"Un camarote interior, con las camas y la habitación completa", name:"¿Qué es un camarote interior?"
+@@
+"A room with no window. It is the lowest fare on the ship, it is dark enough to sleep until noon, and you are only in it to sleep and change. The money you save goes on the trip."
+==>
+"Un camarote sin ventana. Es la tarifa más baja del barco, está tan oscuro que se puede dormir hasta el mediodía, y solo se usa para dormir y cambiarse. El dinero que se ahorra se va al viaje."
+@@
+pic:"a suite, showing the living area and the large balcony", name:"What's a suite?"
+==>
+pic:"Una suite, con la sala y el balcón grande", name:"¿Qué es una suite?"
+@@
+"More space, and usually more perks — priority lines, better service, sometimes access to areas of the ship regular cabins don't get."
+==>
+"Más espacio, y por lo general más privilegios — filas prioritarias, mejor servicio, a veces acceso a áreas del barco que los demás camarotes no tienen."
+@@
+"All prices are subject to change until booking."
+==>
+"Todos los precios pueden cambiar hasta el momento de reservar."
+@@
+toLocaleDateString("en-US",{weekday:"short",month:"long",day:"numeric",year:"numeric",timeZone:"UTC"})
+==>
+toLocaleDateString("es-US",{weekday:"short",month:"long",day:"numeric",year:"numeric",timeZone:"UTC"})
+@@
+/* A fare with no figure, on every card (ship card, sailing list, price card, room card): the server's own
+   words for it (lib/genie-pricing.ts fareSaid: "Sold Out." or "This price is currently unavailable."),
+==>
+/* A fare with no figure, on every card (ship card, sailing list, price card, room card): the server's own
+   words for it (lib/genie-pricing.ts fareSaid, in Spanish),
+@@
+const NO_FARE_NEXT="I'll check what I can get.";
+==>
+const NO_FARE_NEXT="Yo veo qué puedo conseguir.";
+@@
+return f&&f.forOne?"for one guest":(f&&f.basis==="room"?"for two":"per person");
+==>
+return f&&f.forOne?"para una persona":(f&&f.basis==="room"?"para dos":"por persona");
+@@
+return f&&f.forOne?"single supplement, taxes and fees included":"taxes and fees included";
+==>
+return f&&f.forOne?"Suplemento individual, impuestos y cargos incluidos":"impuestos y cargos incluidos";
+@@
+||"This price is currently unavailable."
+==>
+||"Este precio no está disponible por ahora."
+@@
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+==>
+const MONTHS=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+@@
+/* "2027-05-01" -> "05/01/2027", the way the typed box shows it. */
+function usDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?`${m[2]}/${m[3]}/${m[1]}`:""; }
+/* A typed date -> "2027-05-01", or "" when it is not a real day. Month first: 5/1/2027, 05-01-27, 5.1.2027;
+   also 2027-05-01 and "May 1, 2027". */
+==>
+/* "2027-05-01" -> "01/05/2027", day first, the way the typed box shows it. */
+function usDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?`${m[3]}/${m[2]}/${m[1]}`:""; }
+/* A typed date -> "2027-05-01", or "" when it is not a real day. Day first: 1/5/2027, 01-05-27, 1.5.2027; a second
+   number over 12 can only be the day, so 5/21/2027 is read as May 21. Also 2027-05-01 and "1 de mayo de 2027".
+   The line under the boxes always spells the dates out in words. */
+@@
+m=+x[1]; d=+x[2]; y=+x[3]; if(y<100) y+=2000; }
+==>
+d=+x[1]; m=+x[2]; y=+x[3]; if(y<100) y+=2000; if(m>12&&d<=12){ const k=d; d=m; m=k; } }
+@@
+(x=/^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})$/.exec(s))){ m=MONTHS.findIndex(n=>n.toLowerCase().startsWith(x[1].toLowerCase().slice(0,3)))+1; d=+x[2]; y=+x[3]; }
+==>
+(x=/^(\d{1,2})(?: de)? ([A-Za-z]{3,10})\.?,?(?: del?)? (\d{4})$/.exec(s))){ m=MONTHS.findIndex(n=>n.startsWith(x[2].toLowerCase().slice(0,3)))+1; d=+x[1]; y=+x[3]; }
+
+# ── plumbing: every step says it is the Spanish page, so an answer or an error comes back in Spanish ──
+@@
+JSON.stringify(Object.assign({session:this.session,key:this.key},body||{}))
+==>
+JSON.stringify(Object.assign({session:this.session,key:this.key,lang:LANG},body||{}))
+@@
+"Something broke on my end. Try that again."
+==>
+"Algo falló de mi lado. Intenta otra vez."
+@@
+`<p class="quiet">Questions? <a class="vg-talk" href="#" onclick="VG.popContact();return false">Contact me</a>.</p>`
+==>
+`<p class="quiet">¿Preguntas? <a class="vg-talk" href="#" onclick="VG.popContact();return false">Contáctame</a>.</p>`
+@@
+{sitekey:this.tsKey,callback:
+==>
+{sitekey:this.tsKey,language:"es",callback:
+@@
+<h1>Tell me how you vacation.<br>I'll name the ship, the room and the price.</h1>
+==>
+<h1>Cuéntame cómo son tus vacaciones.<br>Yo te digo el barco, el camarote y el precio.</h1>
+@@
+A few questions about <b>your trip</b>, a few about <b>you</b>, and I'll show you the
+        ship I'd put you on, the cabins I'd book myself, and what that sailing costs today. Then it comes to
+        me. I go through it, call you, and finish the quote. You don't book a thing until we've talked.
+==>
+Unas preguntas sobre <b>tu viaje</b>, otras sobre <b>ti</b>, y te muestro el barco en el que yo te
+        embarcaría, los camarotes que yo mismo reservaría y lo que cuesta hoy esa salida. Después todo llega a
+        mí. Lo reviso, te llamo y termino la cotización. No se reserva nada hasta que hayamos hablado.
+@@
+It takes a few minutes. The wrong ship or the wrong room is an expensive mistake, and these few minutes are the cheapest way I know to avoid it.
+==>
+Toma unos minutos. El barco equivocado o el camarote equivocado es un error caro, y estos minutos son la forma menos costosa que conozco de evitarlo.
+@@
+Start my vacation &rarr;
+==>
+Empezar mis vacaciones &rarr;
+@@
+Still Afloat Cruising — your independent travel advisor
+==>
+Still Afloat Cruising — tu asesor de viajes independiente
+
+# The small line above this heading was dropped from the English page on Mark's word; it is never put into Spanish.
+@@ any
+      <p class="re-progress">Now, who am I talking to?</p>
+
+==>
+
+@@
+<h2 class="q">Where do I send your results?</h2>
+==>
+<h2 class="q">¿A dónde te envío los resultados?</h2>
+@@
+Your email is how I follow up with your quote. I don't share it and I don't sell it.
+==>
+Tu correo es la forma en que te doy seguimiento con la cotización. No lo comparto y no lo vendo.
+@@
+for="gFirst">First name</label>
+==>
+for="gFirst">Nombre</label>
+@@
+for="gLast">Last name</label>
+==>
+for="gLast">Apellido</label>
+@@
+for="gEmail">Email</label>
+==>
+for="gEmail">Correo electrónico</label>
+@@
+for="gPhone">Phone (optional)</label>
+==>
+for="gPhone">Teléfono (opcional)</label>
+@@
+Let's go &rarr;
+==>
+Vamos &rarr;
+@@
+"Add your first name."
+==>
+"Falta tu nombre."
+@@
+"Add your last name."
+==>
+"Falta tu apellido."
+@@
+"That email address does not look right. Check it and try again."
+==>
+"Ese correo no parece correcto. Revísalo e intenta de nuevo."
+@@
+"Tick the spam check box above, then press the button again."
+==>
+"Marca la casilla contra spam de arriba y presiona el botón otra vez."
+
+# ── the trip ──
+@@
+Your trip · who</p>
+==>
+Tu viaje · quiénes</p>
+@@
+Who's going?
+==>
+¿Quiénes van?
+@@
+Adults (18 and up)
+==>
+Adultos (18 años o más)
+@@
+Children (17 and under)
+==>
+Niños (17 años o menos)
+@@
+Rooms needed
+==>
+Camarotes que necesitas
+@@
+yes" onclick="VG.whoGo()">Next &rarr;
+==>
+yes" onclick="VG.whoGo()">Siguiente &rarr;
+@@
+<option value="">Age…</option>
+==>
+<option value="">Edad…</option>
+@@
+"Under 1"
+==>
+"Menos de 1"
+@@
+aria-label="Age of child ${i+1}"
+==>
+aria-label="Edad del niño ${i+1}"
+@@
+Each child's age on the sailing date
+==>
+Edad de cada niño en la fecha de salida
+@@
+"Pick an age for each child. The cruise line prices children by age."
+==>
+"Elige la edad de cada niño. La naviera les cobra según la edad."
+@@
+"Every room needs at least one adult in it. Lower the rooms or add an adult."
+==>
+"Cada camarote necesita al menos un adulto. Baja el número de camarotes o agrega un adulto."
+@@
+"That is more than five people to a room. Add a room."
+==>
+"Son más de cinco personas por camarote. Agrega un camarote."
+@@
+Your trip · when</p>
+==>
+Tu viaje · cuándo</p>
+@@
+When could you sail?
+==>
+¿Cuándo podrías zarpar?
+@@
+The first and last day you could leave. Tap the calendar, or type them in.
+==>
+El primer y el último día en que podrías salir. Toca el calendario, o escribe las fechas.
+@@
+Departure dates
+==>
+Fechas de salida
+@@
+aria-label="Pick the dates on a calendar" title="Pick the dates on a calendar"
+==>
+aria-label="Elegir las fechas en un calendario" title="Elegir las fechas en un calendario"
+@@ 2
+placeholder="mm/dd/yyyy"
+==>
+placeholder="dd/mm/aaaa"
+@@
+aria-label="The first day you could leave"
+==>
+aria-label="El primer día en que podrías salir"
+@@
+aria-label="The last day you could leave"
+==>
+aria-label="El último día en que podrías salir"
+@@
+How long a trip?
+==>
+¿Cuánto debe durar?
+@@
+onclick="VG.whenGo()">Next &rarr;
+==>
+onclick="VG.whenGo()">Siguiente &rarr;
+@@
+aria-label="Pick the dates you could leave"
+==>
+aria-label="Elige las fechas en que podrías salir"
+@@
+onclick="VG.calClose()">Use these dates</button>
+==>
+onclick="VG.calClose()">Usar estas fechas</button>
+@@
+`First day: ${longDate(c.from)}. Tap the last day you could leave.`
+==>
+`Primer día: ${longDate(c.from)}. Toca el último día en que podrías salir.`
+@@
+`Tap a new first day. Your last day stays ${longDate(c.to)}.`
+==>
+`Toca un nuevo primer día. El último sigue siendo ${longDate(c.to)}.`
+@@
+"Tap the first day you could leave, then the last."
+==>
+"Toca el primer día en que podrías salir, y después el último."
+@@
+`First day: ${longDate(c.from)}. Now tap the last day you could leave.`
+==>
+`Primer día: ${longDate(c.from)}. Ahora toca el último día en que podrías salir.`
+@@
+`${longDate(c.from)} to ${longDate(c.to)}. Tap any day to start over.`
+==>
+`Del ${longDate(c.from)} al ${longDate(c.to)}. Toca cualquier día para empezar de nuevo.`
+@@
+c.from&&c.to?"Use these dates":"Close"
+==>
+c.from&&c.to?"Usar estas fechas":"Cerrar"
+@@
+`${longDate(c.from)} to ${longDate(c.to)}`:"";
+==>
+`Del ${longDate(c.from)} al ${longDate(c.to)}`:"";
+@@
+["Su","Mo","Tu","We","Th","Fr","Sa"]
+==>
+["Do","Lu","Ma","Mi","Ju","Vi","Sa"]
+@@
+aria-label="Earlier months">&larr; Earlier</button>
+==>
+aria-label="Meses anteriores">&larr; Antes</button>
+@@
+aria-label="Later months">Later &rarr;</button>
+==>
+aria-label="Meses siguientes">Después &rarr;</button>
+@@ 2
+"I could not read that date. Type it like 05/01/2027, or tap a day on the calendar."
+==>
+"No pude leer esa fecha. Escríbela así: 01/05/2027 (día/mes/año), o toca un día en el calendario."
+@@
+"That day has already passed. Pick a later one."
+==>
+"Ese día ya pasó. Elige uno más adelante."
+@@
+"Pick the first and last day you could leave."
+==>
+"Elige el primer y el último día en que podrías salir."
+@@
+"The first day you could leave has already passed. Pick a later one."
+==>
+"El primer día elegido ya pasó. Elige uno más adelante."
+@@
+"The last day you could leave is before the first. Swap them."
+==>
+"El último día quedó antes que el primero. Intercámbialos."
+@@
+Your trip · ${i+1} of ${TRIP_QS.length}
+==>
+Tu viaje · ${i+1} de ${TRIP_QS.length}
+@@
+Your trip · last few</p>
+==>
+Tu viaje · lo último</p>
+@@
+Anything I should know?
+==>
+¿Algo que deba saber?
+@@
+ This is our first cruise</label>
+==>
+ Este es nuestro primer crucero</label>
+@@
+ Someone needs an accessible room or short walks</label>
+==>
+ Alguien necesita un camarote accesible o caminar poco</label>
+@@
+Celebrating anything?
+==>
+¿Celebran algo?
+@@
+Anything else (optional)
+==>
+Algo más (opcional)
+@@
+placeholder="A port you have to see, a ship a friend raved about, a hard budget number…"
+==>
+placeholder="Un puerto que no puede faltar, un barco del que un amigo habla maravillas, un presupuesto con tope…"
+@@
+Now, about you &rarr;
+==>
+Ahora, sobre ti &rarr;
+@@
+Getting to know you · ${i+1} of ${total}
+==>
+Conociéndote · ${i+1} de ${total}
+
+# ── the ship ──
+@@
+this.busy("The reveal","Checking my notes against your answers…");
+==>
+this.busy("El veredicto","Comparando mis notas con tus respuestas…");
+@@
+this.busy("The reveal","Pricing your ships in your dates…");
+==>
+this.busy("El veredicto","Buscando el precio de tus barcos en tus fechas…");
+@@ 8
+<p class="re-progress">The reveal</p>
+==>
+<p class="re-progress">El veredicto</p>
+@@ 3
+That didn't go through.
+==>
+Eso no se pudo completar.
+@@ 3
+">Try again</button>
+==>
+">Intentar de nuevo</button>
+@@ 2
+Send me what's important to you.
+==>
+Envíame lo que es importante para ti.
+@@ 2
+I'll finish it by hand and call you with the quote.
+==>
+Yo lo termino a mano y te llamo con la cotización.
+@@ 4
+Send this to Mark &rarr;
+==>
+Enviárselo a Mark &rarr;
+@@ 2
+` to ${REGION_NAMES[t.destination]||"there"}`
+==>
+` hacia ${REGION_NAMES[t.destination]||"ese destino"}`
+@@ 2
+Nothing sails that window.
+==>
+No hay salidas en esas fechas.
+@@ 2
+I have no ship${where} between ${longDate(t.earliest)} and ${longDate(t.latest)} at that length. Go back and widen the dates, change the length, or pick another destination. Or send me your answers and I'll look by hand.
+==>
+No tengo ningún barco${where} entre el ${longDate(t.earliest)} y el ${longDate(t.latest)} con esa duración. Regresa y amplía las fechas, cambia la duración o elige otro destino. O envíame tus respuestas y yo lo busco a mano.
+@@ 2
+I'd rather get this right than guess.
+==>
+Prefiero hacerlo bien que adivinar.
+@@ 2
+Nothing lined up cleanly on my end. Send me your answers and I'll match your ship by hand.
+==>
+Nada encajó del todo de mi lado. Envíame tus respuestas y yo encuentro tu barco a mano.
+@@ 2
+["Best fit for you","Second-best fit for you"]
+==>
+["El que mejor va contigo","El segundo que mejor va contigo"]
+@@ 2
+"Two ships I'd put you on.":"The ship I'd put you on."
+==>
+"Dos barcos en los que yo te embarcaría.":"El barco en el que yo te embarcaría."
+@@ 2
+They are in order of how well they fit your answers, best fit first. The score on each card is our Conga Line rating of the ship as a whole, so the best fit for you is not always the highest score.
+==>
+Están en orden: primero, el que mejor va contigo. La calificación de cada tarjeta es nuestra Conga Line del barco en general, así que el mejor para ti no siempre es el de la calificación más alta.
+@@
+Next: the room I'd put you in, and what each ship costs in your dates. All I need first is where to send it.
+==>
+Lo que sigue: el camarote que yo te daría y lo que cuesta cada barco en tus fechas. Solo me falta saber a dónde enviarlo.
+@@
+More below. Scroll, or drag the bar.
+==>
+Hay más abajo. Desplázate, o arrastra la barra.
+@@
+fetch(`/api/ships/${encodeURIComponent(s.slug)}/rating`)
+==>
+fetch(`/api/ships/${encodeURIComponent(s.slug)}/rating?lang=es`)
+@@
+A step up: ${s.nextLevel.name}
+==>
+Un escalón arriba: ${s.nextLevel.name}
+@@
+<p class="vg-worth">Worth a look</p>
+==>
+<p class="vg-worth">Vale la pena verlo</p>
+@@
+Read our review of her
+==>
+Leer nuestra reseña
+@@
+Why she fits you</span>
+==>
+Por qué va contigo</span>
+@@
+<b>Where she is not an exact match:</b>
+==>
+<b>En qué no coincide del todo:</b>
+@@
+<span>Her room and price</span><em>next step</em>
+==>
+<span>Su camarote y su precio</span><em>siguiente paso</em>
+@@
+Show me the price &rarr;
+==>
+Ver el precio &rarr;
+@@
+Show me her sailings &rarr;
+==>
+Ver sus salidas &rarr;
+@@
+Our Conga Line rating — how many join the dance
+==>
+Nuestra calificación Conga Line — cuántos se unen al baile
+@@
+Why this ship</span>
+==>
+Por qué este barco</span>
+@@
+The trade-off</span>
+==>
+Lo que se sacrifica</span>
+@@
+Salty Mark says</span>
+==>
+Salty Mark dice</span>
+
+# ── her sailings ──
+@@
+this.busy("Your sailing",`Reading ${esc(this.shipPick.ship)}'s schedule…`);
+==>
+this.busy("Tu salida",`Leyendo el calendario del ${esc(this.shipPick.ship)}…`);
+@@
+<p class="re-progress">Your sailing</p>
+==>
+<p class="re-progress">Tu salida</p>
+@@ 2
+<p class="re-progress">Your sailing · 
+==>
+<p class="re-progress">Tu salida · 
+@@
+I don't see her leaving in your dates.
+==>
+No lo veo zarpar en tus fechas.
+@@
+Nothing on my schedule for ${esc(s.ship)} between ${longDate(t.earliest)} and ${longDate(t.latest)} at that length.
+        Press Back to try the other ship, or send this to me and I'll find the sailing by hand. The lines add dates I may not have yet.
+==>
+No hay nada en mi calendario para el ${esc(s.ship)} entre el ${longDate(t.earliest)} y el ${longDate(t.latest)} con esa duración.
+        Presiona Atrás para probar el otro barco, o envíame esto y yo busco la salida a mano. Las navieras agregan fechas que quizá todavía no tengo.
+@@
+` · ${x.nights} nights`
+==>
+` · ${x.nights} noches`
+@@ 2
+x.ports.map(esc).join(" · ")
+==>
+x.ports.map(portName).map(esc).join(" · ")
+@@
+${ROOM_WORD[x.priceType]||"Interior"} from</span>
+==>
+${ROOM_WORD[x.priceType]||"Interior"} desde</span>
+@@
+Pick the one that fits your calendar.
+==>
+Elige la que va con tu calendario.
+
+# ── the fare ──
+@@
+this.busy("Your price","Asking what that sailing costs today…");
+==>
+this.busy("Tu precio","Preguntando cuánto cuesta hoy esa salida…");
+@@
+" (first two guests)"
+==>
+" (los dos primeros huéspedes)"
+@@
+const tax="taxes and fees included";
+==>
+const tax="impuestos y cargos incluidos";
+@@
+{lead:"for one guest alone in the room", rest:`single supplement, ${tax}`}
+==>
+{lead:"para una persona sola en el camarote", rest:`suplemento individual, ${tax}`}
+@@
+{lead:"for one guest alone in the room", rest:`single supplement, ${tax}. Figured as this line's whole room for two${fa.basis==="room"?"":` (${money(fa.price)} per person)`}.`}
+==>
+{lead:"para una persona sola en el camarote", rest:`suplemento individual, ${tax}. Calculado como el camarote completo para dos de esta naviera${fa.basis==="room"?"":` (${money(fa.price)} por persona)`}.`}
+@@ 2
+{lead:"for one guest", rest:tax}
+==>
+{lead:"para una persona", rest:tax}
+@@
+{lead:"per person", rest:`${money(fa.price*2)} for both of you${extra}, ${tax}`}
+==>
+{lead:"por persona", rest:`${money(fa.price*2)} para los dos${extra}, ${tax}`}
+@@
+{lead:`for both of you${extra}`, rest:`${money(Math.round(fa.price/2))} per person, ${tax}`}
+==>
+{lead:`para los dos${extra}`, rest:`${money(Math.round(fa.price/2))} por persona, ${tax}`}
+@@
+`The line's advertised price, ${tax}. I'll confirm on the call whether it is per person.`
+==>
+`El precio que anuncia la naviera, ${tax}. En la llamada te confirmo si es por persona.`
+@@
+` On her, ${ROOM_WORD[ty].toLowerCase()} rooms in your dates start at <b>${money(f.price)} ${basisWords(f)}</b>, ${taxWords(f)}.`
+==>
+` En este barco, en tus fechas, los hay desde <b>${money(f.price)} ${basisWords(f)}</b>, ${taxWords(f)}.`
+@@
+<b>The room I'd put you in: ${/^[aeiou]/i.test(ROOM_WORD[ty])?"an":"a"} ${ROOM_WORD[ty].toLowerCase()}.</b>
+==>
+<b>El camarote que yo te daría: ${ROOM_ONE[ty]}.</b>
+@@
+const ports=(i.ports||[]).map(esc).join(" · ");
+==>
+const ports=(i.ports||[]).map(portName).map(esc).join(" · ");
+@@
+Her itinerary</span>
+==>
+Su itinerario</span>
+@@
+<b>${longDate(i.start)}${i.nights?`, ${i.nights} nights`:""}</b>
+==>
+<b>${longDate(i.start)}${i.nights?`, ${i.nights} noches`:""}</b>
+@@
+${i.more===1?"One more sailing":`${i.more} more sailings`} in your dates. They are all on the next screen.
+==>
+${i.more===1?"Hay una salida más":`Hay ${i.more} salidas más`} en tus fechas. Están todas en la siguiente pantalla.
+@@
+<span>${w} from</span>
+==>
+<span>${w} desde</span>
+@@
+<b>The room I'd put you in: ${/^[aeiou]/i.test(w)?"an":"a"} ${w.toLowerCase()}.</b>
+==>
+<b>El camarote que yo te daría: ${ROOM_ONE[ty]}.</b>
+@@
+` on deck${st.decks.length===1?"":"s"} ${st.decks.join(", ").replace(/, ([^,]*)$/," and $1")}`
+==>
+` en ${st.decks.length===1?"la cubierta":"las cubiertas"} ${st.decks.join(", ").replace(/, ([^,]*)$/," y $1")}`
+@@
+a room for one</em>
+==>
+un camarote para uno</em>
+@@
+"for one guest. No single supplement, taxes and fees included. ":"Built and priced for one guest, with no single supplement. I'll get today's price. "
+==>
+"para una persona. Sin suplemento individual, impuestos y cargos incluidos. ":"Hecho para una sola persona, con tarifa para una y sin suplemento individual. Yo consigo el precio de hoy. "
+@@
+This ship has ${st.rooms} Studios${decks}.
+==>
+Este barco tiene ${st.rooms} Studios${decks}.
+@@
+"Send me a Studio":"Have me check on Studio rooms"
+==>
+"Quiero un Studio":"Que Mark consulte los Studios"
+@@
+These fares are for one guest alone in the room. Cruise lines price a room for two, so one guest pays a single supplement, and it is already in these figures.
+==>
+Estas tarifas son para una persona sola en el camarote. Las navieras calculan cada camarote para dos, así que quien viaja solo paga un suplemento individual, y ya está dentro de estas cifras.
+@@
+These fares are for one guest alone in the room. Cruise lines price a room for two, so one guest pays a single supplement. This line publishes its fare for two only, so I figured each one as the whole room for two, and I check it against the line before I quote.
+==>
+Estas tarifas son para una persona sola en el camarote. Las navieras calculan cada camarote para dos, así que quien viaja solo paga un suplemento individual. Esta naviera solo publica su tarifa para dos, así que calculé cada una como el camarote completo para dos, y la confirmo con la naviera antes de cotizar.
+@@ 2
+my pick for this trip</em>
+==>
+mi elección para este viaje</em>
+@@
+>Have me check on ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;
+==>
+>Que Mark consulte ${ROOM_MANY[fa.type]} &rarr;
+@@
+>Show me ${ROOM_WORD[fa.type].toLowerCase()} rooms &rarr;
+==>
+>Ver ${ROOM_MANY[fa.type]} &rarr;
+@@
+These are the fares for two in a room. You have more than two in a room, so I'll price the extra guests for you. Third and fourth guests usually cost a good deal less.
+==>
+Estas son las tarifas para dos en un camarote. Como van más de dos por camarote, yo calculo el precio de los demás. El tercer y el cuarto huésped suelen costar bastante menos.
+@@
+That is the cruise line's own advertised price today, and it moves. Before I quote you I check it
+        against the group rates and extras I can get that the public price doesn't show.
+==>
+Ese es el precio que la naviera anuncia hoy, y se mueve. Antes de cotizarte lo comparo con las tarifas
+        de grupo y los extras que puedo conseguir y que el precio público no muestra.
+@@
+I'll price this sailing by hand and send it with your quote.
+        You lose nothing by going on. Pick your room and send it over.
+==>
+Yo calculo el precio de esta salida a mano y te lo mando con la cotización.
+        No pierdes nada con seguir. Elige tu camarote y envíamelo.
+@@
+>Show me ${ROOM_WORD[ty].toLowerCase()} rooms &rarr;
+==>
+>Ver ${ROOM_MANY[ty]} &rarr;
+@@
+Now show me the rooms &rarr;
+==>
+Ahora, los camarotes &rarr;
+@@
+Your price · 
+==>
+Tu precio · 
+@@
+<h2 class="q">${longDate(x.start)}${x.nights?`, ${x.nights} nights`:""}</h2>
+==>
+<h2 class="q">${longDate(x.start)}${x.nights?`, ${x.nights} noches`:""}</h2>
+
+# ── the rooms ──
+@@
+this.busy("Your rooms",`Reading the deck plans for ${esc(s.ship)}…`,"Checking every cabin on that hull against what's important to you.");
+==>
+this.busy("Tus camarotes",`Leyendo los planos de cubierta del ${esc(s.ship)}…`,"Revisando cada camarote del barco frente a lo que es importante para ti.");
+@@
+motion:!!t.seasick,onlyShown:true})
+==>
+motion:!!t.seasick,onlyShown:true,lang:LANG})
+@@
+<p class="re-progress">Your rooms</p>
+==>
+<p class="re-progress">Tus camarotes</p>
+@@
+This one needs the human touch.
+==>
+Este necesita el toque humano.
+@@
+`I don't have room-by-room picks for ${esc(s.ship)} yet. Send this over and I'll choose your cabin by hand.`
+==>
+`Todavía no tengo recomendaciones camarote por camarote para el ${esc(s.ship)}. Envíame esto y yo elijo tu camarote a mano.`
+@@
+/* The line's own name for the room only when it says more than the tag does ("Infinite Veranda"). */
+      const own=f.category&&f.category.trim().toLowerCase()!==ROOM_WORD[type].toLowerCase()?f.category:null;
+==>
+/* The line's own name for the room only when it says more than the tag does ("Infinite Veranda"). */
+      const own=f.category&&catName(f.category).toLowerCase()!==ROOM_WORD[type].toLowerCase()?catName(f.category):null;
+@@
+[`Cabin ${p.cabin}`,f.deck?`Deck ${f.deck}`:null,own]
+==>
+[`Camarote ${p.cabin}`,f.deck?`Cubierta ${f.deck}`:null,own]
+@@
+<p class="vg-cabin">Cabin ${p.cabin}${f.deck?` · Deck ${f.deck}`:""}</p>
+==>
+<p class="vg-cabin">Camarote ${p.cabin}${f.deck?` · Cubierta ${f.deck}`:""}</p>
+@@
+>Read more</button>
+==>
+>Leer más</button>
+@@
+>See it on the deck plan</button>
+==>
+>Verlo en el plano de la cubierta</button>
+@@
+'✓ Picked':'Pick this room'
+==>
+'✓ Elegido':'Elegir este camarote'
+@@ 2
+Show me more choices &rarr;
+==>
+Ver más opciones &rarr;
+@@
+[sf.deck?`Deck ${sf.deck}`:null,sf.section||null,sf.category||null,sf.view||null]
+==>
+[sf.deck?`Cubierta ${sf.deck}`:null,sf.category?catName(sf.category):null]
+@@
+<span class="chip chip-num">Cabin ${x.cabin||x.area||""}</span>
+==>
+<span class="chip chip-num">Camarote ${x.cabin||x.area||""}</span>
+@@
+<p class="re-progress">Your rooms · 
+==>
+<p class="re-progress">Tus camarotes · 
+@@
+The rooms I'd go after.
+==>
+Los camarotes que yo buscaría.
+@@ 2
+I check what's open before I quote. If your pick is gone, I'll find its twin.
+==>
+Reviso qué está disponible antes de cotizar. Si tu favorito ya no está, busco su gemelo.
+@@
+You need ${rooms} rooms. Pick the ones you like and I'll keep you close together.
+==>
+Son ${rooms} camarotes. Elige los que te gusten y yo los mantengo cerca uno del otro.
+@@
+`${this.picked.size} room${this.picked.size>1?"s":""} picked.`:"Not sure which? Leave it to me."
+==>
+`${this.picked.size} camarote${this.picked.size>1?"s elegidos":" elegido"}.`:"¿No sabes cuál? Déjamelo a mí."
+@@
+ Send it over. I'll check the room is open, the price and the itinerary, then call you with the final quote.
+==>
+ Envíamelo. Reviso la disponibilidad del camarote, el precio y el itinerario, y te llamo con la cotización final.
+@@ 2
+Rooms I'd skip, and why
+==>
+Camarotes que yo evitaría, y por qué
+@@
+aria-label="Close" onclick
+==>
+aria-label="Cerrar" onclick
+@@
+<h3>Talk to Mark</h3><p>Pick whichever is easier. Either way you get me, not a call center.</p>
+==>
+<h3>Habla con Mark</h3><p>Elige lo que te quede más fácil. De las dos formas te atiendo yo, no un centro de llamadas.</p>
+@@
+<b>Email me</b>
+==>
+<b>Escríbeme</b>
+@@
+<b>Call me</b>
+==>
+<b>Llámame</b>
+@@
+alt="${esc(p.alt)}"
+==>
+alt="${esc(c.pic)}"
+@@
+<figcaption>${esc(p.credit)}</figcaption>
+==>
+<figcaption>${esc(p.credit.replace(/^Example room:/,"Camarote de ejemplo:"))}</figcaption>
+@@
+<h3>Cabin ${p.cabin}${f.deck?` · Deck ${f.deck}`:""}</h3>
+==>
+<h3>Camarote ${p.cabin}${f.deck?` · Cubierta ${f.deck}`:""}</h3>
+@@
+<b>Cabin ${x.cabin||x.area||""}${sf.deck?` · Deck ${sf.deck}`:""}${sf.category?` · ${sf.category}`:""}</b>
+==>
+<b>Camarote ${x.cabin||x.area||""}${sf.deck?` · Cubierta ${sf.deck}`:""}${sf.category?` · ${catName(sf.category)}`:""}</b>
+@@
+`Cabin ${cabin} on Deck ${deck} · ${esc(nameO||s.ship)}`
+==>
+`Camarote ${cabin}, cubierta ${deck} · ${esc(nameO||s.ship)}`
+@@
+Opening the deck plan…
+==>
+Abriendo el plano de la cubierta…
+@@
+I don't have this deck's plan to show you here. I'll point the room out when we talk.
+==>
+No tengo el plano de esta cubierta para mostrártelo aquí. Te señalo el camarote cuando hablemos.
+@@
+<b>Whole deck</b>
+==>
+<b>Cubierta completa</b>
+@@
+alt="Deck ${deck}, whole deck"
+==>
+alt="Cubierta ${deck}, completa"
+@@
+Front of the ship is at the top
+==>
+La proa del barco está arriba
+@@
+alt="Deck ${deck} plan"
+==>
+alt="Plano de la cubierta ${deck}"
+@@
+This is the whole of Deck ${deck}. Scroll the big picture to find cabin ${cabin}.
+==>
+Esta es toda la cubierta ${deck}. Desplázate por la imagen grande para encontrar el camarote ${cabin}.
+@@
+Open the full deck plan
+==>
+Abrir el plano completo de la cubierta
+
+# ── the printed sheet ──
+@@
+" (the room for this trip)":""}</th>
+==>
+" (el camarote de este viaje)":""}</th>
+@@
+<th>Studio (the room for this trip)</th>
+==>
+<th>Studio (el camarote de este viaje)</th>
+@@
+</b> for one guest. `
+==>
+</b> para una persona. `
+@@
+Built and priced for one guest, with no single supplement.${this.studioFare()?"":" Mark will get today's price."}
+==>
+Hecho para una sola persona, con tarifa para una y sin suplemento individual.${this.studioFare()?"":" Mark consigue el precio de hoy."}
+@@
+{wifi:"Wi-Fi",drinks:"A drinks package",dining:"Specialty dinners",unsure:"Not sure yet. Mark will say what is worth it on this ship."}
+==>
+{wifi:"Wi-Fi",drinks:"Un paquete de bebidas",dining:"Cenas de especialidad",unsure:"Por decidir. Mark te dirá qué vale la pena en este barco."}
+@@
+map(w=>this.whenLabel(w)+" Eastern")
+==>
+map(w=>this.whenLabel(w)+", hora del Este")
+@@
+<h1>Your cruise, so far</h1>
+==>
+<h1>Tu crucero, hasta ahora</h1>
+@@
+Nothing is booked and nothing is owed. This is what we sketched together, to look at while we talk.
+==>
+No hay nada reservado y no se debe nada. Esto es lo que armamos juntos, para verlo mientras hablamos.
+@@
+<h2>The trip</h2>
+==>
+<h2>El viaje</h2>
+@@
+row("Who is going",`${t.adults} adult${t.adults===1?"":"s"}${t.childAges.length?`, ${t.childAges.length} child${t.childAges.length===1?"":"ren"} (age${t.childAges.length===1?"":"s"} ${t.childAges.join(", ")})`:""}, ${t.rooms} room${t.rooms===1?"":"s"}`)
+==>
+row("Quiénes van",`${t.adults} adulto${t.adults===1?"":"s"}${t.childAges.length?`, ${t.childAges.length} niño${t.childAges.length===1?"":"s"} (${t.childAges.length===1?"edad":"edades"}: ${t.childAges.join(", ")})`:""}, ${t.rooms} camarote${t.rooms===1?"":"s"}`)
+@@
+row("Can sail",`${longDate(t.earliest)} to ${longDate(t.latest)}`)
+==>
+row("Fechas posibles",`Del ${longDate(t.earliest)} al ${longDate(t.latest)}`)
+@@
+row("Trip length",t.nightsMin===t.nightsMax?`${t.nightsMin} nights`:`${t.nightsMin} to ${t.nightsMax} nights`)
+==>
+row("Duración",t.nightsMin===t.nightsMax?`${t.nightsMin} noches`:`${t.nightsMin} a ${t.nightsMax} noches`)
+@@
+row("Where",t.destination==="surprise"?"Open: wherever the ship fits":(REGION_NAMES[t.destination]||t.destination))
+==>
+row("Destino",t.destination==="surprise"?"Abierto: donde el barco encaje":((d)=>d.charAt(0).toUpperCase()+d.slice(1))(REGION_NAMES[t.destination]||t.destination))
+@@
+<h2>The ship</h2>
+==>
+<h2>El barco</h2>
+@@
+row("Ship",
+==>
+row("Barco",
+@@
+row("Why she fits",
+==>
+row("Por qué va contigo",
+@@
+<p>Where she is not an exact match: 
+==>
+<p>En qué no coincide del todo: 
+@@
+<h2>The sailing</h2>
+==>
+<h2>La salida</h2>
+@@
+row("Sails",`<b>${longDate(x.start)}</b>${x.nights?`, ${x.nights} nights`:""}`)
+==>
+row("Zarpa",`<b>${longDate(x.start)}</b>${x.nights?`, ${x.nights} noches`:""}`)
+@@
+row("Itinerary",(x.ports||[]).map(esc).join(" · "))
+==>
+row("Itinerario",(x.ports||[]).map(portName).map(esc).join(" · "))
+@@
+<h2>The price today</h2>
+==>
+<h2>El precio de hoy</h2>
+@@
+I'll price this sailing by hand and send it with your quote.
+==>
+Yo calculo el precio de esta salida a mano y te lo mando con la cotización.
+@@
+These are the cruise line's advertised prices today. Your quote from me may come back different once I check the rates and extras I can get you.
+==>
+Son los precios que la naviera anuncia hoy. Mi cotización puede salir distinta cuando revise las tarifas y los extras que puedo conseguirte.
+@@
+<h2>The room</h2>
+==>
+<h2>El camarote</h2>
+@@
+row("Room type",
+==>
+row("Tipo de camarote",
+@@
+row(picks.length===1?"Room picked":"Rooms picked",picks.map(p=>`<b>Cabin ${esc(p.cabin)}</b>${p.facts&&p.facts.deck?`, Deck ${esc(p.facts.deck)}`:""}
+==>
+row(picks.length===1?"Camarote elegido":"Camarotes elegidos",picks.map(p=>`<b>Camarote ${esc(p.cabin)}</b>${p.facts&&p.facts.deck?`, cubierta ${esc(p.facts.deck)}`:""}
+@@
+row("Room picked","Left to Mark to choose.")
+==>
+row("Camarote elegido","Lo elige Mark.")
+@@
+<h2>To price into the quote</h2>
+==>
+<h2>Para incluir en la cotización</h2>
+@@
+"Nothing extra. Just the cruise."
+==>
+"Nada extra. Solo el crucero."
+@@
+<h2>Our call</h2>
+==>
+<h2>Nuestra llamada</h2>
+@@
+row("Good times for you",when.length?when.join("<br>"):"Not picked yet")
+==>
+row("Buenos momentos para ti",when.length?when.join("<br>"):"Por elegir")
+@@
+row("Reach Mark",
+==>
+row("Contacta a Mark",
+@@
+<h2>Notes</h2>
+==>
+<h2>Notas</h2>
+
+# ── the extras, the call and the send ──
+@@
+[["wifi","Wi-Fi"],["drinks","A drinks package"],["dining","Specialty dinners"],["unsure","Not sure. Tell me what's worth it on this ship."]]
+==>
+[["wifi","Wi-Fi"],["drinks","Un paquete de bebidas"],["dining","Cenas de especialidad"],["unsure","No sé. Dime qué vale la pena en este barco."]]
+@@
+Almost there</p>
+==>
+Ya casi</p>
+@@
+Anything to wrap into the price?
+==>
+¿Algo que incluir en el precio?
+@@
+Tick what sounds good and I'll price it both ways, with and without. No commitment; it only saves us a phone call's worth of math.
+==>
+Marca lo que suene bien y lo cotizo de las dos formas, con y sin. Sin compromiso; solo nos ahorra una llamada entera de hacer cuentas.
+@@
+VG.finishAsk()">Next &rarr;
+==>
+VG.finishAsk()">Siguiente &rarr;
+@@
+Skip this. Just the cruise, please.
+==>
+Omitir esto. Solo el crucero, por favor.
+@@
+Last step</p>
+==>
+Último paso</p>
+@@
+When's a good time to call you?
+==>
+¿Cuándo es buen momento para llamarte?
+@@
+I'll go through everything first, then we walk it together and I give you the final number.
+==>
+Primero lo reviso todo; después lo repasamos juntos y te doy el número final.
+@@
+for="fPhone">Phone</label>
+==>
+for="fPhone">Teléfono</label>
+@@
+Best days and times
+==>
+Mejores días y horas
+@@
+<span>Pick a day and time</span>
+==>
+<span>Elegir día y hora</span>
+@@
+7 AM to 9 PM Eastern, any day of the week. Pick up to three.
+==>
+De 7 a. m. a 9 p. m., hora del Este, cualquier día de la semana. Elige hasta tres.
+@@
+Send it to Mark</button>
+==>
+Enviárselo a Mark</button>
+@@
+No phone? Leave it blank and I'll email you instead.
+==>
+¿Sin teléfono? Déjalo en blanco y te escribo por correo.
+@@
+Print or save a copy of your choices (PDF)
+==>
+Imprimir o guardar una copia de tus opciones (PDF)
+@@
+  whenLabel(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" at "+w.t; }
+==>
+  whenLabel(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("es-US",{weekday:"short",month:"short",day:"numeric"})+", "+this.clock(w.t); }
+  /* "3:00 PM" is what the server reads; "3:00 p. m." is what the page shows. */
+  clock(t){ return t.replace("AM","a. m.").replace("PM","p. m."); }
+  /* The line Mark reads on his file and his calendar stays in English. */
+  whenForMark(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" at "+w.t; }
+@@
+aria-label="Remove ${this.whenLabel(w)}"
+==>
+aria-label="Quitar ${this.whenLabel(w)}"
+@@
+this.callTimes.map(w=>this.whenLabel(w)).join("; ")
+==>
+this.callTimes.map(w=>this.whenForMark(w)).join("; ")
+@@
+"Add another time":"Pick a day and time"
+==>
+"Agregar otra hora":"Elegir día y hora"
+@@
+toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})
+==>
+toLocaleDateString("es-US",{weekday:"long",month:"long",day:"numeric"})
+@@
+toLocaleDateString("en-US",{month:"short"})
+==>
+toLocaleDateString("es-US",{month:"short"})
+@@
+onclick="VG.whenPick('t','${t}')">${t}</button>
+==>
+onclick="VG.whenPick('t','${t}')">${this.clock(t)}</button>
+@@
+<h3>When should I call?</h3>
+==>
+<h3>¿Cuándo te llamo?</h3>
+@@
+1. Pick a day</b>
+==>
+1. Elige un día</b>
+@@
+<span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+==>
+<span>dom</span><span>lun</span><span>mar</span><span>mié</span><span>jue</span><span>vie</span><span>sáb</span>
+@@
+2. Pick a time <em>(Eastern)</em></b>
+==>
+2. Elige una hora <em>(del Este)</em></b>
+@@
+this.whenLabel(w)+" Eastern":"Pick a day and a time."
+==>
+this.whenLabel(w)+", hora del Este":"Elige un día y una hora."
+@@
+>Use this time</button>
+==>
+>Usar esta hora</button>
+@@
+<p class="re-progress">Sent</p>
+==>
+<p class="re-progress">Enviado</p>
+@@
+Got it, ${esc(this.me.firstName)}. It's on my desk.
+==>
+Listo, ${esc(this.me.firstName)}. Ya está en mi escritorio.
+@@
+I'll read through your answers, check the price against the rates and extras I can get you, and then ${this.me.phone?"call":"email"} you.
+      A copy of what happens next is on its way to <b>${esc(this.me.email)}</b>.
+==>
+Voy a leer tus respuestas, comparar el precio con las tarifas y los extras que puedo conseguirte, y después te ${this.me.phone?"llamo":"escribo"}.
+      Lo que sigue va en camino a <b>${esc(this.me.email)}</b>.
+@@
+Nothing is booked and nothing is owed. The only studying left is the pool-bar menu.
+==>
+No hay nada reservado y no se debe nada. Lo único que queda por estudiar es el menú del bar de la piscina.
+@@
+Want something to look at and write on while we talk? Print your choices, or save them as a PDF.
+==>
+¿Quieres algo para ver y anotar mientras hablamos? Imprime tus opciones, o guárdalas como PDF.
+@@
+Print my choices (PDF)
+==>
+Imprimir mis opciones (PDF)
+@@
+href="/">Back to Still Afloat</a>
+==>
+href="/es/">Volver a Still Afloat</a>
+@@
+const LANG="en";
+==>
+const LANG="es";

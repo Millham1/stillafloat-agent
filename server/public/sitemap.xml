@@ -108,9 +108,11 @@
   </url>
   <url>
     <loc>https://stillafloatcruising.com/vacation-genie.html</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-27</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://stillafloatcruising.com/vacation-genie.html"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://stillafloatcruising.com/es/vacation-genie.html"/>
   </url>
   <url>
     <loc>https://stillafloatcruising.com/favorites.html</loc>
@@ -218,6 +220,14 @@
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="es" href="https://stillafloatcruising.com/es/wheres-my-ship.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://stillafloatcruising.com/wheres-my-ship.html"/>
+  </url>
+  <url>
+    <loc>https://stillafloatcruising.com/es/vacation-genie.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://stillafloatcruising.com/vacation-genie.html"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://stillafloatcruising.com/es/vacation-genie.html"/>
   </url>
   <url>
     <loc>https://stillafloatcruising.com/es/room-concierge.html</loc>

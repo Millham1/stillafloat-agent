@@ -32,7 +32,7 @@
   // Pages that have a Spanish (/es/) counterpart
   // Root-relative paths of the English pages that have a Spanish twin at /es + the same path
   // (so /affiliate/clothing.html → /es/affiliate/clothing.html). The release gate reads this list.
-  const ES_PAGES = new Set(['/index.html', '/news.html', '/guides.html', '/weather.html', '/webcams.html', '/wheres-my-ship.html', '/room-concierge.html', '/cabin-request.html', '/affiliate.html', '/story.html', '/commentary.html', '/commentary-post.html', '/work-with-mark.html', '/track-ship.html', '/subscribe-verified.html', '/subscribe.html', '/privacy.html', '/terms.html', '/favorites.html', '/affiliate/air-travel.html', '/affiliate/cabin-essentials.html', '/affiliate/clothing.html', '/affiliate/cruise-fun.html', '/affiliate/great-ideas.html', '/affiliate/health-at-sea.html', '/affiliate/featured-on-youtube.html']);
+  const ES_PAGES = new Set(['/index.html', '/news.html', '/guides.html', '/weather.html', '/webcams.html', '/wheres-my-ship.html', '/vacation-genie.html', '/room-concierge.html', '/cabin-request.html', '/affiliate.html', '/story.html', '/commentary.html', '/commentary-post.html', '/work-with-mark.html', '/track-ship.html', '/subscribe-verified.html', '/subscribe.html', '/privacy.html', '/terms.html', '/favorites.html', '/affiliate/air-travel.html', '/affiliate/cabin-essentials.html', '/affiliate/clothing.html', '/affiliate/cruise-fun.html', '/affiliate/great-ideas.html', '/affiliate/health-at-sea.html', '/affiliate/featured-on-youtube.html']);
   // The Spanish twin of an English path, or null when there is none.
   // One commentary, one page per language, written together by the site (lib/prerender-commentary.ts):
   // /commentary/<slug>.html in English is /es/commentary/<slug>.html in Spanish.
@@ -96,6 +96,7 @@
   // 2027). The two Favorites pages stay up at their addresses; nothing in the menu opens them.
   const menu = isSpanish ? [
     { label: 'Planea tu Crucero', items: [
+      { href: '/es/vacation-genie.html', label: 'Genio de Cruceros' },
       { href: '/es/room-concierge.html', label: 'Concierge de Camarotes' },
       { href: '/es/guides/how-to-choose-your-first-cruise.html', label: 'Tu Primer Crucero' },
     ] },
@@ -149,7 +150,7 @@
 
   // ── Homepage quick-action cards (Mark, 2026-08-31; third card, figures and sizes 2026-12-06) ──
   // Standout cards above the nav block, HOME ONLY: Room Concierge left, Cruise
-  // Gear right, and (English) the Cruise Genie between them. Home is the only
+  // Gear right, and the Cruise Genie between them. Home is the only
   // page without the corner logo, so the top of the strip is free there and
   // nowhere else — hence the isHome gate.
   // Hierarchy per Mark's 2026-08-31 review: recognition (title) → benefit
@@ -169,12 +170,11 @@
     ? { href: '/es/affiliate.html', label: 'Equipo de Crucero', desc: 'Empaca más inteligente. Lleva lo que funciona.', btn: 'VER EL EQUIPO →', title: 'Equipo probado en el mar', glyph: 'fa-solid fa-suitcase-rolling' }
     : { href: '/affiliate.html', label: 'Cruise Gear', desc: 'Pack smarter. Bring what works.', btn: 'SEE THE GEAR →', title: 'Gear tested at sea', glyph: 'fa-solid fa-suitcase-rolling' };
   // Cruise Genie card (Mark, 2026-12-06: "build the CTA card on the home page, then center the three").
-  // English home only for now: there is no Spanish Genie page yet, and a Spanish card may not open an
-  // English page. When /es/vacation-genie.html exists, give this a Spanish branch like the two above.
+  // The Spanish card opens the Spanish Genie (its page was built 2026-12-27).
   const geniePill = isSpanish
-    ? null
+    ? { href: '/es/vacation-genie.html', label: 'Genio de Cruceros', desc: '¿Qué crucero me conviene más?', btn: 'ENCUENTRA MI CRUCERO →', title: 'Genio de Cruceros — el barco, el camarote y el precio', ...GENIE }
     : { href: '/vacation-genie.html', label: 'Cruise Genie', desc: 'Which cruise works best for me?', btn: 'FIND MY CRUISE →', title: 'Cruise Genie — the ship, the room and the price', ...GENIE };
-  const quickCards = [conciergePill, geniePill, gearPill].filter(Boolean);
+  const quickCards = [conciergePill, geniePill, gearPill];
   const quickCount = quickCards.length;
   const quickCardHTML = (c) => `
       <a class="sa-quick-pill" href="${c.href}" title="${c.title}">

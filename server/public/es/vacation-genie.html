@@ -1,0 +1,1868 @@
+<!DOCTYPE html>
+<html lang="es-419">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genio de Cruceros | Still Afloat</title>
+<link rel="canonical" href="https://stillafloatcruising.com/es/vacation-genie.html">
+<link rel="alternate" hreflang="en" href="https://stillafloatcruising.com/vacation-genie.html">
+<link rel="alternate" hreflang="es-419" href="https://stillafloatcruising.com/es/vacation-genie.html">
+<meta name="description" content="Contesta unas preguntas y Mark te dice el barco, el camarote y el precio de tu salida, y luego te llama para terminar la cotización. El Genio de Cruceros de Still Afloat.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Aladin&family=Pacifico&family=Bree+Serif&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css?v=20260821-concierge">
+<style>
+/* Cruise Genie — same look as the Room Concierge (its styles, copied whole). Room Concierge — Mark's balcony hero (supplied 8/21). The art carries a painted
+   frosted panel; the whole app renders INSIDE it. Grid overlay so the panel can grow
+   past the art on long screens without breaking the composition. Light panel =>
+   navy text, exactly like the homepage frosted hero card. */
+html{background:#07183f}
+body{margin:0;background:transparent;min-height:100vh;font-family:'Baloo 2',system-ui,sans-serif;font-size:18px;color:#07183f;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(180deg,rgba(7,24,63,.72) 0%,rgba(7,24,63,.92) 46%,#07183f 100%),
+             url('/assets/images/Tropical beach with palm trees and ship.png') center top/cover no-repeat}
+
+.hero-wrap{display:grid;max-width:1536px;margin:0 auto;position:relative}
+.hero-art{grid-area:1/1;align-self:start;position:relative;width:100%}
+.hero-img{width:100%;height:auto;display:block}
+/* Mark 8/21: the butler overlays the app — that's the charm. He reaches to x=1246 of
+   the 1536-wide art and the painted panel ends at 1262, so he already crosses it. Our
+   glass therefore stops at 1240 (right margin 19.27%) and the painting's own layering
+   shows through untouched — no cutout, no seam, butler in front. */
+.hero-art::after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;
+  background:linear-gradient(to bottom,rgba(7,24,63,0),#07183f);pointer-events:none}
+/* Mark 8/21: there must be ONE card — the one painted into the art. So the panel has
+   no border, no shadow and no edge of its own; it lays a feathered wash over the painted
+   glass purely so the type stays readable, and that wash dies out before it reaches any
+   edge. The only visible card edge is the painting's. */
+/* Mark 8/21: "the rooms should not bleed past the card and there should be a scroll bar
+   to the right to scroll down the choices." The painted panel is a FIXED box in the art
+   (718 of a 1536-wide frame = 46.74vw), so the card is now exactly that height and the
+   stage scrolls inside it. Nothing can run past the glass. */
+.panel{grid-area:1/1;position:relative;z-index:2;isolation:isolate;
+  /* Mark 11/25: the Genie has its own art (him as the genie on a lido deck). Its card is lighter and
+     smaller than the Concierge's so the deck shows: painted at (322,160)-(1222,806) of 1536x1024. */
+  margin:10.42% 20.44% 14.19% 20.96%;
+  padding:clamp(30.2px,3.78vw,65.5px) clamp(32.8px,4.03vw,68.0px);
+  color:#07183f;display:flex;flex-direction:column;box-sizing:border-box;
+  height:min(42.06vw,646px)}
+.re-topbar{flex:0 0 auto}
+/* overflow-y:scroll (not auto) + no `scrollbar-width` — the standard property makes
+   Chrome fall back to the macOS OVERLAY bar, which hides itself and reserves no width,
+   so Mark saw no scrollbar at all. This forces the classic always-visible bar. */
+/* Mark 8/21: "the top of the selection should stay static and the rooms scroll below
+   it" — and the landing must not scroll at all. The stage is a column: .stage-head is
+   pinned, .stage-body scrolls under it, and a screen with neither (landing, questions)
+   just fits and shows no bar. */
+#stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.stage-head{flex:0 0 auto}
+.stage-foot{flex:0 0 auto;padding-top:10px}
+.stage-body{flex:1 1 auto;min-height:170px;overflow-y:scroll;scrollbar-gutter:stable;padding-right:12px}
+.stage-body::-webkit-scrollbar{width:14px}
+.stage-body::-webkit-scrollbar-track{background:rgba(7,24,63,.16);border-radius:999px;margin:2px 0}
+.stage-body::-webkit-scrollbar-thumb{background:#023e6e;border-radius:999px;
+  border:3px solid transparent;background-clip:content-box}
+.stage-body::-webkit-scrollbar-thumb:hover{background:#07183f;background-clip:content-box}
+.panel::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(255,255,255,.30);
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 52px,#000 calc(100% - 52px),transparent 100%),
+                     linear-gradient(to bottom,transparent 0,#000 46px,#000 calc(100% - 46px),transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent 0,#000 52px,#000 calc(100% - 52px),transparent 100%),
+             linear-gradient(to bottom,transparent 0,#000 46px,#000 calc(100% - 46px),transparent 100%);
+  mask-composite:intersect}
+
+/* ── type inside the panel (navy on frosted, homepage canon) ── */
+.re-topbar{display:flex;align-items:center;min-height:26px}
+.re-back{font-family:inherit;font-weight:800;font-size:clamp(16.4px,1.32vw,20.2px);color:#023e6e;background:none;border:none;cursor:pointer;padding:2px 8px 2px 0;display:none}
+.re-back.show{display:inline-block}
+.re-back:hover{text-decoration:underline}
+/* Mark 8/21: the title pill sits ABOVE the app, on the hero, and reads large. */
+.hero-title{position:absolute;top:clamp(12.6px,2.65vw,50.4px);left:50%;transform:translateX(-50%);z-index:5;
+  background:linear-gradient(135deg,#023e6e,#07183f);color:#fff;border-radius:999px;white-space:nowrap;
+  padding:clamp(11.3px,1.45vw,25.2px) clamp(29.0px,3.78vw,66.8px);
+  font-size:clamp(20.2px,2.24vw,39.1px);font-weight:800;letter-spacing:.2em;text-transform:uppercase;
+  box-shadow:0 14px 34px rgba(4,17,46,.5)}
+h1{font-family:'Bree Serif',serif;color:#07183f;font-weight:400;
+  font-size:clamp(26.5px,2.96vw,46.6px);line-height:1.14;letter-spacing:-.5px;margin:0 0 10px}
+h2.q{font-family:'Bree Serif',serif;color:#07183f;font-weight:400;letter-spacing:-.5px;
+  font-size:clamp(22.7px,2.33vw,36.5px);line-height:1.2;margin:8px 0 12px}
+.re-kick{display:none}
+.re-intro{color:rgba(7,24,63,.92);line-height:1.6;max-width:60ch;margin:0 0 8px;font-size:clamp(16.4px,1.41vw,22.7px)}
+.re-intro b{color:#07183f;font-weight:800}
+.hint{color:#023e6e;font-size:clamp(13.2px,1.11vw,17.6px);letter-spacing:.07em;text-transform:uppercase;font-weight:800;margin:10px 0 0}
+.hero-brand{display:block;margin:clamp(4px,.5vw,9px) auto 0}
+.hero-brand img{display:block;margin:0 auto;height:auto;width:clamp(58px,5.2vw,82px)}
+.re-progress{display:inline-block;background:linear-gradient(135deg,#0077b6,#023e6e);color:#fff;border-radius:999px;padding:5px 15px;
+  font-size:clamp(12.6px,1.06vw,16.4px);font-weight:800;letter-spacing:.14em;text-transform:uppercase;margin:0 0 8px}
+
+.land-grid{display:block}
+@media(max-width:900px){.land-grid{grid-template-columns:1fr}}
+
+/* ── cards on the light panel ── */
+/* Mark 8/21: the operators live on the HERO, spread horizontally across its bottom —
+   out of the app entirely, sitting in the fade where the deck goes dark. */
+.hero-lines{grid-area:1/1;align-self:end;z-index:4;width:100%;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;
+  padding:clamp(32.8px,3.78vw,65.5px) clamp(17.6px,3.78vw,60.5px) clamp(12.6px,1.51vw,25.2px);
+  background:linear-gradient(to top,rgba(7,24,63,.94) 0%,rgba(7,24,63,.88) 45%,rgba(7,24,63,0) 100%);
+  text-shadow:0 2px 8px rgba(0,0,0,.6)}
+/* Mark 11/25: the Cornerstone mark sits in the bottom left of this band. */
+.hero-lines{position:relative}
+/* the names keep clear of the mark on both sides, so they stay centred */
+.hero-lines .names{padding:0 clamp(86px,9.2vw,150px)}
+.hero-cs{position:absolute;left:clamp(14px,2vw,34px);bottom:clamp(10px,1.2vw,20px);width:clamp(64px,6.4vw,104px);height:auto;opacity:.92}
+.hero-lines .lead{margin:0 0 clamp(6.3px,0.76vw,12.6px);text-align:center;color:rgba(255,255,255,.78);
+  font-size:clamp(12.0px,1.01vw,17.0px);font-weight:700;letter-spacing:.1em}
+.hero-lines .names{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;
+  gap:clamp(7.6px,1.01vw,17.6px);font-size:clamp(11.3px,0.98vw,16.4px);font-weight:800;letter-spacing:.13em;
+  text-transform:uppercase;color:rgba(255,255,255,.92)}
+.hero-lines i{color:rgba(93,255,154,.75);font-style:normal;font-weight:700}.re-fork h2.q{margin-bottom:clamp(14px,1.7vw,27px)}
+
+/* Mark 8/21: the app's text sits centred in the glass. */
+.panel{text-align:center}
+.re-intro{margin-left:auto;margin-right:auto}
+.re-choices{justify-content:center}
+.re-opts{margin-left:auto;margin-right:auto}
+.re-opt{text-align:left}
+select,#cabinNum,input#shipSearch{margin-left:auto;margin-right:auto;display:block}
+.reveal-ship{text-align:left}
+.re-topbar{justify-content:flex-start}
+.lines-card{display:none}
+
+
+/* ── form controls ── */
+.re-lbl{display:block;margin:clamp(12.6px,1.39vw,20.2px) 0 5px;font-size:clamp(12.6px,1.03vw,16.4px);font-weight:800;
+  letter-spacing:.1em;text-transform:uppercase;color:#023e6e}
+select{width:100%;max-width:460px;padding:clamp(11.3px,1.13vw,17.6px) clamp(13.9px,1.39vw,20.2px);border-radius:14px;
+  border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);color:#07183f;font-size:clamp(16.4px,1.32vw,21.4px);
+  font-family:inherit;outline:none;transition:border-color .2s}
+select:focus{border-color:#023e6e}
+select:disabled{opacity:.45}
+#cabinNum{width:100%;max-width:460px;box-sizing:border-box;padding:clamp(12.6px,1.26vw,18.9px) clamp(15.1px,1.51vw,22.7px);
+  background:rgba(255,255,255,.68);border:1px solid rgba(255,255,255,.7);border-radius:14px;color:#07183f;
+  font-size:clamp(18.9px,1.7vw,26.5px);font-weight:800;letter-spacing:.05em;font-family:inherit;outline:none;transition:border-color .2s}
+#cabinNum:focus{border-color:#023e6e}
+#cabinNum::placeholder{color:rgba(7,24,63,.5);font-weight:600}
+input#shipSearch{width:100%;box-sizing:border-box;padding:clamp(12.6px,1.26vw,18.9px) clamp(15.1px,1.51vw,22.7px);background:rgba(255,255,255,.68);
+  border:1px solid rgba(255,255,255,.7);border-radius:14px;color:#07183f;font-size:clamp(16.4px,1.32vw,21.4px);
+  font-family:inherit;outline:none;margin-bottom:10px}
+input#shipSearch:focus{border-color:#023e6e}
+
+/* ── buttons: the site's pill language ── */
+.re-fork{margin:clamp(5px,.6vw,11px) 0 2px}
+.re-choices{display:flex;gap:10px;flex-wrap:wrap}
+.re-btn{display:inline-flex;align-items:center;gap:9px;background:linear-gradient(135deg,#0077b6,#023e6e);
+  color:#fff;font-family:'Bree Serif',serif;font-weight:400;font-size:clamp(15.8px,1.34vw,22.7px);
+  padding:clamp(11.3px,1.2vw,18.9px) clamp(18.9px,2.14vw,35.3px);border-radius:50px;border:none;cursor:pointer;
+  text-decoration:none;box-shadow:0 8px 22px rgba(0,119,182,.32);transition:transform .2s,box-shadow .2s}
+.re-btn:hover{transform:translateY(-2px);box-shadow:0 13px 30px rgba(0,119,182,.42)}
+.re-btn.yes,.re-btn.no{background:linear-gradient(135deg,#0077b6,#023e6e);color:#fff;
+  box-shadow:0 8px 22px rgba(0,119,182,.32)}
+.re-btn.yes:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+
+/* ── answer options ── */
+.re-opts{display:flex;flex-direction:column;gap:clamp(7.6px,0.88vw,13.9px);max-width:680px}
+/* A long list of short answers sits in two columns so it never scrolls (Mark, 2026-12-02). */
+.re-opts.two{display:grid;grid-template-columns:1fr 1fr;max-width:none}
+@media (max-width:620px){ .re-opts.two{grid-template-columns:1fr} }
+/* Once the interview is under way the banner goes and the card takes its space (Mark, 2026-12-02: "we are
+   engaged in the genie so a lot of the extras are not needed, like the big honking vacation genie banner").
+   The art's painted card is (322,160)-(1222,806) of 1536x1024; this one runs from y=44 to the same foot,
+   and is solid enough that the painted top edge does not show through it. */
+@media (min-width:901px){
+  body.vg-engaged .hero-title{display:none}
+  body.vg-engaged .panel{margin-top:2.86%;margin-left:20.7%;margin-right:20.15%;margin-bottom:13.9%;height:min(49.6vw,762px);border-radius:clamp(22px,3vw,46px);
+    background:rgba(255,250,243,.46);-webkit-backdrop-filter:blur(26px) saturate(1.15);backdrop-filter:blur(26px) saturate(1.15);border:2px solid rgba(255,255,255,.9);box-shadow:0 18px 44px rgba(4,17,46,.28);
+    padding-top:clamp(18px,2vw,34px);padding-bottom:clamp(18px,2vw,34px)}
+  body.vg-engaged .panel::before{display:none}
+}
+.re-opt{text-align:left;font-family:inherit;font-size:clamp(15.8px,1.32vw,21.4px);font-weight:600;line-height:1.45;
+  color:#07183f;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.7);border-radius:14px;
+  padding:clamp(11.3px,1.2vw,18.9px) clamp(15.1px,1.51vw,23.9px);cursor:pointer;transition:all .15s;
+  box-shadow:0 2px 8px rgba(4,17,46,.06)}
+.re-opt:hover{border-color:#023e6e;transform:translateX(4px);box-shadow:0 6px 16px rgba(4,17,46,.12)}
+.re-opt b{color:#07183f;font-weight:800}
+.re-opt span{color:rgba(7,24,63,.72)!important}
+
+.quiet{color:rgba(7,24,63,.82);font-size:clamp(13.2px,1.08vw,17.6px);font-style:italic;margin:clamp(5px,.6vw,10px) 0 0}
+.re-coverage{color:rgba(7,24,63,.72);font-size:clamp(13.9px,1.13vw,18.9px);line-height:1.6;margin:20px 0 0;max-width:70ch}
+
+/* ── ship + room cards ── */
+.reveal-ship{background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.7);border-radius:18px;
+  padding:clamp(15.1px,1.64vw,27.7px) clamp(16.4px,1.83vw,30.2px);margin:0 0 clamp(12.6px,1.39vw,22.7px);
+  box-shadow:0 6px 18px rgba(4,17,46,.10)}
+.gist{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.gist h3{font-family:'Bree Serif',serif;font-weight:400;color:#07183f;font-size:clamp(18.9px,1.89vw,31.5px);margin:0;letter-spacing:-.4px}
+.gist .line{color:rgba(7,24,63,.68);font-size:clamp(12.0px,1.01vw,16.4px);font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+.gist-score{font-family:'Bree Serif',serif;font-size:clamp(26.5px,2.65vw,45.4px);color:#023e6e;line-height:1;font-weight:400}
+.gist-score small{font-size:.45em;color:rgba(7,24,63,.45)}
+.gist-dancers{display:flex;align-items:flex-end;margin:7px 0 4px;background:#fff;border:1px solid rgba(7,24,63,.10);border-radius:12px;overflow:hidden;width:fit-content}
+.gist-dancers img{height:clamp(46.6px,4.66vw,76.9px);width:auto;display:block}
+/* Exact fill (Mark 2026-09-09, 'use the exact fill'): the score is one-decimal and the dance line
+   shows it literally — full figures for the whole number, the next figure filled to the decimal
+   (4.3 = four dancers + 30% of the fifth) with a thin edge where the fill stops. Replaces the
+   floor (every 4.x ship looked alike) and the half-step attempt (4.3 vs 4.8 too close). */
+.gist-dancers .dancer{position:relative;display:block}
+.gist-dancers .fill{position:absolute;left:0;top:0;height:100%;overflow:hidden;display:block;border-right:2px solid #0077b6}
+.gist-dancers .fill img{height:100%}
+.reveal-comment{font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.55;color:#07183f;margin:9px 0 11px;font-weight:600}
+/* Mark 11/25: a score and a slam cannot share one quoted sentence. The upside and the trade-off sit apart. */
+.vg-part{border-radius:14px;padding:9px 13px;margin:9px 0}
+.vg-part.why{background:rgba(0,119,182,.07);border:1px solid rgba(0,119,182,.22)}
+.vg-part.watch{background:rgba(7,24,63,.04);border:1px solid rgba(7,24,63,.16)}
+.vg-part .vl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;display:block;margin-bottom:2px}
+.vg-part p{margin:0;font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600}
+.vg-part.watch p{font-weight:500}
+.vg-part.fit{background:rgba(255,202,79,.16);border:1px solid rgba(255,202,79,.55)}
+.vg-fits{margin:2px 0 0;padding-left:20px}
+.vg-fits li{font-size:clamp(15.8px,1.32vw,21.4px);line-height:1.5;color:#07183f;font-weight:600;margin:3px 0}
+.vg-part.fit .vg-miss{margin-top:6px;font-weight:500}
+.vg-part.fit .vg-roomline{margin-top:8px;padding-top:8px;border-top:1px solid rgba(2,62,110,.2);font-weight:500}
+.salty{display:flex;gap:11px;align-items:center;background:rgba(76,29,149,.07);border:1px solid rgba(76,29,149,.2);border-radius:14px;padding:9px 13px}
+.salty img{width:clamp(42.8px,4.16vw,65.5px);height:clamp(42.8px,4.16vw,65.5px);border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff;box-shadow:0 2px 8px rgba(4,17,46,.18)}
+.salty .sl{font-size:clamp(10.7px,0.88vw,13.9px);font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#46216f;display:block;margin-bottom:2px}
+.salty p{margin:0;font-size:clamp(14.5px,1.2vw,18.9px);line-height:1.5;color:rgba(7,24,63,.88)}
+.reveal-pick{margin:12px 0 0;text-align:right}
+.room-hook{font-family:'Bree Serif',serif;font-weight:400;font-size:clamp(17.0px,1.57vw,25.2px);line-height:1.3;margin:0 0 7px;color:#07183f;letter-spacing:-.3px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 7px}
+.chip{font-size:clamp(12.0px,1.01vw,16.4px);font-weight:700;color:rgba(7,24,63,.78);background:rgba(7,24,63,.07);border-radius:999px;padding:3px 10px}
+.chip-num{background:#5dff9a;color:#07183f;font-weight:800;
+  font-size:clamp(13.2px,1.109vw,18px);padding:4px 13px}   /* 10% over .chip (Mark 8/21) */
+.room-why{font-size:clamp(14.5px,1.21vw,19.5px);line-height:1.55;color:rgba(7,24,63,.85);margin:5px 0 0}
+details.why{margin:4px 0 0}
+details.why summary{cursor:pointer;font-size:clamp(13.9px,1.13vw,18.3px);font-weight:800;color:#023e6e;list-style-position:inside}
+details.why p{font-size:clamp(14.5px,1.18vw,19.5px);line-height:1.55;color:rgba(7,24,63,.85);margin:6px 0 0}
+details.cat-info{margin:2px 0 6px}
+details.cat-info summary{cursor:pointer;font-size:clamp(13.2px,1.08vw,17.6px);font-weight:800;color:#023e6e;list-style-position:inside}
+details.cat-info p{font-size:clamp(13.9px,1.13vw,18.9px);line-height:1.55;color:rgba(7,24,63,.82);margin:6px 0 2px;
+  background:rgba(0,119,182,.07);border:1px solid rgba(0,119,182,.16);border-radius:10px;padding:9px 12px}
+.re-cta{margin-top:clamp(15.1px,1.64vw,25.2px);background:linear-gradient(135deg,rgba(93,255,154,.16),rgba(0,119,182,.13));
+  border:1px solid rgba(0,119,182,.26);border-radius:20px;padding:clamp(17.6px,1.89vw,30.2px) clamp(20.2px,2.27vw,35.3px);text-align:center}
+.re-cta h3{font-family:'Bree Serif',serif;font-weight:400;color:#07183f;margin:0 0 7px;font-size:clamp(17.6px,1.7vw,29.0px);letter-spacing:-.4px}
+.re-cta p{margin:0 auto 12px;max-width:560px;font-size:clamp(14.5px,1.23vw,20.2px);line-height:1.55;color:rgba(7,24,63,.85)}
+
+
+/* Mark 8/21: the rooms call reasons live, so say so — a spinner, not a dead headline. */
+.thinking{display:flex;flex-direction:column;align-items:center;gap:16px;padding:clamp(20px,3vw,44px) 0}
+.spinner{width:clamp(40px,3.6vw,58px);height:clamp(40px,3.6vw,58px);border-radius:50%;
+  border:4px solid rgba(2,62,110,.18);border-top-color:#023e6e;animation:spin 900ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+/* Mark 8/21: the rooms to walk past are NOT a link — they sit right after the picks,
+   dark type on a light card. Never white type here. */
+.steer{margin:6px 0 18px;background:rgba(255,255,255,.62);border:1px solid rgba(2,62,110,.22);
+  border-left:5px solid #023e6e;border-radius:16px;padding:clamp(14px,1.5vw,24px) clamp(16px,1.7vw,28px);text-align:left}
+.steer h3{font-family:'Bree Serif',serif;font-weight:400;color:#07183f;margin:0 0 10px;
+  font-size:clamp(16px,1.4vw,24px);letter-spacing:-.3px}
+.steer ul{list-style:none;margin:0;padding:0}
+.steer li{margin:0 0 10px;padding:0 0 0 20px;position:relative;color:rgba(7,24,63,.9);
+  font-size:clamp(14.5px,1.2vw,19px);line-height:1.55}
+.steer li:last-child{margin-bottom:0}
+.steer li::before{content:"\2715";position:absolute;left:0;top:1px;color:#8f3a00;font-weight:800;font-size:.85em}
+.steer li b{color:#07183f;font-weight:800}
+
+/* Mark 8/21: "Show me More Options" — the full shortlist on its own screen, in a
+   scroller, so the rooms page stays a short list of the best few. */
+/* Mark 8/21: "the room choices are running on past the card" — the list was clipped
+   flush against the glass with nothing saying it scrolls. It now sits in its own
+   inset well, with a permanent scrollbar and a fade at the foot so the cut edge
+   reads as "more below" instead of broken layout. */
+.more-wrap{position:relative;margin:6px 0 18px}
+.more-scroll{padding:14px 14px 18px;border-radius:18px;
+  background:rgba(255,255,255,.34);border:1px solid rgba(2,62,110,.2)}
+.more-scroll .reveal-ship:last-child{margin-bottom:0}
+/* Mark 8/21: a long-list row shows the short line and offers a way in to the full
+   detail; a skip row carries the same facts a pick does. */
+.more-scroll .room-why.clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row-more{background:none;border:none;padding:4px 0 0;margin:0;cursor:pointer;font-family:inherit;
+  font-weight:800;color:#023e6e;font-size:clamp(12.5px,1vw,16px);text-decoration:underline;text-underline-offset:3px}
+.steer li .chips{margin:0 0 6px}
+.steer li .chip{background:rgba(7,24,63,.09)}
+.steer li{padding-left:0}
+.steer li::before{display:none}
+.skip-why{margin:0;font-size:clamp(14.5px,1.2vw,19px);line-height:1.55;color:rgba(7,24,63,.9)}
+.more-hint{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 6px;
+  color:#023e6e;font-weight:800;font-size:clamp(12px,1vw,16px);letter-spacing:.04em}
+.more-count{color:rgba(7,24,63,.72);font-weight:700;margin:0 0 10px}
+.disclaimer{max-width:70ch;margin:12px auto 0;font-size:15px;line-height:1.6;color:rgba(255,255,255,.62)}
+
+/* Mark 8/21: "everything on the landing page should fit nicely in the space provided."
+   The card is capped at 718px but the vw type keeps growing on wide screens, so the
+   landing's own maxima are capped to match. Scoped to .land-grid — the question and
+   room screens keep the larger scale he asked for. */
+.land-grid h1{font-size:clamp(25px,2.75vw,36px);margin-bottom:4px}
+.land-grid .re-intro{font-size:clamp(15.5px,1.28vw,19px);margin-bottom:4px}
+.land-grid .re-btn{font-size:clamp(14px,1.15vw,17px);padding:clamp(9px,.95vw,14px) clamp(16px,1.8vw,30px)}
+.land-grid h2.q{font-size:clamp(19px,1.95vw,27px);margin:6px 0 10px}
+
+@media (min-width:901px){ body.vg-engaged .panel{height:min(49.6vw,762px,calc(100vh - 20px))!important} }
+.vg-roomtop{margin:0 auto 12px;max-width:74ch;font-size:clamp(15px,1.15vw,18px);line-height:1.45;color:#07183f;font-weight:500;background:rgba(255,202,79,.2);border:1px solid rgba(255,202,79,.6);border-radius:14px;padding:8px 14px}
+.vg-roomprice{margin:8px 0 2px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;color:#07183f}
+.vg-roomprice span{font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#023e6e}
+.vg-roomprice b{font-size:clamp(24px,2.1vw,32px);font-weight:900}
+/* The printed copy of their choices: hidden on screen, the only thing on paper. Dark ink on white, no pictures behind it. */
+#vgPrint{display:none}
+@media print{
+  @page{margin:14mm}
+  html,body{background:#fff!important;height:auto!important;overflow:visible!important}
+  body>*:not(#vgPrint){display:none!important}
+  #vgPrint{display:block;color:#111;font:12.5pt/1.45 Georgia,'Times New Roman',serif}
+  #vgPrint .ps-head{display:flex;align-items:center;gap:16px;border-bottom:2px solid #07183f;padding-bottom:8px;margin-bottom:8px}
+  #vgPrint .ps-head img{height:64px;width:auto}
+  #vgPrint h1{font-size:22pt;margin:0;color:#07183f}
+  #vgPrint .ps-head p{margin:2px 0 0;font-size:11.5pt}
+  #vgPrint h2{font-size:13.5pt;margin:14px 0 4px;color:#07183f;border-bottom:1px solid #9aa7bd;padding-bottom:2px;break-after:avoid}
+  #vgPrint table{width:100%;border-collapse:collapse;break-inside:avoid}
+  #vgPrint th{text-align:left;vertical-align:top;width:31%;padding:3px 10px 3px 0;font-weight:700}
+  #vgPrint td{vertical-align:top;padding:3px 0}
+  #vgPrint tr.mine th,#vgPrint tr.mine td{background:#fff3cf}
+  #vgPrint ul{margin:0;padding-left:18px}
+  #vgPrint p{margin:4px 0}
+  #vgPrint td span{font-size:11pt}
+  #vgPrint .ps-note{font-weight:700}
+  #vgPrint .ps-small{font-size:10.5pt}
+  #vgPrint .ps-lines i{display:block;height:26px;border-bottom:1px solid #777}
+  #vgPrint .ps-foot{margin-top:14px;font-size:10.5pt;text-align:center}
+}
+.vg-itin{margin:0 0 10px;padding:9px 13px;border-radius:13px;background:rgba(2,62,110,.08);border:1px solid rgba(2,62,110,.22);color:#07183f;font-size:clamp(15px,1.15vw,17.5px);line-height:1.45}
+.vg-itin .vl{display:block;font-size:12.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;margin-bottom:2px}
+.vg-itin b{display:block;font-weight:800}
+.vg-itin span:not(.vl){display:block;font-weight:600}
+.vg-itin em{display:block;font-style:normal;font-size:.9em;font-weight:600;margin-top:2px}
+.vg-roomprice b.vg-nofare{font-size:clamp(17px,1.35vw,21px);line-height:1.25;color:#8a3b00}
+.vg-roomprice em{font-style:normal;font-size:14px;font-weight:600;flex-basis:100%}
+.vg-review{margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
+.vg-review summary{cursor:pointer;font-weight:800;color:#023e6e;font-size:15.5px;padding:4px 0}
+@media (min-width:901px){
+  body.vg-engaged .panel .re-topbar{position:absolute;left:clamp(24px,2.6vw,44px);top:clamp(18px,2vw,34px);z-index:3;min-height:0}
+  .vg-shipgrid{display:block!important}
+  .vg-row{display:grid;grid-template-columns:minmax(0,27%) minmax(0,1fr) minmax(0,21%);gap:4px 20px;align-items:center;padding:12px 18px!important;margin:0 0 10px!important}
+  .vg-row .vg-part.fit{margin:0;padding:8px 12px}
+  .vg-row .vg-fits li,.vg-row .vg-part p{font-size:clamp(14.5px,1.12vw,17px);line-height:1.4;margin:1px 0}
+  .vg-row .gist h3{font-size:clamp(19px,1.7vw,27px)}
+  .vg-row .gist-score{font-size:clamp(24px,2.2vw,36px)}
+  .vg-row .vg-fit{font-size:13.5px;padding:4px 12px;margin-bottom:5px}
+  .vg-row-c{text-align:right}
+  .vg-row-c .vg-roomprice{justify-content:flex-end;text-align:right;margin:0 0 6px}
+  .vg-row-c .re-btn{font-size:clamp(14px,1.05vw,16.5px);padding:10px 14px;white-space:nowrap}
+  .vg-row .reveal-pick{margin:0}
+  .vg-foot{display:flex;align-items:center;gap:12px;text-align:left;border-top:1px solid rgba(2,62,110,.25);margin-top:8px}
+  .vg-foot p{flex:1 1 auto;margin:0;font-size:clamp(14px,1.08vw,16.5px);line-height:1.4;color:#07183f}
+  .vg-foot .re-btn{flex:0 0 auto;font-size:clamp(14px,1.05vw,16.5px);padding:10px 16px;white-space:nowrap}
+}
+.vg-worthwhy{margin:0 0 6px;font-size:clamp(14.5px,1.1vw,16.5px);line-height:1.4;color:#07183f;font-weight:500;text-align:left}
+.vg-reviewbody{display:none;grid-column:1/-1;margin-top:8px;border-top:1px solid rgba(2,62,110,.2);padding-top:6px}
+.reveal-ship.open .vg-reviewbody{display:block}
+.vg-skip{margin:4px 0 6px;text-align:left}
+.vg-skip summary{cursor:pointer;font-weight:800;color:#023e6e;font-size:16px;padding:6px 0}
+#stage:has(>.stage-body){overflow:hidden}
+#stage>.re-progress{align-self:center}
+.vg-roomsum{margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:4px 12px;color:#07183f;font-size:clamp(15px,1.15vw,18px);font-weight:600}
+.vg-roomsum b{font-size:clamp(20px,1.8vw,28px);font-weight:900}
+.vg-roomsum .vg-type{align-self:center}
+@media (min-width:901px){
+  .vg-roomtop{max-width:none}
+  .vg-row{grid-template-columns:minmax(0,25%) minmax(0,1fr) minmax(0,20%);padding:9px 16px!important;margin-bottom:8px!important}
+  .vg-row .vg-fits li,.vg-row .vg-part p{font-size:clamp(14px,1.05vw,16px);line-height:1.35}
+  .vg-row .vg-part.fit{padding:6px 12px}
+  .vg-pricegrid{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+  .vg-pricegrid .g-fare{padding:8px 0;align-items:center}
+  .vg-pricegrid .g-fare.mine{padding:8px 12px}
+  .vg-pricegrid .g-fare>div{flex:1 1 auto;position:relative;padding-right:215px;min-height:40px}
+  .vg-pricegrid .g-fare .see{position:absolute;right:8px;top:50%;transform:translateY(-50%);margin:0;white-space:nowrap}
+  .vg-roomgrid .reveal-ship{padding:12px 16px!important}
+  .vg-roomgrid .room-hook{font-size:clamp(16px,1.3vw,20px)}
+}
+@media (min-width:901px){
+  .vg-pricegrid{grid-template-columns:1fr!important;gap:10px!important}
+  .vg-pricegrid>div:last-child{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 22px;align-items:center}
+  .vg-pricegrid>div:last-child>p{grid-column:1;margin:0!important}
+  .vg-pricegrid>div:last-child>.re-choices{grid-column:2;grid-row:1/span 3;margin:0!important}
+  .vg-pricegrid .g-fare>div{padding-right:250px}
+  .vg-pricegrid .g-fare b{min-width:92px;text-align:right}
+  .vg-row-c .vg-roomprice{flex-direction:column;align-items:flex-end;gap:0}
+  .vg-row-c .vg-roomprice em{flex-basis:auto}
+  body.vg-engaged h2.q{margin-bottom:8px}
+}
+@media (min-width:901px){ body.vg-engaged .re-opts{width:100%} }
+.stage-body{overflow-y:auto!important;scrollbar-gutter:auto!important}
+/* --- genie theme: the type and colours of his turban and vest --- */
+.hero-title{font-family:'Aladin',cursive!important;text-transform:none!important;letter-spacing:.05em!important;font-weight:400!important;
+  font-size:clamp(30px,3.5vw,60px)!important;color:#ffd45e!important;background:linear-gradient(135deg,#6a35a8,#2d1457)!important;
+  border:3px solid #e2b23a;box-shadow:0 10px 30px rgba(20,8,50,.5), inset 0 0 0 2px rgba(255,212,94,.25);padding:clamp(6px,.8vw,14px) clamp(30px,3.8vw,66px)!important;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+h2.q,.land-grid h1{font-family:'Aladin',cursive!important;letter-spacing:.01em!important;color:#2d1457!important}
+h2.q{font-size:clamp(28px,2.9vw,46px)!important}
+.land-grid h1{font-size:clamp(28px,3.1vw,42px)!important;line-height:1.08}
+.re-progress{background:linear-gradient(135deg,#6a35a8,#2d1457)!important;color:#ffd45e!important;border:1.5px solid #e2b23a}
+@media (min-width:901px){
+  /* only the recommendation screens (the ships, the rooms) take the wide card */
+  body.vg-engaged:not(.vg-wide) .panel{margin-left:20.7%}
+  body.vg-engaged:not(.vg-wide) .re-opts{max-width:680px}
+  body.vg-engaged:not(.vg-wide) .re-opts.two{max-width:none}
+  /* frosted glass: the deck shows through, softly; no cream wash */
+  body.vg-engaged .panel{background:rgba(255,255,255,.10)!important;-webkit-backdrop-filter:blur(9px)!important;backdrop-filter:blur(9px)!important;
+    border:1.5px solid rgba(255,255,255,.8)!important}
+  /* dates: the calendar mark sits against the dates, and the two boxes are clearly two things */
+  .vg-dates{grid-template-columns:auto auto!important;justify-content:center;gap:0 clamp(26px,3vw,44px)!important}
+  .vg-range{width:clamp(330px,27vw,400px);padding:0 10px 0 6px}
+  .vg-range .g-in{flex:1 1 0;padding-left:0!important;padding-right:0!important}
+  .vg-date-cal{width:auto!important;padding:0 6px 0 8px!important}
+  .vg-date-cal svg{width:clamp(34px,2.7vw,42px)!important;height:clamp(34px,2.7vw,42px)!important}
+  .vg-dates select{width:clamp(250px,21vw,300px)!important}
+  .vg-pricegrid .g-fare>div{padding-right:205px}
+  /* rooms: even cards */
+  .vg-roomgrid{align-items:stretch!important;gap:12px!important}
+  .vg-rc{display:flex;flex-direction:column;padding:12px 16px!important}
+  .vg-rc .vg-cabin{margin:0;font-size:clamp(17px,1.4vw,21px)}
+  .vg-rc .vg-own{margin:0 0 4px;min-height:1.3em;font-weight:800;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:#023e6e}
+  .vg-rc .room-why{margin:0;font-size:clamp(14.5px,1.1vw,16.5px);line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .vg-rc-links{display:flex;flex-wrap:wrap;gap:2px 14px;margin:6px 0 8px}
+  .vg-rc .vg-pickbtn{margin-top:auto;width:100%;font-size:15px;padding:9px 12px}
+  .vg-foot{background:rgba(255,255,255,.82);border:1px solid rgba(2,62,110,.25);border-radius:16px;padding:10px 14px!important;margin-top:10px}
+  .vg-foot p{font-weight:600;font-size:clamp(15px,1.12vw,17px)}
+}
+.vg-link{background:none;border:0;padding:2px 0;margin:0;cursor:pointer;font-family:inherit;font-weight:800;color:#023e6e;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.vg-pop-over{position:fixed;inset:0;z-index:9000;background:rgba(7,24,63,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.vg-pop{position:relative;background:#fffaf2;color:#07183f;border-radius:22px;border:2px solid #e2b23a;box-shadow:0 30px 80px rgba(0,0,0,.5);max-width:min(880px,94vw);max-height:90vh;overflow:auto;padding:22px 26px 20px;text-align:left}
+.vg-pop h3{font-family:'Aladin',cursive;font-weight:400;font-size:clamp(26px,2.4vw,36px);margin:0 44px 8px 0;color:#2d1457}
+.vg-pop p,.vg-pop li{font-size:clamp(16px,1.25vw,19px);line-height:1.5;margin:0 0 10px}
+.vg-pop-x{position:absolute;right:14px;top:12px;width:40px;height:40px;border-radius:50%;border:0;background:#07183f;color:#ffd45e;font-size:22px;font-weight:800;cursor:pointer}
+.vg-deck{width:100%;height:auto;display:block;background:#eaf4fb;border-radius:14px;border:1px solid rgba(2,62,110,.3)}
+.vg-roompic{margin:0 0 12px}
+.vg-roompic img{display:block;width:100%;height:auto;max-height:52vh;object-fit:cover;border-radius:14px}
+.vg-roompic figcaption{font-size:14px;color:#3b4a66;margin-top:4px}
+.vg-pop .skiplist{list-style:none;padding:0;margin:0}
+.vg-pop .skiplist li{border-top:1px solid rgba(2,62,110,.18);padding:10px 0}
+.vg-pop .skiplist b{display:block}
+@media (min-width:901px){
+  /* The picture has its own lighter card painted in. This wash covers only the glass OUTSIDE that painted card,
+     so the whole of our card reads as one even sheet. */
+  body.vg-engaged .panel::before{display:block!important;content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:rgba(255,255,255,.27);
+    -webkit-mask-image:none;mask-image:none;--w:min(100vw,1536px);
+    clip-path:polygon(0 0,100% 0,100% calc(var(--w)*.0756),0 calc(var(--w)*.0756))}
+  body.vg-engaged.vg-wide .panel::before{
+    clip-path:polygon(0 0,100% 0,100% calc(var(--w)*.0756),calc(var(--w)*.1856) calc(var(--w)*.0756),calc(var(--w)*.1856) 100%,0 100%)}
+  .vg-roomsum{margin:0 0 6px!important}
+  .vg-roomsum .vg-cav{font-size:13.5px;font-weight:800;flex-basis:100%;text-align:center}
+  .vg-foot p{font-size:clamp(14px,1.05vw,16px)!important;line-height:1.3!important}
+  .vg-foot{padding:8px 12px!important;margin-top:8px!important}
+  .vg-rc-links{gap:0 14px!important;margin:4px 0 8px!important}
+  .vg-pricegrid .g-fare{padding:6px 0!important}
+  .vg-pricegrid .g-fare.mine{padding:6px 12px!important}
+}
+@media (min-width:901px){
+  body.vg-engaged .hero-art{background:url('/assets/genie/hero-lido-genie-clear.jpg') top center/100% auto no-repeat}
+  body.vg-engaged .hero-img{opacity:0}
+  body.vg-engaged .panel::before{display:none!important}
+  body.vg-engaged .panel{background:rgba(255,255,255,.16)!important;-webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important}
+  body.vg-engaged:not(.vg-wide) .vg-pricegrid .g-fare>div{padding-right:228px}
+}
+@media (min-width:901px){
+  body.vg-engaged.vg-wide .panel{background:linear-gradient(90deg,rgba(255,255,255,.42) 0,rgba(255,255,255,.30) 16%,rgba(255,255,255,.16) 34%)!important}
+}
+.vg-plan{display:flex;gap:16px;align-items:stretch;height:min(56vh,520px)}
+.vg-plan-all{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;color:#07183f}
+.vg-plan-all .vg-plan-wrap{flex:1 1 auto;min-height:0;height:100%}
+.vg-plan-all img{height:100%;width:auto;display:block;border:1px solid #9db7c9;border-radius:6px;background:#fff}
+.vg-plan-all small{font-size:13px;max-width:110px;text-align:center;line-height:1.2}
+.vg-plan-zoom{flex:1 1 auto;overflow:auto;border:2px solid #023e6e;border-radius:12px;background:#fff}
+.vg-plan-zoom img{width:100%;height:auto;display:block}
+.vg-plan-zoom .vg-plan-wrap{width:min(100%,560px);margin:0 auto}
+.vg-plan-wrap{position:relative;display:inline-block}
+.vg-plan-zoom .vg-plan-wrap{display:block}
+.vg-talk{color:#023e6e;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.vg-contact{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+.vg-cbtn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 14px;border-radius:18px;background:linear-gradient(135deg,#0077b6,#023e6e);color:#fff8e6;text-decoration:none;text-align:center;box-shadow:0 8px 22px rgba(2,62,110,.35)}
+.vg-cbtn b{font-family:'Aladin',cursive;font-weight:400;font-size:clamp(24px,2.2vw,32px);color:#ffd45e}
+.vg-cbtn span{font-size:clamp(16px,1.3vw,20px);font-weight:700;overflow-wrap:anywhere}
+@media (max-width:560px){.vg-contact{grid-template-columns:1fr}}
+.vg-row-c .re-btn{white-space:normal!important;line-height:1.15;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+.g-fare.gf{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center!important;gap:4px 16px}
+.g-fare.gf>.gf-txt{display:contents}
+.g-fare.gf .t{grid-column:1;grid-row:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.g-fare.gf b{grid-column:2;grid-row:1;text-align:right;min-width:0!important}
+.g-fare.gf .n{grid-column:1;grid-row:2}
+.g-fare.gf .see{grid-column:2;grid-row:2;position:static!important;transform:none!important;margin:0!important;white-space:nowrap;justify-self:end}
+.gf-pick{font-style:normal;font-weight:800;font-size:.72em;letter-spacing:.04em;text-transform:uppercase;background:#ffd45e;color:#07183f;border-radius:999px;padding:2px 10px;white-space:nowrap}
+@media (max-width:560px){.g-fare.gf .see{grid-column:1 / -1;grid-row:3;justify-self:start;white-space:normal}.g-fare.gf .n{grid-column:1 / -1}}
+.vg-addons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:760px;margin:14px auto 0}
+.vg-addon{display:flex;align-items:center;justify-content:center;gap:10px;min-height:64px;padding:12px 16px;border-radius:18px;border:2px solid rgba(2,62,110,.45);background:rgba(255,255,255,.72);color:#07183f;font:800 clamp(17px,1.4vw,21px)/1.2 'Baloo 2',sans-serif;cursor:pointer;text-align:center}
+.vg-addon:last-child{grid-column:1 / -1}
+.vg-addon .vg-tick{display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:26px;border-radius:8px;border:2px solid #023e6e;color:transparent;font-size:18px;background:#fff}
+.vg-addon.on{background:#ffd45e;border-color:#07183f;box-shadow:0 6px 16px rgba(7,24,63,.25)}
+.vg-addon.on .vg-tick{background:#07183f;color:#ffd45e;border-color:#07183f}
+.vg-addon:focus-visible{outline:3px solid #2d1457;outline-offset:2px}
+@media (max-width:640px){.vg-addons{grid-template-columns:1fr}}
+.gf-none{grid-column:2;grid-row:2;justify-self:end;font-weight:700;font-size:clamp(13.5px,1.05vw,16px);color:rgba(7,24,63,.72)}
+.vg-open{margin:2px auto 8px;max-width:70ch;font-size:clamp(15px,1.15vw,18px);font-weight:700;color:#07183f}
+.vg-when{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:4px auto 8px;max-width:520px}
+.vg-when:empty{display:none}
+.vg-whenchip{display:inline-flex;align-items:center;gap:8px;background:#ffd45e;color:#07183f;border:2px solid #07183f;border-radius:999px;padding:6px 8px 6px 14px;font-weight:800;font-size:clamp(15px,1.2vw,18px)}
+.vg-whenchip button{width:26px;height:26px;border-radius:50%;border:0;background:#07183f;color:#ffd45e;font-size:17px;font-weight:800;line-height:1;cursor:pointer}
+.vg-whenbtn{display:inline-flex;align-items:center;gap:10px;margin:0 auto;padding:12px 20px;border-radius:14px;border:2px solid #023e6e;background:rgba(255,255,255,.82);color:#07183f;font:800 clamp(17px,1.4vw,21px)/1.1 'Baloo 2',sans-serif;cursor:pointer}
+.vg-whenbtn svg{width:30px;height:30px}
+.vg-whennote{margin:8px 0 0;font-size:clamp(14px,1.1vw,16.5px);font-weight:600;color:#07183f}
+.vg-whenpop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.vg-whenhd{display:block;font-size:clamp(16px,1.3vw,20px);margin:0 0 8px;color:#07183f}.vg-whenhd em{font-style:normal;font-weight:600}
+.vg-wdays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.vg-wdays span{text-align:center;font-size:13px;font-weight:800;color:#023e6e}
+.vg-wday,.vg-wtime{font:700 clamp(15px,1.15vw,18px)/1 'Baloo 2',sans-serif;color:#07183f;background:#fff;border:1.5px solid rgba(2,62,110,.4);border-radius:10px;cursor:pointer}
+.vg-wday{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.vg-wday small{font-size:10.5px;font-weight:800;color:#023e6e;line-height:1}
+.vg-wday:disabled{opacity:.28;cursor:default}
+.vg-wtimes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vg-wtime{padding:9px 2px;white-space:nowrap}
+.vg-wday.on,.vg-wtime.on{background:#07183f;color:#ffd45e;border-color:#07183f}.vg-wday.on small{color:#ffd45e}
+.vg-whenfoot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;font-weight:800;font-size:clamp(16px,1.3vw,20px);color:#07183f}
+.vg-whenfoot .re-btn:disabled{opacity:.4;cursor:default}
+@media (max-width:700px){.vg-whenpop{grid-template-columns:1fr}.vg-whenfoot{flex-direction:column}}
+/* ===== 2026-12-02/03, approved by Mark from the mock-up: wide frosted card, obvious scroll bars, logo in the footer ===== */
+.hero-lines .names{padding:0}
+footer{position:relative}
+.foot-cs{position:absolute;left:clamp(16px,2.2vw,40px);bottom:clamp(18px,2vw,30px);width:clamp(84px,7vw,118px);height:auto;opacity:.92}
+@media(max-width:820px){ .foot-cs{position:static;display:block;margin:0 auto 14px} }
+/* every scroll area in the card: a wide bar that is always there, and the page does not move with it */
+#stage,.stage-body{overscroll-behavior:contain}
+#stage::-webkit-scrollbar,.stage-body::-webkit-scrollbar{width:24px}
+#stage::-webkit-scrollbar-track,.stage-body::-webkit-scrollbar-track{background:rgba(7,24,63,.20);border-radius:999px;margin:2px 0;border:1px solid rgba(7,24,63,.25)}
+#stage::-webkit-scrollbar-thumb,.stage-body::-webkit-scrollbar-thumb{background:#023e6e;border-radius:999px;border:4px solid transparent;background-clip:content-box;min-height:90px}
+#stage::-webkit-scrollbar-thumb:hover,.stage-body::-webkit-scrollbar-thumb:hover{background:#07183f;background-clip:content-box}
+.stage-body{padding-right:16px}
+.vg-more{display:none;flex:0 0 auto;margin:6px 0 0;text-align:center;font-weight:800;font-size:15px;letter-spacing:.04em;color:#023e6e}
+.vg-more.on{display:block}
+@media (min-width:901px){
+  body.vg-engaged .panel{margin-left:2.4%;margin-right:20.15%;
+    background:rgba(255,255,255,.17);-webkit-backdrop-filter:blur(20px) brightness(1.12);backdrop-filter:blur(20px) brightness(1.12);
+    border:1.5px solid rgba(255,255,255,.75);box-shadow:0 18px 44px rgba(4,17,46,.28), inset 0 1px 0 rgba(255,255,255,.6);
+    padding-left:clamp(24px,2.6vw,44px);padding-right:clamp(24px,2.6vw,44px)}
+  body.vg-engaged .re-opts{max-width:900px}
+  body.vg-engaged .re-opts.two{max-width:none}
+  .vg-shipgrid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:14px;align-items:start}
+  .vg-shipgrid .reveal-ship{margin:0}
+  .vg-shipgrid .vg-part p,.vg-shipgrid .vg-fits li{font-size:clamp(14.5px,1.08vw,17px)}
+  .vg-shipgrid .reveal-pick{margin:8px 0 6px}
+  .vg-shipgrid .reveal-pick .re-btn{width:100%;font-size:clamp(14px,1.05vw,16.5px);padding:10px 12px}
+  .vg-roomgrid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
+  .vg-roomgrid .reveal-ship{margin:0}
+  .vg-pricegrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start;text-align:left}
+}
+.vg-worth{font-size:13.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#8a3b00;margin:0 0 4px}
+footer{text-align:center;padding:30px 20px 46px;background:transparent;color:rgba(255,255,255,.72);font-size:16px}
+
+/* ── narrow screens: art on top, panel below it ── */
+@media(max-width:820px){
+  /* The art is one composition built around the painted panel — it can't be cropped
+     at phone width without showing an empty white box, so phones get the house
+     plaque on the ocean ground and the full hero returns at tablet and up. */
+  .hero-wrap{display:block}
+  .hero-art{display:block;position:static}
+  .hero-title{position:static;transform:none;display:table;margin:20px auto 14px;font-size:16px;padding:10px 26px}
+  .hero-img,.hero-art::after{display:none}
+  .hero-lines{padding:0 14px 14px}
+  .hero-cs{position:static;display:block;margin:0 auto 10px;width:72px}
+  .hero-lines .names{padding:0}
+  .panel{margin:0 12px;border-radius:22px;padding:20px 18px;height:auto;display:block}
+  #stage{overflow:visible;padding-right:0}
+  h1{font-size:24px}
+  .re-btn{font-size:15px;padding:12px 20px}
+  .re-intro{font-size:15px}
+}
+/* ── Cruise Genie additions: text, date and number fields, in the concierge's own field look ── */
+.g-in{width:100%;max-width:460px;box-sizing:border-box;display:block;margin:0 auto;padding:clamp(11.3px,1.13vw,17.6px) clamp(13.9px,1.39vw,20.2px);
+  border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);color:#07183f;
+  font-size:clamp(16.4px,1.32vw,21.4px);font-family:inherit;outline:none;transition:border-color .2s}
+.g-in:focus{border-color:#023e6e}
+/* ── the date window: typed boxes side by side, a two-month calendar under them ── */
+.vg-dates{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:0 clamp(8px,1vw,16px);max-width:none;margin:0 auto;align-items:end}
+/* One pill for the window: the calendar mark, the first day, a dash, the last day (Mark, 2026-12-02). */
+.vg-range{display:flex;align-items:center;box-sizing:border-box;border-radius:14px;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.68);transition:border-color .2s}
+.vg-range:focus-within{border-color:#023e6e}
+.vg-range .g-in{flex:1 1 0;min-width:0;max-width:none;margin:0;background:none;border:0;border-radius:0;padding-left:2px;padding-right:2px;text-align:center}
+.vg-range-dash{flex:0 0 auto;font-weight:800;color:#07183f;padding:0 2px}
+.vg-date-cal{flex:0 0 auto;width:clamp(48px,4vw,66px);align-self:stretch;display:flex;align-items:center;justify-content:center;padding:0;
+  background:none;border:0;color:#023e6e;cursor:pointer;border-radius:14px 0 0 14px}
+.vg-date-cal svg{width:clamp(25px,2.2vw,35px);height:clamp(25px,2.2vw,35px);display:block}
+.vg-date-cal:hover,.vg-date-cal:focus-visible{color:#0077b6}
+.vg-dates .re-lbl{margin-top:clamp(6px,.7vw,12px)}
+.vg-dates select{width:100%;max-width:none;box-sizing:border-box;margin:0;padding-left:10px;padding-right:4px;font-size:clamp(15px,1.2vw,19.5px)}
+.vg-dates .g-in{max-width:none;text-align:center;font-weight:800;letter-spacing:.03em}
+.vg-cal-over{position:fixed;inset:0;z-index:9000;background:rgba(4,17,46,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.vg-cal-box{width:100%;max-width:700px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;background:#fdf6ea;border-radius:20px;padding:clamp(14px,1.6vw,24px);box-shadow:0 18px 50px rgba(4,17,46,.45);text-align:center}
+.vg-cal-say{margin:8px auto 2px;font-size:clamp(15px,1.2vw,19px);font-weight:700;color:#023e6e}
+.vg-cal-say:empty{display:none}
+.vg-cal{width:100%;box-sizing:border-box;max-width:640px;margin:0 auto;background:rgba(255,255,255,.72);border:1px solid rgba(2,62,110,.22);border-radius:16px;padding:clamp(10px,1.2vw,18px)}
+.vg-cal-nav{display:flex;justify-content:space-between;margin-bottom:6px}
+.vg-cal-arrow{font-family:inherit;font-size:clamp(14px,1.1vw,17px);font-weight:800;color:#023e6e;background:none;border:1px solid rgba(2,62,110,.35);border-radius:999px;padding:6px 14px;cursor:pointer}
+.vg-cal-arrow:disabled{opacity:.35;cursor:default}
+.vg-months{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,30px)}
+.vg-month-name{margin:0 0 6px;font-size:clamp(15.5px,1.25vw,20px);font-weight:900;color:#07183f;text-align:center}
+.vg-dow,.vg-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.vg-dow span{font-size:clamp(11.5px,.9vw,14px);font-weight:800;color:rgba(7,24,63,.6);text-align:center;padding-bottom:3px}
+.vg-day{font-family:inherit;font-size:clamp(14.5px,1.12vw,17.5px);font-weight:700;color:#07183f;background:none;border:0;border-radius:9px;
+  height:clamp(30px,2.5vw,40px);cursor:pointer;padding:0}
+.vg-day.pad{cursor:default}
+.vg-day:hover:not(:disabled):not(.pad){background:rgba(2,62,110,.12)}
+.vg-day:disabled{color:rgba(7,24,63,.28);cursor:default}
+.vg-day.in{background:rgba(255,202,79,.38);border-radius:0}
+.vg-day.from,.vg-day.to,.vg-day.one{background:#ffca4f;font-weight:900;box-shadow:inset 0 0 0 2px #023e6e}
+.vg-day.from{border-radius:9px 0 0 9px}.vg-day.to{border-radius:0 9px 9px 0}
+@media (max-width:620px){ .vg-months{grid-template-columns:1fr} .vg-months .vg-month+.vg-month{display:none} .vg-dates{grid-template-columns:1fr} }
+@media (min-width:901px) and (max-width:1180px){ .vg-when-intro{display:none} .vg-dates{gap:0 8px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)} .vg-dates .g-in,.vg-dates select{font-size:14px;padding-top:9px;padding-bottom:9px}
+  .vg-dates select{font-size:13.5px;padding-left:7px} .vg-date-cal{width:36px} .vg-date-cal svg{width:22px;height:22px} .vg-dates .re-lbl{font-size:11.5px;letter-spacing:.06em} .vg-cal-say{margin-top:5px;font-size:14px} .g-err{margin-top:0;font-size:14px} }
+@media (max-width:900px){ .vg-dates{grid-template-columns:1fr} }
+textarea.g-in{min-height:90px;resize:vertical}
+.g-ages{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:460px;margin:0 auto}
+.g-ages select{width:auto;min-width:92px;margin:0}
+.g-err{color:#8f3a00;font-weight:800;margin:12px auto 0;max-width:60ch;font-size:clamp(15px,1.2vw,19px)}
+.g-check{display:flex;align-items:center;gap:10px;justify-content:center;margin:12px auto 0;font-weight:700;color:#07183f;
+  font-size:clamp(15.8px,1.32vw,21.4px);cursor:pointer}
+.g-check input{width:22px;height:22px;accent-color:#023e6e}
+.g-fare{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:11px 0;border-bottom:1px solid rgba(2,62,110,.16)}
+.g-fare:last-child{border-bottom:none}
+.g-fare b{font-family:'Bree Serif',serif;font-weight:400;font-size:clamp(19px,1.8vw,29px);color:#07183f}
+.g-fare .t{font-weight:800;color:#07183f;font-size:clamp(16px,1.35vw,22px)}
+.g-fare .n{display:block;font-weight:600;color:rgba(7,24,63,.72);font-size:clamp(13.5px,1.08vw,17.5px)}
+/* Room cards (Mark, 2026-11-27: "this card is hard to read. it is difficult to see that the cabin is a
+   balcony"): a solid card over the lighter panel, the room type leading in a tag, its price beside it. */
+.vg-room{background:rgba(255,255,255,.9);border:1px solid rgba(2,62,110,.18)}
+.vg-room-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid rgba(2,62,110,.16)}
+.vg-type{font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(16px,1.4vw,23px);color:#07183f;background:#ffca4f;border-radius:999px;padding:6px 16px}
+.vg-price{text-align:right;line-height:1.25}
+.vg-price b{display:block;font-family:'Bree Serif',serif;font-weight:400;font-size:clamp(21px,1.9vw,31px);color:#07183f}
+.vg-price small{display:block;font-weight:600;color:rgba(7,24,63,.75);font-size:clamp(12.5px,1vw,16.5px)}
+.vg-price b span{font-family:'Baloo 2','Nunito',sans-serif;font-weight:800;font-size:.62em;letter-spacing:0}
+.vg-cabin{font-weight:800;color:#07183f;font-size:clamp(17px,1.5vw,24px);margin:0 0 6px}
+.vg-room .room-why{color:#07183f}
+.vg-price small{color:#07183f}
+.vg-fit{display:inline-block;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(14px,1.2vw,19px);color:#07183f;background:#ffca4f;border-radius:999px;padding:5px 14px;margin:0 0 8px}
+.vg-order.vg-nextstep{font-weight:500}
+.vg-order{font-weight:700;color:#07183f;font-size:clamp(14px,1.15vw,18px);line-height:1.5;margin:0 0 12px}
+/* Mark, 2026-12-02: "make the price larger and put it on the right of the pill, then make everything look
+   balanced". Date and ports on the left, the price as its own block on the right, centred on the row. */
+.g-sail{display:flex;align-items:center;justify-content:space-between;gap:clamp(14px,2vw,30px)}
+.g-sail-what{flex:1 1 auto;min-width:0;display:block}
+.g-sail-price{flex:0 0 auto;min-width:clamp(128px,11.5vw,180px);display:flex;flex-direction:column;align-items:flex-end;text-align:right;line-height:1.15;
+  padding-left:clamp(14px,2vw,30px);border-left:1px solid rgba(2,62,110,.22)}
+.g-sail-price .fl{font-size:clamp(12px,.92vw,14.5px);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#023e6e!important}
+.g-sail-price .fa{font-size:clamp(26px,2.5vw,40px);font-weight:900;color:#07183f!important;margin:2px 0 1px}
+.g-sail-price .fb{font-size:clamp(14.5px,1.15vw,18.5px);font-weight:800;color:#07183f!important}
+.g-sail-price .ft{font-size:clamp(12px,.9vw,14px);font-weight:500;margin-top:3px}
+.g-sail-price .fm{font-size:clamp(12px,.9vw,14px);font-weight:800;color:#8a3b00!important;margin-top:4px;max-width:15em}
+@media (max-width:560px){ .g-sail{flex-direction:column;align-items:stretch;gap:8px}
+  .g-sail-price{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:0 7px;
+    min-width:0;padding:8px 0 0;border-left:0;border-top:1px solid rgba(2,62,110,.22)} .g-sail-price .ft{flex-basis:100%} }
+.vg-caveat{font-weight:800;color:#07183f;font-size:clamp(13.5px,1.1vw,17.5px);margin:6px 0 0}
+.g-fare .see{margin-top:6px;font-size:14px;padding:7px 14px}
+.g-fare.mine{background:rgba(93,255,154,.2);border-radius:12px;padding:11px 12px;border-bottom:none}
+.g-sail{width:100%}
+.g-sail .p{display:block;font-weight:500;color:rgba(7,24,63,.72);font-size:clamp(13.5px,1.08vw,17.5px);margin-top:3px}
+#turnstileWrap{display:flex;justify-content:center;margin:14px 0 0;min-height:65px}
+</style>
+<link rel="preload" as="image" href="/assets/genie/hero-lido-genie-clear.jpg">
+</head>
+<body>
+<header class="rc-banner" role="img" aria-label="El Genio de Cruceros de Still Afloat">
+  <div id="navbar-container"></div>
+<div class="hero-wrap">
+  <div class="hero-art"><div class="hero-title">Genio de Cruceros</div><img class="hero-img" src="/assets/genie/hero-lido-genie.jpg"
+       alt="Mark como el Genio de Cruceros, con turbante y pluma, saliendo de una lámpara en la cubierta de la piscina de un crucero al atardecer"></div>
+  <div class="hero-lines"><p class="lead">Actualmente buscamos en las siguientes navieras</p><div class="names" id="linesList"></div></div>
+  <main class="panel">
+    <div class="re-topbar"><button class="re-back" id="backBtn" onclick="VG.back()">&larr; Atrás</button></div>
+    <div id="stage"></div>
+  </main>
+</div>
+<footer><img class="foot-cs" src="/assets/images/cornerstone-white.png" alt="Cornerstone Collective">&copy; 2026 Still Afloat LLC &mdash; Navega más inteligente. Ríe más. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;margin-left:4px;opacity:.75">
+<p class="disclaimer">Se consultaron muchas fuentes para armar esta lista. Siempre existe la posibilidad de que nos hayamos equivocado. Los precios son las tarifas que anuncia la naviera y pueden cambiar; Mark confirma tu cotización final antes de reservar nada.</p>
+</footer>
+<script src="/components/navbar.js?v=20261230-genie-es"></script>
+
+<script>
+const DANCERS={1:'/assets/concierge/dancer-1_neutral_cruiser.jpg',2:'/assets/concierge/dancer-2_tourist.jpg',3:'/assets/concierge/dancer-3_cruiser.jpg',4:'/assets/concierge/dancer-4_party_animal.jpg',5:'/assets/concierge/dancer-5_conga_king_queen.jpg'};
+const SALTY_IMG='/assets/concierge/salty-mark.jpg';
+</script>
+<script>
+/* ─────────────────────────────────────────────────────────────────────────────
+   VacationGenieFlow — the single-booking road (Mark, 2026-11-24).
+   landing → the trip (who, when, where, money) → 17 questions about you, then
+   the Room Concierge's two room scenes → the ship match and why (no name asked
+   yet: Mark, 2026-12-26) → name and email → the same ships with the room and the
+   price (Conga score + Salty Mark) → her sailings in your dates →
+   the fare by room type → the rooms (the Room Concierge's own picks) → send it
+   to Mark, who calls, finalizes the quote and books.
+
+   The question pools below are a copy of server/src/lib/genie-interview.ts, which
+   is the canonical definition; genie-interview.test.ts fails if they drift.
+──────────────────────────────────────────────────────────────────────────── */
+const GENIE_PERSONALITY_QS = [
+  { key:"seaDay", q:"Día de navegación, y el barco anuncia cuarenta actividades. Llega la cena y el balance es…",
+    opts:[["Seis hechas, y me duele la séptima"],
+          ["Una sola, y fue buena"],
+          ["Leí la lista, me reí y volví a mi silla"],
+          ["Ni vi la lista. Andaba armando mi propio día"]] },
+  { key:"elevator", q:"El ascensor se detiene diez minutos entre dos cubiertas, con seis desconocidos adentro. Cuando se abren las puertas…",
+    opts:[["Ya quedamos todos para cenar"],
+          ["Ya sé de dónde es cada uno"],
+          ["Fui amable, y de ahora en adelante uso las escaleras"],
+          ["Nunca levanté la vista del teléfono"]] },
+  { key:"wrongTurn", q:"Cuarto día. Una vuelta equivocada, y aparece una parte del barco que nunca habías visto. Eso es…",
+    opts:[["Lo mejor. Quiero un barco que no se acabe en una semana"],
+          ["Está bien, mientras encuentre el camino de regreso"],
+          ["Señal de que el barco es demasiado grande"],
+          ["Imposible. Me lo aprendí al segundo día, y así me gusta"]] },
+  { key:"steakhouse", q:"El comedor principal está incluido. El restaurante de carnes de arriba cuesta $60 por persona. ¿Qué haces?",
+    opts:[["Lo reservo para la primera noche, y pregunto qué más tienen"],
+          ["Voy una vez, por la ocasión"],
+          ["Paso. La cena incluida ya es más de lo que como en casa"],
+          ["No sé dónde queda ninguno de los dos. Yo como junto a la piscina"]] },
+  { key:"bartender", q:"Para la tercera noche, el bartender…",
+    opts:[["Empieza a preparar mi trago cuando me ve llegar"],
+          ["Ya me contó su vida, y yo le conté la mía"],
+          ["Es rápido y me deja en paz, que es todo lo que necesito"],
+          ["No me reconocería. Cada noche estoy en un bar distinto"]] },
+  { key:"table42", q:"La cena es a las 6:15, mesa 42, todas las noches. El mismo mesero, los mismos compañeros de mesa. Lo primero que sientes es…",
+    opts:[["Alivio. Una cosa menos que decidir"],
+          ["Está bien, si los compañeros de mesa valen la pena"],
+          ["Claustrofobia"],
+          ["Iré dos veces. El resto de la semana como cuando tengo hambre"]] },
+  { key:"threeHundred", q:"Alguien te regala $300 que solo se pueden gastar a bordo. Se van en…",
+    opts:[["Una cena de la que seguiré hablando en un año"],
+          ["Eso que lleva arnés y un papel que hay que firmar"],
+          ["Un día en un lugar tranquilo, detrás de una puerta que la multitud no puede abrir"],
+          ["Nada, por ahora. Primero averiguo qué está incluido"]] },
+  { key:"nextLoungers", q:"Los vecinos de las sillas de al lado. ¿Qué es lo que por fin te hace levantarte y cambiar de lugar?",
+    opts:[["Tienen una fiesta armada a las diez de la mañana"],
+          ["Llevan tres quejas desde el desayuno"],
+          ["Duermen desde las nueve. Son vacaciones, hagan algo"],
+          ["Nada. Ya me uní a ellos"]] },
+  { key:"midnightHungry", q:"Es medianoche y hay hambre. La respuesta correcta es…",
+    opts:[["Pizza, de pie, sin remordimientos"],
+          ["Lo que estén comiendo los cocineros. Ya pregunté"],
+          ["Un restaurante de verdad, con mesa y mesero, que siga abierto"],
+          ["A medianoche ya estoy durmiendo"]] },
+  { key:"buffetPlate", q:"El bufé tiene doscientas cosas. En tu plato hay…",
+    opts:[["Lo que estaba más cerca. Me esperan en la piscina"],
+          ["Una cosa de cada país. Estoy investigando"],
+          ["Nada. Mejor reservé en un restaurante de verdad"],
+          ["El mismo desayuno de mi casa, y feliz"]] },
+  { key:"portCancelled", q:"Cancelan por mal tiempo el puerto por el que viniste. Una hora después…",
+    opts:[["Ya se me pasó. Un día de navegación gratis es un regalo"],
+          ["Estoy en el mostrador, preguntando qué piensan hacer al respecto"],
+          ["Estoy rearmando el día con el programa del barco"],
+          ["Estoy en el jacuzzi, con todos los demás a los que ya se les pasó"]] },
+  { key:"cannonball", q:"Se arma un concurso de clavados de bomba en la piscina. Edad promedio: nueve años. Lo primero que piensas es…",
+    opts:[["Así suenan las vacaciones"],
+          ["Qué ternura, desde aquí"],
+          ["¿Habrá una piscina donde eso no pueda pasar?"],
+          ["Esos son los míos, y van ganando"]] },
+  { key:"oneSentence", q:"Un amigo que ya conoce este barco puede darte un solo consejo. Ojalá sea…",
+    opts:[["Dónde comer, y qué ordenar"],
+          ["Qué no hay que perderse"],
+          ["A dónde no va nadie"],
+          ["Cómo no pagar de más"]] },
+  { key:"elegantNight", q:"La invitación dice \"noche elegante\". ¿Cuál es el plan?",
+    opts:[["Tengo la maleta lista para eso desde hace meses"],
+          ["Me pongo la única camisa buena y la disfruto"],
+          ["Busco el lugar donde no les importa lo que llevo puesto"],
+          ["No vine de vacaciones a ponerme zapatos"]] },
+  { key:"oneAm", q:"Es la 1 a. m. y el sueño no llega. ¿Dónde estás?",
+    opts:[["Donde está la música. La última canción la escogí yo"],
+          ["En un piano bar, cantando mal con desconocidos"],
+          ["En una cubierta al aire libre, sin nadie alrededor"],
+          ["En la cama. Hace años que no veo la 1 a. m. y no la extraño"]] },
+  { key:"airportStory", q:"En el aeropuerto, alguien cuenta su crucero. ¿Qué frase te da envidia?",
+    opts:[["La tripulación se sabía nuestros nombres al segundo día"],
+          ["Nunca hicimos lo mismo dos veces"],
+          ["Había tanta calma que se nos olvidó qué día era"],
+          ["Pagamos la mitad de lo que te imaginas"]] },
+  { key:"lastNight", q:"Última noche a bordo. ¿Qué arrepentimiento te pesaría más?",
+    opts:[["Había algo en este barco que nunca probé"],
+          ["Nunca tuve un día completo sin hacer nada"],
+          ["Comimos bien, pero nada que vaya a recordar"],
+          ["Nunca llegué a conocer a nadie"]] },
+];
+
+/* The trip questions asked one screen at a time. Values are the server's (parseTrip). */
+const TRIP_QS = [
+  { key:"destination", q:"¿Con qué destino sueñas?", opts:[
+      ["Caribe Oriental","e_caribbean"],["Caribe Occidental","w_caribbean"],
+      ["Caribe Sur","s_caribbean"],["Las Bahamas","bahamas"],
+      ["Alaska","alaska"],["El Mediterráneo","mediterranean"],
+      ["Riviera Mexicana","mexican_riviera"],
+      ["Sorpréndeme — donde el barco encaje","surprise"]] },
+  { key:"budget", q:"¿Cómo anda el presupuesto del viaje, siendo honestos?", opts:[
+      ["Hay un número, y lo respetamos","lean"],
+      ["Cómodo, pero cada dólar debe ganarse su lugar","middle"],
+      ["Por el viaje correcto, el presupuesto se mueve","treat"],
+      ["El presupuesto es lo que haga falta para que quede perfecto","sky"]] },
+  { key:"seasick", q:"¿Alguien se marea en el barco?", opts:[
+      ["Sí — mantennos estables","yes"],["No, estamos bien","no"],
+      ["Lo aguanto con una sonrisa","no"]] },
+];
+/* The room, asked the Room Concierge's way and asked INSIDE the interview, after the scenes about them
+   (Mark, 2026-11-26: the Genie never asks "what type of room"; the interview determines the ship and
+   the room). Values are the server's (parseTrip). */
+const ROOM_QS = [
+  { key:"room", q:"¿Cómo te imaginas usando tu habitación?", opts:[
+      ["Para dormir y recargar pilas","crash"],["Despertar con luz de día y mar","oceanview"],
+      ["Café afuera en pijama","balcony"],["La habitación es parte de las vacaciones","suite"],
+      ["La verdad, ni idea — elige por mí","unsure"]] },
+  { key:"priority", q:"¿Qué es lo que más importa ya a bordo?", opts:[
+      ["Despertar viendo el mar","ocean"],["Paz y tranquilidad","quiet"],
+      ["Estar cerca de la acción","action"],["Espacio de sobra","space"]] },
+];
+const OCCASIONS = [["No hace falta motivo","none"],["Aniversario o luna de miel","anniversary"],["Cumpleaños","birthday"],
+  ["Reunión familiar","family"],["Jubilación","retirement"],["Otra cosa","other"]];
+const LENGTHS = [["Un fin de semana largo (3 a 5 noches)",3,5],["Más o menos una semana (6 a 8 noches)",6,8],
+  ["Uno largo, de los buenos (9 a 14 noches)",9,14],["Cualquier duración (3 a 14 noches)",3,14]];
+const REGION_NAMES = {e_caribbean:"el Caribe Oriental",w_caribbean:"el Caribe Occidental",s_caribbean:"el Caribe Sur",
+  bahamas:"las Bahamas",alaska:"Alaska",mediterranean:"el Mediterráneo",mexican_riviera:"la Riviera Mexicana"};
+const ROOM_WORD = {inside:"Interior",oceanview:"Vista al mar",balcony:"Balcón",suite:"Suite",studio:"Studio"};
+/* The same rooms inside a sentence: "uno con balcón", "Ver camarotes con balcón". */
+const ROOM_ONE = {inside:"uno interior",oceanview:"uno con vista al mar",balcony:"uno con balcón",suite:"una suite",studio:"un Studio"};
+const ROOM_MANY = {inside:"camarotes interiores",oceanview:"camarotes con vista al mar",balcony:"camarotes con balcón",suite:"suites",studio:"Studios"};
+/* A line's own room categories arrive in English. The plain ones are said in Spanish; a line's product name (The Haven,
+   AquaClass, Infinite Veranda) stays as the line writes it. */
+const CATEGORY_ES = {"balcony":"Balcón","interior":"Interior","inside":"Interior","ocean view":"Vista al mar","oceanview":"Vista al mar",
+  "porthole":"Ojo de buey","veranda":"Veranda","verandah":"Veranda","ocean view balcony":"Balcón con vista al mar","deluxe balcony":"Balcón Deluxe",
+  "spacious balcony":"Balcón amplio","spacious ocean view balcony":"Balcón amplio con vista al mar","premium balcony":"Balcón Premium",
+  "premium deluxe balcony":"Balcón Premium Deluxe","family balcony":"Balcón familiar","extended balcony":"Balcón extendido",
+  "aft-view extended balcony":"Balcón extendido con vista a popa","inward facing balcony":"Balcón con vista al interior del barco",
+  "central park balcony":"Balcón con vista a Central Park","boardwalk balcony":"Balcón con vista al Boardwalk","promenade balcony":"Balcón con vista al Promenade",
+  "promenade view interior":"Interior con vista al Promenade","boardwalk and park view":"Vista al Boardwalk y a Central Park",
+  "deluxe ocean view":"Vista al mar Deluxe","premium oceanview":"Vista al mar Premium","spacious ocean view":"Vista al mar amplia","spacious oceanview":"Vista al mar amplia",
+  "ultra spacious ocean view":"Vista al mar extra amplia","panoramic ocean view":"Vista al mar panorámica","panoramic oceanview":"Vista al mar panorámica",
+  "deluxe ocean view with veranda":"Vista al mar Deluxe con veranda","family suite":"Suite familiar"};
+function catName(c){ return CATEGORY_ES[String(c||"").trim().toLowerCase()]||c; }
+/* Port names arrive in English ("Cozumel, Mexico"). The places with a Spanish name are said in Spanish. */
+const PLACE_ES = {"Glacier Bay National Park":"Parque Nacional Glacier Bay","Denali National Park":"Parque Nacional Denali","Hubbard Glacier":"Glaciar Hubbard",
+  "Endicott Arm & Dawes Glacier":"Endicott Arm y glaciar Dawes","Inside Passage":"Pasaje Interior","Bahamas Carnival private island":"isla privada de Carnival, Bahamas",
+  "Bahamas NCL private island":"isla privada de NCL, Bahamas","Bahamas private island":"isla privada, Bahamas","US Virgin Islands":"Islas Vírgenes de EE. UU.","UK Virgin Islands":"Islas Vírgenes Británicas",
+  "British Virgin Islands":"Islas Vírgenes Británicas","St Thomas Island USVI":"St Thomas","St Croix Island USVI":"St Croix","St John Island USVI":"St John","USVI":"Islas Vírgenes de EE. UU.","BVI":"Islas Vírgenes Británicas","Netherlands Antilles":"Antillas Neerlandesas","Dominican Republic":"República Dominicana","Dominicana":"República Dominicana",
+  "French Polynesia":"Polinesia Francesa","Canary Islands":"Islas Canarias","New Zealand":"Nueva Zelanda","New York":"Nueva York","New Orleans":"Nueva Orleans","Nova Scotia":"Nueva Escocia","Costa Rica":"Costa Rica",
+  "Italy Riviera":"Riviera Italiana","France Riviera":"Riviera Francesa","Mexico Riviera":"Riviera Mexicana","Crete Greece":"Creta, Grecia","Sicily Italy":"Sicilia, Italia","Sardinia Italy":"Cerdeña, Italia",
+  "Italy":"Italia","Spain":"España","Greece":"Grecia","France":"Francia","Mexico":"México","Norway":"Noruega","Turkey":"Turquía","Brazil":"Brasil","England":"Inglaterra","Germany":"Alemania","Sicily":"Sicilia","Sardinia":"Cerdeña",
+  "Croatia":"Croacia","Canada":"Canadá","Hawaii Island":"isla de Hawái","Hawaii":"Hawái","Denmark":"Dinamarca","Martinique":"Martinica","Tunisia":"Túnez","Japan":"Japón","Iceland":"Islandia","Singapore":"Singapur","Bermuda":"Bermudas","Sweden":"Suecia",
+  "Belgium":"Bélgica","Panama":"Panamá","Belize":"Belice","Scotland":"Escocia","Netherlands":"Países Bajos","Korea":"Corea del Sur","Ireland":"Irlanda","Finland":"Finlandia","Curaçao":"Curazao","Curacao":"Curazao","Guadeloupe":"Guadalupe",
+  "Turks and Caicos":"Islas Turcas y Caicos","Turks & Caicos":"Islas Turcas y Caicos","Poland":"Polonia","Thailand":"Tailandia","Lithuania":"Lituania","UAE":"Emiratos Árabes Unidos","Louisiana":"Luisiana",
+  "Rome":"Roma","Florence":"Florencia","Venice":"Venecia","Naples":"Nápoles","Genoa":"Génova","Milan":"Milán","Marseille":"Marsella","Athens":"Atenas","Lisbon":"Lisboa","London":"Londres","Copenhagen":"Copenhague","Stockholm":"Estocolmo","Istanbul":"Estambul",
+  "Fort-de-France":"Fort-de-France","Vancouver Island Canada":"isla de Vancouver, Canadá","Vancouver Island":"isla de Vancouver","Belize City":"Ciudad de Belice","Panama City":"Ciudad de Panamá","Quebec City":"Ciudad de Quebec","New York City":"Nueva York","Ho Chi Minh City":"Ciudad Ho Chi Minh","Nagasaki City":"Nagasaki","Kochi City":"Kochi","Kagoshima City":"Kagoshima","Hiroshima City":"Hiroshima","Taipei City":"Taipéi","Jeju City":"Jeju","Hue City":"Hue","Panama Canal":"Canal de Panamá","Grand Cayman":"Gran Caimán","Cayman Islands":"Islas Caimán","Roatan":"Roatán","South Korea":"Corea del Sur","Northern Ireland":"Irlanda del Norte","South Africa":"Sudáfrica","New Caledonia":"Nueva Caledonia","New Jersey":"Nueva Jersey","Philadelphia":"Filadelfia","Pennsylvania":"Pensilvania","United Kingdom":"Reino Unido","United States":"Estados Unidos","Morocco":"Marruecos","Cyprus":"Chipre","Malaysia":"Malasia","Latvia":"Letonia","Haiti":"Haití","Taiwan China":"Taiwán","Taiwan":"Taiwán","Antarctica":"Antártida","Antarctic Peninsula":"Península Antártica","Drake Passage":"Pasaje de Drake","Strait of Messina":"Estrecho de Mesina","Messina":"Mesina","Amalfi Coast":"Costa Amalfitana","Corsica France":"Córcega, Francia","Corsica":"Córcega","Corfu":"Corfú","Rhodes":"Rodas","Ephesus":"Éfeso","Hamburg":"Hamburgo","Brussels":"Bruselas","Bruges":"Brujas","Dublin":"Dublín","Edinburgh":"Edimburgo","Tangier":"Tánger","Tokyo":"Tokio","Kyoto":"Kioto","Reykjavik":"Reikiavik","Tahiti":"Tahití","Balearic Spain":"Baleares, España","Majorca":"Mallorca","Society Islands":"Islas de la Sociedad","Fiordland National Park":"Parque Nacional Fiordland","Malaga":"Málaga","Cadiz":"Cádiz","Colon":"Colón","Limon":"Limón","Sevilla":"Sevilla","DR":"República Dominicana","Grenadines":"Granadinas","Grenada":"Granada","St. Lucia":"Santa Lucía","St Lucia":"Santa Lucía","Saint Vincent":"San Vicente","Bahamas DCL private island":"isla privada de Disney, Bahamas","Royal Caribbean private island":"isla privada de Royal Caribbean","NCL private island":"isla privada de NCL","Western Australia":"Australia Occidental","South Holland":"Holanda Meridional","North Holland":"Holanda Septentrional","Inter-island":"Entre islas","Bimini Islands":"Bimini","Lake Myvatn":"lago Myvatn"};
+const PLACE_RE = new RegExp("(?<![A-Za-zÀ-ÿ])("+Object.keys(PLACE_ES).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.&]/g,"\\$&")).join("|")+")(?![A-Za-zÀ-ÿ])","g");
+/* "Oahu Island Hawaii" → "Oahu, Hawái"; "Corfu Island, Greece" → "Corfú, Grecia". Two islands are named "… Island". */
+function portName(p){ return String(p||"").replace(PLACE_RE,m=>PLACE_ES[m]).replace(/(?<!Mystery|Willis) Island(?=,|$)/g,"").replace(/(?<!Mystery|Willis) Island(?= [A-ZÁÉÍÓÚ])/g,","); }
+/* Room-category explainers — new cruisers don't know an Infinite Veranda from a
+   porthole. Text now; image slots come later (Mark, 8/14). Inside needs none. */
+const CATEGORY_INFO = [
+  { match:/studio/i, type:"studio", pic:"Un camarote Studio para una persona", name:"¿Qué es un Studio?",
+    text:"El camarote de Norwegian para uno. Es pequeño, tiene cama de tamaño completo y baño propio, y su tarifa es para una sola persona, así que no lleva suplemento individual. En la mayoría de los barcos con Studios, sus huéspedes también tienen el Studio Lounge, un salón con acceso por tarjeta, café y bocadillos. Hay pocos por barco y se van temprano." },
+  { match:/infinite/i, type:"infinite_veranda", pic:"Un camarote Infinite Veranda con la ventana abajo y el mar al fondo", name:"¿Qué es un Infinite Veranda?",
+    text:"La versión de Celebrity del balcón: la habitación entera ES la veranda. La mitad superior de la ventana baja y tu área de estar queda al aire libre. Ganas espacio interior — pero no hay una zona aparte con sillas afuera, y la gente o lo ama o extraña un balcón de verdad." },
+  { match:/balcony|veranda|balc[oó]n/i, type:"balcony", pic:"Un camarote con balcón, con el balcón y la vista", name:"¿Qué es un camarote con balcón?",
+    text:"Tu propio espacio privado al aire libre — una puerta de vidrio, un par de sillas y el mar. El café de la mañana ahí afuera es lo que nadie quiere soltar después de probarlo. Y es la única silla del barco que nadie puede apartar con una toalla." },
+  { match:/ocean\s?view|oceanview|window|vista al mar/i, type:"oceanview", pic:"Un camarote con vista al mar, con la ventana y el mar", name:"¿Qué es un camarote con vista al mar?",
+    text:"Una ventana de verdad al mar — luz de día y vista de dónde estás, sin espacio al aire libre. Ves el mar; solo que no te sientas afuera con él." },
+  { match:/inside|interior/i, type:"inside", pic:"Un camarote interior, con las camas y la habitación completa", name:"¿Qué es un camarote interior?",
+    text:"Un camarote sin ventana. Es la tarifa más baja del barco, está tan oscuro que se puede dormir hasta el mediodía, y solo se usa para dormir y cambiarse. El dinero que se ahorra se va al viaje." },
+  { match:/suite/i, type:"suite", pic:"Una suite, con la sala y el balcón grande", name:"¿Qué es una suite?",
+    text:"Más espacio, y por lo general más privilegios — filas prioritarias, mejor servicio, a veces acceso a áreas del barco que los demás camarotes no tienen." },
+];
+function categoryInfo(cat){
+  if(!cat) return "";
+  const hit = CATEGORY_INFO.find(c=>c.match.test(cat));
+  return hit ? `<button class="vg-link" onclick="VG.popCat(${CATEGORY_INFO.indexOf(hit)})">${hit.name}</button>` : "";
+}
+/* Which of the four room types a cabin's category is, so the card can lead with it and price it. */
+function roomTypeOf(cat,fallback){
+  const c=String(cat||"");
+  if(/suite/i.test(c)) return "suite";
+  if(/balcon|verand/i.test(c)) return "balcony";
+  if(/ocean|window|porthole|view/i.test(c)) return "oceanview";
+  if(/inside|interior/i.test(c)) return "inside";
+  return fallback;
+}
+const PRICE_CAVEAT = "Todos los precios pueden cambiar hasta el momento de reservar.";
+const LINE_DISPLAY = { "Royal Caribbean International": "Royal Caribbean" };
+function lineName(l){ return LINE_DISPLAY[l] || l; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtOpt(label){
+  const m = label.match(/^([^,—–.]{4,45})([,—–.].*)$/);
+  return m ? `<b>${m[1]}</b><span style="color:rgba(7,24,63,.68);font-weight:500">${m[2]}</span>` : `<b>${label}</b>`;
+}
+function longDate(iso){
+  const d=new Date(iso+"T12:00:00Z");
+  return d.toLocaleDateString("es-US",{weekday:"short",month:"long",day:"numeric",year:"numeric",timeZone:"UTC"});
+}
+/* A fare with no figure, on every card (ship card, sailing list, price card, room card): the server's own
+   words for it (lib/genie-pricing.ts fareSaid, in Spanish),
+   then what happens next. Nothing else on this page words a missing fare. */
+const NO_FARE_NEXT="Yo veo qué puedo conseguir.";
+/* What a ship card or sailing list figure covers. forOne (lib/genie-pricing soloFare): one guest alone in the room,
+   the single supplement in it (Mark, 2026-12-05: a solo traveler was shown the per-person fare for two). */
+function basisWords(f){ return f&&f.forOne?"para una persona":(f&&f.basis==="room"?"para dos":"por persona"); }
+function taxWords(f){ return f&&f.forOne?"Suplemento individual, impuestos y cargos incluidos":"impuestos y cargos incluidos"; }
+function noFare(fa){ return (fa&&fa.said)||"Este precio no está disponible por ahora."; }
+function money(n){ return "$"+Number(n).toLocaleString("en-US"); }
+function todayIso(){ return new Date().toISOString().slice(0,10); }
+/* A plain calendar mark, drawn in the page's navy: no box of its own, it sits inside the date pill (Mark, 2026-12-02). */
+const CAL_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V3a1 1 0 0 1 1-1Zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9ZM8 13h3v3H8v-3Z"/></svg>';
+const MONTHS=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+/* "2027-05" + n months -> "2027-06". */
+function addMonths(ym,n){ const [y,m]=ym.split("-").map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); return d.toISOString().slice(0,7); }
+/* "2027-05-01" -> "01/05/2027", day first, the way the typed box shows it. */
+function usDate(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||""); return m?`${m[3]}/${m[2]}/${m[1]}`:""; }
+/* A typed date -> "2027-05-01", or "" when it is not a real day. Day first: 1/5/2027, 01-05-27, 1.5.2027; a second
+   number over 12 can only be the day, so 5/21/2027 is read as May 21. Also 2027-05-01 and "1 de mayo de 2027".
+   The line under the boxes always spells the dates out in words. */
+function readDate(text){
+  const s=String(text||"").trim(); let y,m,d,x;
+  if((x=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))){ y=+x[1]; m=+x[2]; d=+x[3]; }
+  else if((x=/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(s))){ d=+x[1]; m=+x[2]; y=+x[3]; if(y<100) y+=2000; if(m>12&&d<=12){ const k=d; d=m; m=k; } }
+  else if((x=/^(\d{1,2})(?: de)? ([A-Za-z]{3,10})\.?,?(?: del?)? (\d{4})$/.exec(s))){ m=MONTHS.findIndex(n=>n.startsWith(x[2].toLowerCase().slice(0,3)))+1; d=+x[1]; y=+x[3]; }
+  else return "";
+  if(!(m>=1&&m<=12&&d>=1)) return "";
+  const dt=new Date(Date.UTC(y,m-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d) return "";
+  return dt.toISOString().slice(0,10);
+}
+
+class VacationGenieFlow {
+  constructor(){
+    this.stageEl=document.getElementById("stage");
+    this.history=[]; this.fleet=[];
+    this.me={firstName:"",lastName:"",email:"",phone:""};
+    this.trip={adults:2,childAges:[],rooms:1,earliest:"",latest:"",nightsMin:6,nightsMax:8,lengthIx:1,
+      firstCruise:false,occasion:"none",mobility:false,notes:""};
+    this.tIndex=0; this.qIndex=0; this.choices=[];
+    this.session=null; this.key=null; this.tsToken=null; this.tsKey=null;
+    /* For the count on Mark's dashboard only: made up for this page load, never stored, tied to no one. */
+    this.visit=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null; this.visitSent=false;
+    this.matched=[];
+    this.picked=new Set();
+    this.loadFleet(); this.loadConfig();
+  }
+  /* ── plumbing ── */
+  async api(path,body){
+    const r=await fetch("/api/genie/"+path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(Object.assign({session:this.session,key:this.key,lang:LANG},body||{}))});
+    let d={}; try{ d=await r.json(); }catch(e){}
+    if(!r.ok) throw new Error(d.error||"Algo falló de mi lado. Intenta otra vez.");
+    return d;
+  }
+  push(renderName){ this.history.push(renderName); document.getElementById("backBtn").classList.add("show");
+    // Engaged: the banner goes, the card grows, and the page lines the card up with the top of the window
+    // so the site menu is not spending the visitor's screen (Mark, 2026-12-02).
+    if(!document.body.classList.contains("vg-engaged")){
+      document.body.classList.add("vg-engaged");
+      const p=document.querySelector(".panel");
+      if(p&&window.matchMedia("(min-width:901px)").matches) requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,p.getBoundingClientRect().top+window.scrollY-10),behavior:"smooth"}));
+    }
+  }
+  back(){
+    const prev=this.history.pop();
+    if(!this.history.length) document.getElementById("backBtn").classList.remove("show");
+    if(!prev) return this.landing();
+    if(prev==="tripQ") this.tIndex=Math.max(0,this.tIndex-1);
+    if(prev==="personQ") this.qIndex=Math.max(0,this.qIndex-1);
+    this[prev](); this.stageEl.scrollTop=0;
+  }
+  quiet(){ return `<p class="quiet">¿Preguntas? <a class="vg-talk" href="#" onclick="VG.popContact();return false">Contáctame</a>.</p>`; }
+  busy(kick,line,sub){
+    this.stageEl.innerHTML=`<p class="re-progress">${kick}</p><h2 class="q">${line}</h2>
+      <div class="thinking"><div class="spinner"></div>${sub?`<p class="re-intro" style="margin:0">${sub}</p>`:""}</div>`;
+  }
+  err(msg){ const e=document.getElementById("gErr"); if(e){ e.textContent=msg||""; } }
+  async loadFleet(){
+    try{ const r=await fetch("/api/cabins/fleet"); this.fleet=(await r.json()).ships||[]; }catch(e){ this.fleet=[]; }
+    const bar=document.getElementById("linesList");
+    if(bar&&this.fleet.length){
+      const lines=[...new Set(this.fleet.map(s=>lineName(s.line)))].sort();
+      bar.innerHTML=lines.map(l=>`<span>${l}</span>`).join('<i>&middot;</i>');
+    }
+  }
+  async loadConfig(){
+    try{ const r=await fetch("/api/public-config"); this.tsKey=(await r.json()).turnstileSiteKey||null; }catch(e){ this.tsKey=null; }
+    if(this.tsKey){
+      const s=document.createElement("script");
+      s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async=true;
+      s.onload=()=>this.drawTurnstile();
+      document.head.appendChild(s);
+    }
+  }
+  drawTurnstile(){
+    const w=document.getElementById("turnstileWrap");
+    if(!w||!this.tsKey||!window.turnstile||w.dataset.done) return;
+    w.dataset.done="1"; this.tsToken=null;
+    window.turnstile.render(w,{sitekey:this.tsKey,language:"es",callback:t=>{ this.tsToken=t; },"expired-callback":()=>{ this.tsToken=null; }});
+  }
+
+  /* ── 1. landing + the gate ── */
+  landing(){
+    document.body.classList.remove("vg-engaged");
+    this.stageEl.innerHTML=`
+      <div class="land-grid"><div>
+        <h1>Cuéntame cómo son tus vacaciones.<br>Yo te digo el barco, el camarote y el precio.</h1>
+        <p class="re-intro">Unas preguntas sobre <b>tu viaje</b>, otras sobre <b>ti</b>, y te muestro el barco en el que yo te
+        embarcaría, los camarotes que yo mismo reservaría y lo que cuesta hoy esa salida. Después todo llega a
+        mí. Lo reviso, te llamo y termino la cotización. No se reserva nada hasta que hayamos hablado.</p>
+        <p class="re-intro" id="longNote">Toma unos minutos. El barco equivocado o el camarote equivocado es un error caro, y estos minutos son la forma menos costosa que conozco de evitarlo.</p>
+        <div class="hero-brand"><img src="/assets/concierge/still-afloat-cruise-smarter.png" alt="Still Afloat — Cruise Smarter"></div>
+        <div class="re-fork"><div class="re-choices">
+          <button class="re-btn yes" onclick="VG.push('landing');VG.begin()">Empezar mis vacaciones &rarr;</button>
+        </div></div>
+      </div></div>
+      <p class="quiet">Still Afloat Cruising — tu asesor de viajes independiente</p>`;
+  }
+  /* The questions come first; the name and email are asked after the ship match (Mark, 2026-12-26). */
+  begin(){
+    if(this.visit&&!this.visitSent){ this.visitSent=true;
+      try{ fetch("/api/genie/visit",{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,body:JSON.stringify({visit:this.visit,lang:LANG})}).catch(()=>{}); }catch(e){} }
+    this.who();
+  }
+  gate(){
+    const m=this.me;
+    this.stageEl.innerHTML=`
+      <h2 class="q">¿A dónde te envío los resultados?</h2>
+      <p class="re-intro" style="margin-top:-4px">Tu correo es la forma en que te doy seguimiento con la cotización. No lo comparto y no lo vendo.</p>
+      <label class="re-lbl" for="gFirst">Nombre</label><input class="g-in" id="gFirst" autocomplete="given-name" value="${esc(m.firstName)}">
+      <label class="re-lbl" for="gLast">Apellido</label><input class="g-in" id="gLast" autocomplete="family-name" value="${esc(m.lastName)}">
+      <label class="re-lbl" for="gEmail">Correo electrónico</label><input class="g-in" id="gEmail" type="email" autocomplete="email" value="${esc(m.email)}">
+      <label class="re-lbl" for="gPhone">Teléfono (opcional)</label><input class="g-in" id="gPhone" type="tel" autocomplete="tel" value="${esc(m.phone)}">
+      <div id="turnstileWrap"></div>
+      <p class="g-err" id="gErr"></p>
+      <div class="re-choices" style="margin-top:10px"><button class="re-btn yes" id="gGo" onclick="VG.gateGo()">Vamos &rarr;</button></div>
+      ${this.quiet()}`;
+    this.drawTurnstile();
+  }
+  async gateGo(){
+    const v=id=>document.getElementById(id).value.trim();
+    this.me={firstName:v("gFirst"),lastName:v("gLast"),email:v("gEmail"),phone:v("gPhone")};
+    if(!this.me.firstName) return this.err("Falta tu nombre.");
+    if(!this.me.lastName) return this.err("Falta tu apellido.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.me.email)) return this.err("Ese correo no parece correcto. Revísalo e intenta de nuevo.");
+    if(this.session) return this.reveal();   /* came back to this screen: already started */
+    if(this.tsKey&&!this.tsToken) return this.err("Marca la casilla contra spam de arriba y presiona el botón otra vez.");
+    const go=document.getElementById("gGo"); go.disabled=true; this.err("");
+    try{
+      const d=await this.api("start",Object.assign({lang:LANG,"cf-turnstile-response":this.tsToken},this.me));
+      this.session=d.session; this.key=d.key;
+      this.reveal();   /* Back from the priced ships returns to the ship match, not to this form */
+    }catch(e){ go.disabled=false; this.err(e.message); }
+  }
+
+  /* ── 2. the trip ── */
+  who(){
+    const t=this.trip, n=(a,b,sel)=>{ let o=""; for(let i=a;i<=b;i++) o+=`<option${i===sel?" selected":""}>${i}</option>`; return o; };
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Tu viaje · quiénes</p>
+      <h2 class="q">¿Quiénes van?</h2>
+      <label class="re-lbl" for="tAdults">Adultos (18 años o más)</label><select id="tAdults">${n(1,12,t.adults)}</select>
+      <label class="re-lbl" for="tKids">Niños (17 años o menos)</label><select id="tKids" onchange="VG.kidAges()">${n(0,10,t.childAges.length)}</select>
+      <div id="tAgesBox"></div>
+      <label class="re-lbl" for="tRooms">Camarotes que necesitas</label><select id="tRooms">${n(1,8,t.rooms)}</select>
+      <p class="g-err" id="gErr"></p>
+      <div class="re-choices" style="margin-top:10px"><button class="re-btn yes" onclick="VG.whoGo()">Siguiente &rarr;</button></div>
+      ${this.quiet()}`;
+    this.kidAges();
+  }
+  kidAges(){
+    const count=Number(document.getElementById("tKids").value), box=document.getElementById("tAgesBox");
+    const had=[...box.querySelectorAll("select")].map(s=>s.value);
+    if(!count){ box.innerHTML=""; return; }
+    let sels="";
+    for(let i=0;i<count;i++){
+      const cur=had[i]!==undefined?had[i]:(this.trip.childAges[i]!==undefined?String(this.trip.childAges[i]):"");
+      let o=`<option value="">Edad…</option>`;
+      for(let a=0;a<=17;a++) o+=`<option value="${a}"${String(a)===cur?" selected":""}>${a===0?"Menos de 1":a}</option>`;
+      sels+=`<select aria-label="Edad del niño ${i+1}">${o}</select>`;
+    }
+    box.innerHTML=`<label class="re-lbl">Edad de cada niño en la fecha de salida</label><div class="g-ages">${sels}</div>`;
+  }
+  whoGo(){
+    const t=this.trip;
+    t.adults=Number(document.getElementById("tAdults").value);
+    const ages=[...document.querySelectorAll("#tAgesBox select")].map(s=>s.value);
+    if(ages.some(a=>a==="")) return this.err("Elige la edad de cada niño. La naviera les cobra según la edad.");
+    t.childAges=ages.map(Number);
+    t.rooms=Number(document.getElementById("tRooms").value);
+    const people=t.adults+t.childAges.length;
+    if(t.rooms>t.adults) return this.err("Cada camarote necesita al menos un adulto. Baja el número de camarotes o agrega un adulto.");
+    if(people>t.rooms*5) return this.err("Son más de cinco personas por camarote. Agrega un camarote.");
+    this.push('who'); this.when();
+  }
+  when(){
+    const t=this.trip;
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Tu viaje · cuándo</p>
+      <h2 class="q">¿Cuándo podrías zarpar?</h2>
+      <p class="re-intro vg-when-intro" style="margin-top:-4px">El primer y el último día en que podrías salir. Toca el calendario, o escribe las fechas.</p>
+      <div class="vg-dates">
+        <div><label class="re-lbl" for="tFrom">Fechas de salida</label>
+          <div class="vg-range">
+            <button type="button" class="vg-date-cal" onclick="VG.calOpen()" aria-label="Elegir las fechas en un calendario" title="Elegir las fechas en un calendario">${CAL_ICON}</button>
+            <input class="g-in" id="tFrom" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/aaaa" aria-label="El primer día en que podrías salir" value="${usDate(t.earliest)}" onchange="VG.calType('from',this.value)">
+            <span class="vg-range-dash" aria-hidden="true">&ndash;</span>
+            <input class="g-in" id="tTo" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/aaaa" aria-label="El último día en que podrías salir" value="${usDate(t.latest)}" onchange="VG.calType('to',this.value)">
+          </div></div>
+        <div><label class="re-lbl" for="tLen">¿Cuánto debe durar?</label>
+          <select id="tLen">${LENGTHS.map((l,i)=>`<option value="${i}"${i===t.lengthIx?" selected":""}>${l[0]}</option>`).join("")}</select></div>
+      </div>
+      <p class="vg-cal-say" id="calSay"></p>
+      <p class="g-err" id="gErr"></p>
+      <div class="re-choices" style="margin-top:10px"><button class="re-btn yes" onclick="VG.whenGo()">Siguiente &rarr;</button></div>
+      ${this.quiet()}`;
+    this.calStart();
+  }
+  /* The window as a calendar AND as typed dates (Mark, 2026-12-02: "Give them a calendar to pick the date
+     range as well as manual input"). One range, two ways in: tap the first day then the last, or type either
+     one; each keeps the other in step. */
+  calStart(){
+    const t=this.trip, first=t.earliest||todayIso();
+    this.cal={from:t.earliest||"",to:t.latest||"",view:first.slice(0,7)};
+    this.calDraw();
+  }
+  /* The calendar opens over the page and closes again, so the screen itself never grows a scroll bar
+     (Mark, 2026-12-02: "the calendar now requires a scroll bar… it creates a layer of confusion"). */
+  /* `which` = the pill whose calendar was tapped. "to" with a first day already set means the next tap is
+     the last day; "from" with a range already set moves the first day and keeps the last when it still fits. */
+  calOpen(which){
+    this.calClose(); this.calFor=which||null;
+    const o=document.createElement("div"); o.className="vg-cal-over"; o.id="vgCalOver";
+    o.innerHTML=`<div class="vg-cal-box" role="dialog" aria-modal="true" aria-label="Elige las fechas en que podrías salir">
+      <p class="vg-cal-say" id="calSayIn"></p><div class="vg-cal" id="vgCal"></div>
+      <div class="re-choices" style="margin-top:12px"><button type="button" class="re-btn yes" id="vgCalDone" onclick="VG.calClose()">Usar estas fechas</button></div></div>`;
+    o.addEventListener("click",(e)=>{ if(e.target===o) this.calClose(); });
+    this.calKey=(e)=>{ if(e.key==="Escape") this.calClose(); };
+    document.addEventListener("keydown",this.calKey);
+    document.body.appendChild(o);
+    const c=this.cal; if(which==="to"&&c.to) c.view=addMonths(c.to.slice(0,7),c.from&&c.from.slice(0,7)===c.to.slice(0,7)?0:-1); else if(c.from) c.view=c.from.slice(0,7);
+    if(c.view<todayIso().slice(0,7)) c.view=todayIso().slice(0,7);
+    this.calDraw();
+  }
+  calClose(){
+    const o=document.getElementById("vgCalOver"); if(o) o.remove();
+    if(this.calKey){ document.removeEventListener("keydown",this.calKey); this.calKey=null; }
+    this.calDraw();
+  }
+  calDraw(){
+    const c=this.cal, today=todayIso(), box=document.getElementById("vgCal");
+    const aim=this.calFor;
+    const words=aim==="to"&&c.from?`Primer día: ${longDate(c.from)}. Toca el último día en que podrías salir.`:
+      aim==="from"&&c.from&&c.to?`Toca un nuevo primer día. El último sigue siendo ${longDate(c.to)}.`:
+      !c.from?"Toca el primer día en que podrías salir, y después el último.":
+      !c.to?`Primer día: ${longDate(c.from)}. Ahora toca el último día en que podrías salir.`:
+      `Del ${longDate(c.from)} al ${longDate(c.to)}. Toca cualquier día para empezar de nuevo.`;
+    const inSay=document.getElementById("calSayIn"); if(inSay) inSay.textContent=words;
+    const done=document.getElementById("vgCalDone"); if(done) done.textContent=c.from&&c.to?"Usar estas fechas":"Cerrar";
+    const say=document.getElementById("calSay");
+    if(say) say.textContent=c.from&&c.to?`Del ${longDate(c.from)} al ${longDate(c.to)}`:"";
+    const f=document.getElementById("tFrom"), o=document.getElementById("tTo");
+    if(f&&document.activeElement!==f) f.value=usDate(c.from);
+    if(o&&document.activeElement!==o) o.value=usDate(c.to);
+    if(!box) return;
+    const month=(ym)=>{
+      const [y,m]=ym.split("-").map(Number), days=new Date(Date.UTC(y,m,0)).getUTCDate(), lead=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+      let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="vg-day pad"></span>`;
+      for(let d=1;d<=days;d++){
+        const iso=`${ym}-${String(d).padStart(2,"0")}`, past=iso<today;
+        const cls=iso===c.from&&iso===c.to?"one":iso===c.from?"from":iso===c.to?"to":(c.from&&c.to&&iso>c.from&&iso<c.to)?"in":"";
+        cells+=`<button type="button" class="vg-day ${cls}"${past?" disabled":""} aria-label="${longDate(iso)}"${cls&&cls!=="in"?' aria-pressed="true"':""} onclick="VG.calPick('${iso}')">${d}</button>`;
+      }
+      return `<div class="vg-month"><p class="vg-month-name">${MONTHS[m-1]} ${y}</p>
+        <div class="vg-dow">${["Do","Lu","Ma","Mi","Ju","Vi","Sa"].map(x=>`<span>${x}</span>`).join("")}</div>
+        <div class="vg-grid">${cells}</div></div>`;
+    };
+    const canBack=c.view>today.slice(0,7);
+    box.innerHTML=`<div class="vg-cal-nav">
+        <button type="button" class="vg-cal-arrow" ${canBack?"":"disabled"} onclick="VG.calMove(-1)" aria-label="Meses anteriores">&larr; Antes</button>
+        <button type="button" class="vg-cal-arrow" onclick="VG.calMove(1)" aria-label="Meses siguientes">Después &rarr;</button></div>
+      <div class="vg-months">${month(c.view)}${month(addMonths(c.view,1))}</div>`;
+  }
+  calMove(n){ this.cal.view=addMonths(this.cal.view,n); this.calDraw(); }
+  calPick(iso){
+    const c=this.cal, aim=this.calFor; this.calFor=null;
+    if(aim==="to"&&c.from&&iso>=c.from) c.to=iso;        // opened from the last-day pill: this tap is the last day
+    else if(aim==="from"&&c.from&&c.to){ c.from=iso; if(iso>c.to) c.to=""; }   // opened from the first-day pill: move the first day
+    else if(!c.from||c.to) { c.from=iso; c.to=""; }     // a first tap, or a tap after a finished range: start over
+    else if(iso<c.from) c.from=iso;                      // an earlier day than the first: that is the new first day
+    else c.to=iso;
+    this.err(""); this.calDraw();
+  }
+  calType(which,text){
+    const c=this.cal, iso=readDate(text);
+    if(text.trim()===""){ c[which]=""; this.err(""); return this.calDraw(); }
+    if(!iso) return this.err("No pude leer esa fecha. Escríbela así: 01/05/2027 (día/mes/año), o toca un día en el calendario.");
+    if(iso<todayIso()) return this.err("Ese día ya pasó. Elige uno más adelante.");
+    c[which]=iso; c.view=iso.slice(0,7);
+    if(which==="to"&&c.from&&addMonths(c.from.slice(0,7),1)>=c.view) c.view=c.from.slice(0,7);   // keep both ends in sight when they fit
+    this.err(""); this.calDraw();
+  }
+  whenGo(){
+    const t=this.trip;
+    for(const [id,which] of [["tFrom","from"],["tTo","to"]]){            // a date typed and not yet tabbed out of
+      const el=document.getElementById(id), iso=readDate(el.value);
+      if(el.value.trim()&&!iso) return this.err("No pude leer esa fecha. Escríbela así: 01/05/2027 (día/mes/año), o toca un día en el calendario.");
+      if(iso) this.cal[which]=iso;
+    }
+    const from=this.cal.from, to=this.cal.to;
+    if(!from||!to) return this.err("Elige el primer y el último día en que podrías salir.");
+    if(from<todayIso()) return this.err("El primer día elegido ya pasó. Elige uno más adelante.");
+    if(to<from) return this.err("El último día quedó antes que el primero. Intercámbialos.");
+    t.earliest=from; t.latest=to; t.lengthIx=Number(document.getElementById("tLen").value);
+    t.nightsMin=LENGTHS[t.lengthIx][1]; t.nightsMax=LENGTHS[t.lengthIx][2];
+    this.push('when'); this.tIndex=0; this.tripQ();
+  }
+  tripQ(){
+    const i=this.tIndex;
+    if(i>=TRIP_QS.length) return this.extras();
+    const q=TRIP_QS[i];
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Tu viaje · ${i+1} de ${TRIP_QS.length}</p>
+      <h2 class="q">${q.q}</h2>
+      <div class="re-opts${q.opts.length>5?" two":""}">${q.opts.map(([label,val])=>
+        `<button class="re-opt" onclick="VG.answerT('${q.key}','${val}')">${fmtOpt(label)}</button>`).join("")}</div>
+      ${this.quiet()}`;
+  }
+  answerT(key,val){
+    this.push('tripQ');
+    if(key==="seasick") this.trip.seasick=(val==="yes"); else this.trip[key]=val;
+    this.tIndex++; this.tripQ();
+  }
+  extras(){
+    const t=this.trip;
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Tu viaje · lo último</p>
+      <h2 class="q">¿Algo que deba saber?</h2>
+      <label class="g-check"><input type="checkbox" id="tFirst"${t.firstCruise?" checked":""}> Este es nuestro primer crucero</label>
+      <label class="g-check"><input type="checkbox" id="tMob"${t.mobility?" checked":""}> Alguien necesita un camarote accesible o caminar poco</label>
+      <label class="re-lbl" for="tOcc">¿Celebran algo?</label>
+      <select id="tOcc">${OCCASIONS.map(([l,v])=>`<option value="${v}"${v===t.occasion?" selected":""}>${l}</option>`).join("")}</select>
+      <label class="re-lbl" for="tNotes">Algo más (opcional)</label>
+      <textarea class="g-in" id="tNotes" maxlength="1000" placeholder="Un puerto que no puede faltar, un barco del que un amigo habla maravillas, un presupuesto con tope…">${esc(t.notes)}</textarea>
+      <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.extrasGo()">Ahora, sobre ti &rarr;</button></div>
+      ${this.quiet()}`;
+  }
+  extrasGo(){
+    const t=this.trip;
+    t.firstCruise=document.getElementById("tFirst").checked; t.mobility=document.getElementById("tMob").checked;
+    t.occasion=document.getElementById("tOcc").value; t.notes=document.getElementById("tNotes").value.trim();
+    this.push('extras'); this.qIndex=0; this.personQ();
+  }
+
+  /* ── 3. about you ── */
+  personQ(){
+    const i=this.qIndex, n=GENIE_PERSONALITY_QS.length, total=n+ROOM_QS.length;
+    if(i>=total) return this.match();
+    const room=i>=n, q=room?ROOM_QS[i-n]:GENIE_PERSONALITY_QS[i];
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Conociéndote · ${i+1} de ${total}</p>
+      <h2 class="q">${q.q}</h2>
+      <div class="re-opts">${q.opts.map(([label,val],oi)=>room
+        ?`<button class="re-opt" onclick="VG.answerR('${q.key}','${val}')">${fmtOpt(label)}</button>`
+        :`<button class="re-opt" onclick="VG.answerP(${i},${oi})">${fmtOpt(label)}</button>`).join("")}</div>
+      ${this.quiet()}`;
+  }
+  answerP(qi,oi){ this.push('personQ'); this.choices[qi]=oi; this.qIndex++; this.personQ(); }
+  answerR(key,val){ this.push('personQ'); this.trip[key]=val; this.qIndex++; this.personQ(); }
+
+  /* ── 4. the ship ── */
+  tripBody(){
+    const t=this.trip;
+    return {adults:t.adults,childAges:t.childAges,rooms:t.rooms,earliest:t.earliest,latest:t.latest,
+      nightsMin:t.nightsMin,nightsMax:t.nightsMax,destination:t.destination,room:t.room,priority:t.priority,
+      budget:t.budget,seasick:!!t.seasick,firstCruise:!!t.firstCruise,occasion:t.occasion,mobility:!!t.mobility,notes:t.notes||""};
+  }
+  /* The ship match, before anyone is asked who they are (Mark, 2026-12-26). The ships and why they fit; the
+     room and the prices come after the name and email, from reveal(). The ships are chosen here, once
+     (Mark, 2026-12-27: "no possible change in ship"): reveal() sends these same ships back to be priced. */
+  async match(){
+    this.busy("El veredicto","Comparando mis notas con tus respuestas…");
+    let d;
+    try{ d=await this.api("match",{visit:this.visit,lang:LANG,trip:this.tripBody(),choices:this.choices.slice(0,GENIE_PERSONALITY_QS.length)}); }
+    catch(e){
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">Eso no se pudo completar.</h2>
+        <p class="g-err">${esc(e.message)}</p>
+        <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.match()">Intentar de nuevo</button></div>`;
+      return;
+    }
+    this.mShips=d.picks||[]; this.mWorth=d.worthALook||null; this.mReason=d.reason||""; this.mNoSailings=!!d.noSailings;
+    this.matched=[...this.mShips,this.mWorth].filter(Boolean).map(s=>s.slug);
+    await this.drawMatch();
+  }
+  async drawMatch(){
+    const toMark=`<div class="re-cta"><h3>Envíame lo que es importante para ti.</h3>
+      <p>Yo lo termino a mano y te llamo con la cotización.</p>
+      <button class="re-btn yes" onclick="VG.toPrices()">Enviárselo a Mark &rarr;</button></div>`;
+    if(!this.mShips.length&&this.mNoSailings){
+      const t=this.trip, where=(t.destination&&t.destination!=="surprise")?` hacia ${REGION_NAMES[t.destination]||"ese destino"}`:"";
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">No hay salidas en esas fechas.</h2>
+        <p class="re-intro">No tengo ningún barco${where} entre el ${longDate(t.earliest)} y el ${longDate(t.latest)} con esa duración. Regresa y amplía las fechas, cambia la duración o elige otro destino. O envíame tus respuestas y yo lo busco a mano.</p>${toMark}`;
+      return;
+    }
+    if(!this.mShips.length){
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">Prefiero hacerlo bien que adivinar.</h2>
+        <p class="re-intro">Nada encajó del todo de mi lado. Envíame tus respuestas y yo encuentro tu barco a mano.</p>${toMark}`;
+      return;
+    }
+    const FIT=["El que mejor va contigo","El segundo que mejor va contigo"];
+    const cards=[]; for(const [i,s] of this.mShips.entries()) cards.push(await this.shipCard(s,FIT[i]||null,undefined,true));
+    if(this.mWorth) cards.push(await this.shipCard(this.mWorth,null,this.mWorth.why||"",true));
+    this.stageEl.innerHTML=`
+      <div class="stage-head"><p class="re-progress">El veredicto</p>
+      <h2 class="q">${this.mShips.length>1?"Dos barcos en los que yo te embarcaría.":"El barco en el que yo te embarcaría."}</h2></div>
+      <div class="stage-body">
+      ${this.mReason?`<p class="re-intro" style="font-size:15.5px;margin:0 auto 6px;max-width:none">${this.mReason}</p>`:""}
+      <div class="vg-shipgrid" style="--n:${cards.length}">${cards.join("")}</div>
+      <p class="vg-order" style="margin-top:12px">Están en orden: primero, el que mejor va contigo. La calificación de cada tarjeta es nuestra Conga Line del barco en general, así que el mejor para ti no siempre es el de la calificación más alta.</p>
+      <p class="vg-order vg-nextstep">Lo que sigue: el camarote que yo te daría y lo que cuesta cada barco en tus fechas. Solo me falta saber a dónde enviarlo.</p></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* From the ship match to the room and the prices: through the name-and-email screen the first time. */
+  toPrices(){
+    this.push('drawMatch');
+    if(this.session) this.reveal(); else this.gate();
+  }
+  async reveal(){
+    this.busy("El veredicto","Buscando el precio de tus barcos en tus fechas…");
+    let d;
+    try{ d=await this.api("ships",{trip:this.tripBody(),choices:this.choices.slice(0,GENIE_PERSONALITY_QS.length),ships:this.matched}); }
+    catch(e){
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">Eso no se pudo completar.</h2>
+        <p class="g-err">${esc(e.message)}</p>
+        <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.reveal()">Intentar de nuevo</button></div>`;
+      return;
+    }
+    this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||""; this.roomWhy=d.roomWhy||"";
+    /* No ship before the email and none now: they already pressed "Send this to Mark" on that screen, so it is not shown twice. */
+    if(!this.ships.length&&!(this.mShips||[]).length) return this.addOnsAsk();
+    await this.drawReveal();
+  }
+  async drawReveal(){
+    if(!this.ships.length&&this.noSailings){
+      const t=this.trip, where=(t.destination&&t.destination!=="surprise")?` hacia ${REGION_NAMES[t.destination]||"ese destino"}`:"";
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">No hay salidas en esas fechas.</h2>
+        <p class="re-intro">No tengo ningún barco${where} entre el ${longDate(t.earliest)} y el ${longDate(t.latest)} con esa duración. Regresa y amplía las fechas, cambia la duración o elige otro destino. O envíame tus respuestas y yo lo busco a mano.</p>${this.sendCard('drawReveal')}`;
+      return;
+    }
+    if(!this.ships.length){
+      this.stageEl.innerHTML=`<p class="re-progress">El veredicto</p><h2 class="q">Prefiero hacerlo bien que adivinar.</h2>
+        <p class="re-intro">Nada encajó del todo de mi lado. Envíame tus respuestas y yo encuentro tu barco a mano.</p>${this.sendCard('drawReveal')}`;
+      return;
+    }
+    const FIT=["El que mejor va contigo","El segundo que mejor va contigo"];
+    const cards=[]; for(const [i,s] of this.ships.entries()) cards.push(await this.shipCard(s,FIT[i]||null));
+    if(this.worth) cards.push(await this.shipCard(this.worth,null,this.worth.why||""));
+    this.stageEl.innerHTML=`
+      <div class="stage-head"><p class="re-progress">El veredicto</p>
+      <h2 class="q">${this.ships.length>1?"Dos barcos en los que yo te embarcaría.":"El barco en el que yo te embarcaría."}</h2></div>
+      <div class="stage-body">
+      ${this.reason?`<p class="re-intro" style="font-size:15.5px;margin:0 auto 6px;max-width:none">${this.reason}</p>`:""}
+      ${this.roomTop()}
+      <div class="vg-shipgrid" style="--n:${cards.length}">${cards.join("")}</div>
+      <p class="vg-order" style="margin-top:12px">Están en orden: primero, el que mejor va contigo. La calificación de cada tarjeta es nuestra Conga Line del barco en general, así que el mejor para ti no siempre es el de la calificación más alta.</p></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* "More below" under any list that runs past the card, gone once they reach the end of it. */
+  moreHint(){
+    const sc=this.stageEl.querySelector(".stage-body")||this.stageEl;
+    let h=document.getElementById("vgMore");
+    if(!h){ h=document.createElement("p"); h.id="vgMore"; h.className="vg-more"; h.innerHTML="&#9660; Hay más abajo. Desplázate, o arrastra la barra."; this.stageEl.parentNode.appendChild(h); }
+    const upd=()=>h.classList.toggle("on", sc.scrollHeight-sc.clientHeight-sc.scrollTop>24);
+    sc.addEventListener("scroll",upd,{passive:true}); upd(); setTimeout(upd,400);
+  }
+  /* `fit` = where she stands in the order: the ships are listed best fit first (Mark, 2026-11-27: "ship order is
+     best fit first, but it needs to say that"), and the number on the card is a different thing, said so. */
+  async shipCard(s,fit,worthWhy,pre){
+    let rating=null, comment=null, salty=null, why=null, watch=null;
+    try{
+      const r=await fetch(`/api/ships/${encodeURIComponent(s.slug)}/rating?lang=es`);
+      if(r.ok){ const d=await r.json(); if(d.ok){ rating=d.rating; comment=d.comment; salty=d.saltyMarkTake; why=d.whyThisShip; watch=d.watchFor; } }
+    }catch(e){/* no rating shown */}
+    const dest=this.trip.destination;
+    const nextLevel=s.nextLevel?`
+      <div style="display:flex;gap:10px;align-items:center;background:rgba(255,202,79,.12);border:1px solid rgba(255,202,79,.35);border-radius:13px;padding:9px 13px;margin:10px 0 10px">
+        <span style="font-size:20px">✦</span>
+        <div><span style="font-size:10.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#023e6e;display:block;margin-bottom:2px">Un escalón arriba: ${s.nextLevel.name}</span>
+        <p style="margin:0;font-size:16px;line-height:1.55;color:rgba(7,24,63,.88)">${s.nextLevel.why}</p></div>
+      </div>`:"";
+    return `<div class="reveal-ship vg-row">
+      <div class="vg-row-a">
+        ${fit?`<p class="vg-fit">${fit}</p>`:""}${worthWhy!=null?`<p class="vg-worth">Vale la pena verlo</p>`:""}
+        <div class="gist">
+          <div><h3>${s.ship}</h3><span class="line">${lineName(s.line)}</span></div>
+          ${rating!=null?`<div class="gist-score">${Number(rating).toFixed(1)}<small>/5</small></div>`:""}
+        </div>
+        <button class="row-more" onclick="this.closest('.reveal-ship').classList.toggle('open');VG.moreHint()">Leer nuestra reseña</button>
+      </div>
+      <div class="vg-row-b">
+        ${worthWhy?`<p class="vg-worthwhy">${worthWhy}</p>`:""}
+        ${pre?"":this.itinLine(s)}
+      ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Por qué va contigo</span>
+        <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
+        ${s.fit.miss?`<p class="vg-miss"><b>En qué no coincide del todo:</b> ${s.fit.miss}.</p>`:""}
+        </div>`:""}
+      </div>
+      <div class="vg-row-c">${pre?`<p class="vg-roomprice"><span>Su camarote y su precio</span><em>siguiente paso</em></p>
+        <div class="reveal-pick"><button class="re-btn no" onclick="VG.toPrices()">Ver el precio &rarr;</button></div>`
+        :`${this.roomPrice(s)}
+        <div class="reveal-pick"><button class="re-btn no" onclick="VG.pickShip('${s.slug}')">Ver sus salidas &rarr;</button></div>`}</div>
+      <div class="vg-reviewbody">
+      ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Nuestra calificación Conga Line — cuántos se unen al baile</p>
+      <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';
+        return [1,2,3,4,5].map(n=>n<=full?`<span class="dancer"><img src="${DANCERS[n]}" alt=""></span>`
+          :(n===full+1&&pct>0)?`<span class="dancer"><img src="${DANCERS[n]}" style="${dim}" alt=""><span class="fill" style="width:${pct}%"><img src="${DANCERS[n]}" alt=""></span></span>`
+          :`<span class="dancer"><img src="${DANCERS[n]}" style="${dim}" alt=""></span>`).join("");})()}</div>`:""}
+      ${why?`<div class="vg-part why"><span class="vl">Por qué este barco</span><p>${why}</p></div>
+        ${watch?`<div class="vg-part watch"><span class="vl">Lo que se sacrifica</span><p>${watch}</p></div>`:""}`
+        :(comment?`<p class="reveal-comment">&ldquo;${comment}&rdquo;</p>`:"")}
+      ${salty?`<div class="salty"><img src="${SALTY_IMG}" alt="Salty Mark">
+        <div><span class="sl">Salty Mark dice</span><p>&ldquo;${salty}&rdquo;</p></div></div>`:""}
+      ${nextLevel}      </div>
+    </div>`;
+  }
+
+  /* ── 5. her sailings inside the dates ── */
+  async pickShip(slug){
+    this.push('drawReveal');
+    this.shipPick=[...this.ships,this.worth].filter(Boolean).find(s=>s.slug===slug);
+    this.busy("Tu salida",`Leyendo el calendario del ${esc(this.shipPick.ship)}…`);
+    try{ const d=await this.api("sailings",{ship:slug}); this.sailings=d.sailings||[]; }
+    catch(e){ this.sailings=null; this.sailErr=e.message; }
+    this.drawSailings();
+  }
+  drawSailings(){
+    const s=this.shipPick, t=this.trip;
+    if(this.sailings===null){
+      this.stageEl.innerHTML=`<p class="re-progress">Tu salida</p><h2 class="q">Eso no se pudo completar.</h2>
+        <p class="g-err">${esc(this.sailErr||"")}</p>
+        <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.history.pop();VG.pickShip('${s.slug}')">Intentar de nuevo</button></div>`;
+      return;
+    }
+    if(!this.sailings.length){
+      this.stageEl.innerHTML=`<p class="re-progress">Tu salida · ${esc(s.ship)}</p>
+        <h2 class="q">No lo veo zarpar en tus fechas.</h2>
+        <p class="re-intro">No hay nada en mi calendario para el ${esc(s.ship)} entre el ${longDate(t.earliest)} y el ${longDate(t.latest)} con esa duración.
+        Presiona Atrás para probar el otro barco, o envíame esto y yo busco la salida a mano. Las navieras agregan fechas que quizá todavía no tengo.</p>
+        ${this.sendCard('drawSailings')}`;
+      return;
+    }
+    const rows=this.sailings.map((x,i)=>`<button class="re-opt g-sail" onclick="VG.pickSailing(${i})">
+      <span class="g-sail-what"><b>${longDate(x.start)}${x.nights?` · ${x.nights} noches`:""}</b>
+      ${x.ports.length?`<span class="p">${x.ports.map(portName).map(esc).join(" · ")}</span>`:""}</span>
+      ${x.fromPrice!=null&&x.basis!=="unconfirmed"?`<span class="g-sail-price"><span class="fl">${ROOM_WORD[x.priceType]||"Interior"} desde</span><span class="fa">${money(x.fromPrice)}</span><span class="fb">${basisWords(x)}</span><span class="ft">${taxWords(x)}</span>${x.wantedMissing&&ROOM_WORD[x.wantedMissing]?`<span class="fm">${ROOM_WORD[x.wantedMissing]}: ${x.wantedSaid||noFare(null)}</span>`:""}</span>`:""}</button>`).join("");
+    this.stageEl.innerHTML=`
+      <div class="stage-head"><p class="re-progress">Tu salida · ${esc(s.ship)}</p>
+      <h2 class="q">Elige la que va con tu calendario.</h2></div>
+      <div class="stage-body"><div class="re-opts${this.sailings.length>3?" two":""}">${rows}</div>
+      ${this.sailings.some(x=>x.fromPrice!=null)?`<p class="vg-caveat">${PRICE_CAVEAT}</p>`:""}</div>${this.quiet()}`;
+    this.moreHint();
+  }
+
+  /* ── 6. the fare ── */
+  async pickSailing(i){
+    this.push('drawSailings');
+    const x=this.sailings[i]; this.sailing=x;
+    this.busy("Tu precio","Preguntando cuánto cuesta hoy esa salida…");
+    try{ this.priced=await this.api("price",{start:x.start,end:x.end,nights:x.nights,ports:x.ports}); }
+    catch(e){ this.priced={fares:null,why:"unavailable"}; }
+    this.drawPrice();
+  }
+  /* A fare in words: who the figure is for, and what the room comes to (Mark, 2026-11-27: "I need to show
+     whether this price is per person or for both"). `lead` goes beside the dollars, `rest` under them. */
+  /* The figure a card shows: one guest's calculated fare when the line is only priced for two in a room. */
+  shownPrice(fa){ return fa&&typeof fa.soloPrice==="number"?fa.soloPrice:(fa?fa.price:null); }
+  priceWords(fa){
+    const g=(this.priced&&this.priced.fares&&this.priced.fares.guests)||2, t=this.trip;
+    const extra=Math.ceil((t.adults+t.childAges.length)/t.rooms)>2?" (los dos primeros huéspedes)":"";
+    const tax="impuestos y cargos incluidos";
+    /* One guest alone in the room (Mark, 2026-12-05). Either the figure is what one guest alone pays, the single
+       supplement in it, or the fare service only holds this line's fare for two in a room and the page says so. */
+    const solo=this.priced&&this.priced.solo;
+    if(solo&&fa.basis!=="unconfirmed"){
+      if(solo.priced==="one-guest") return {lead:"para una persona sola en el camarote", rest:`suplemento individual, ${tax}`};
+      return {lead:"para una persona sola en el camarote", rest:`suplemento individual, ${tax}. Calculado como el camarote completo para dos de esta naviera${fa.basis==="room"?"":` (${money(fa.price)} por persona)`}.`};
+    }
+    if(fa.basis==="per-person") return g===1
+      ? {lead:"para una persona", rest:tax}
+      : {lead:"por persona", rest:`${money(fa.price*2)} para los dos${extra}, ${tax}`};
+    if(fa.basis==="room") return g===1
+      ? {lead:"para una persona", rest:tax}
+      : {lead:`para los dos${extra}`, rest:`${money(Math.round(fa.price/2))} por persona, ${tax}`};
+    return {lead:"", rest:`El precio que anuncia la naviera, ${tax}. En la llamada te confirmo si es por persona.`};
+  }
+  /* The room their answers point to. The server decides it with the ships (a balcony unless every test for an
+     interior room passes); until then, what the scene itself says. */
+  /* The room we are suggesting and why, said on every ship card, with that room's lowest fare on this ship
+     in their dates when the fare service lists one (Mark, 2026-12-02). */
+  roomLine(s){
+    const ty=this.roomPointed(), f=s.roomFrom;
+    const price=f&&f.type===ty?` En este barco, en tus fechas, los hay desde <b>${money(f.price)} ${basisWords(f)}</b>, ${taxWords(f)}.`:"";
+    return `<p class="vg-roomline"><b>El camarote que yo te daría: ${ROOM_ONE[ty]}.</b> ${esc(this.roomWhy)}${price}</p>`;
+  }
+  /* Her itinerary on the ship card: the sailing the card's price belongs to, port by port. */
+  itinLine(s){
+    const i=s.itinerary; if(!i||!i.start) return "";
+    const ports=(i.ports||[]).map(portName).map(esc).join(" · ");
+    return `<p class="vg-itin"><span class="vl">Su itinerario</span>
+      <b>${longDate(i.start)}${i.nights?`, ${i.nights} noches`:""}</b>${ports?`<span>${ports}</span>`:""}
+      ${i.more>0?`<em>${i.more===1?"Hay una salida más":`Hay ${i.more} salidas más`} en tus fechas. Están todas en la siguiente pantalla.</em>`:""}</p>`;
+  }
+  roomPrice(s){
+    const ty=this.roomPointed(), f=s.roomFrom, w=ROOM_WORD[ty];
+    if(f&&f.type===ty&&f.price!=null) return `<p class="vg-roomprice"><span>${w} desde</span><b>${money(f.price)}</b><em>${basisWords(f)}, ${taxWords(f)}</em></p>`;
+    return `<p class="vg-roomprice"><span>${w}</span><b class="vg-nofare">${noFare(f&&f.type===ty?f:null)}</b><em>${NO_FARE_NEXT}</em></p>`;
+  }
+  roomTop(){ const ty=this.roomPointed(), w=ROOM_WORD[ty];
+    return `<p class="vg-roomtop"><b>El camarote que yo te daría: ${ROOM_ONE[ty]}.</b> ${esc(this.roomWhy)}</p>`; }
+  /* The suggested room type leads the list; the rest follow from interior up. */
+  roomOrder(types){ const me=this.roomPointed(), all=["inside","oceanview","balcony","suite"].filter(t=>types.includes(t));
+    return [...all.filter(t=>t===me), ...all.filter(t=>t!==me)]; }
+  roomPointed(){ return this.pointed||(ROOM_WORD[this.trip.room]?this.trip.room:"balcony"); }
+  fareFor(type){
+    const f=this.priced&&this.priced.fares;
+    return (f&&f.fares||[]).find(fa=>fa.type===type)||null;
+  }
+  /* One guest on Norwegian: the Studio rooms, built and priced for one, lead the price card (Mark, 2026-12-05:
+     "if a single sailing on Norwegian we need to present the studio rooms as an option"). The fare service has no
+     Studio price, so the row says the price is mine to get. */
+  studioRow(){
+    const st=this.priced&&this.priced.solo&&this.priced.solo.studio; if(!st) return "";
+    const decks=st.decks&&st.decks.length?` en ${st.decks.length===1?"la cubierta":"las cubiertas"} ${st.decks.join(", ").replace(/, ([^,]*)$/," y $1")}`:"";
+    const sf=this.studioFare();
+    return `<div class="g-fare gf">
+      <div class="gf-txt"><span class="t">Studio <em class="gf-pick">un camarote para uno</em></span>
+      <span class="n">${sf?"para una persona. Sin suplemento individual, impuestos y cargos incluidos. ":"Hecho para una sola persona, con tarifa para una y sin suplemento individual. Yo consigo el precio de hoy. "}Este barco tiene ${st.rooms} Studios${decks}. ${categoryInfo("Studio")}</span></div>
+      <button class="re-btn no see" onclick="VG.push('drawPrice');VG.roomType='studio';VG.addOnsAsk()">${sf?"Quiero un Studio":"Que Mark consulte los Studios"} &rarr;</button>
+      <b>${sf?money(sf.price):"—"}</b></div>`;
+  }
+  /* The Studio's price (Mark, 2026-12-05: "if Norwegian's studio room already show a price, that is the price since they
+     are built for 1 person only"): Norwegian's interior fare for ONE guest on this sailing. The Studio is its interior
+     room built for one, and that fare runs well under two shares of a room for two. With a Studio on the card the plain
+     interior row gives way to it. null when the ship has no Studios or the fare did not come back. */
+  studioFare(){
+    const solo=this.priced&&this.priced.solo; if(!solo||!solo.studio||solo.priced!=="one-guest") return null;
+    const fa=this.fareFor("inside"); return fa&&fa.price!=null?fa:null;
+  }
+  soloNote(){
+    const solo=this.priced&&this.priced.solo; if(!solo) return "";
+    return solo.priced==="one-guest"
+      ?`<p class="re-intro" style="font-size:15.5px;text-align:left">Estas tarifas son para una persona sola en el camarote. Las navieras calculan cada camarote para dos, así que quien viaja solo paga un suplemento individual, y ya está dentro de estas cifras.</p>`
+      :`<p class="re-intro" style="font-size:15.5px;text-align:left">Estas tarifas son para una persona sola en el camarote. Las navieras calculan cada camarote para dos, así que quien viaja solo paga un suplemento individual. Esta naviera solo publica su tarifa para dos, así que calculé cada una como el camarote completo para dos, y la confirmo con la naviera antes de cotizar.</p>`;
+  }
+  drawPrice(){
+    const s=this.shipPick, x=this.sailing, f=this.priced&&this.priced.fares, t=this.trip;
+    const people=t.adults+t.childAges.length;
+    let body;
+    if(f&&f.fares&&f.fares.length){
+      const rows=this.roomOrder(f.fares.map(fa=>fa.type)).map(ty=>f.fares.find(fa=>fa.type===ty)).filter(fa=>!(fa.type==="inside"&&this.studioFare())).map(fa=>`<div class="g-fare gf${fa.type===this.roomPointed()?" mine":""}">
+        <div class="gf-txt"><span class="t">${ROOM_WORD[fa.type]}${fa.type===this.roomPointed()?` <em class="gf-pick">mi elección para este viaje</em>`:""}</span>
+        <span class="n">${fa.price!=null?((w)=>`${w.lead?w.lead+". ":""}${w.rest}`)(this.priceWords(fa)):`${noFare(fa)} ${NO_FARE_NEXT}`}</span></div>
+        ${fa.price==null?`<button class="re-btn no see" onclick="VG.roomType='${fa.type}';VG.addOnsAsk()">Que Mark consulte ${ROOM_MANY[fa.type]} &rarr;</button>`:s.hasRooms?`<button class="re-btn no see" onclick="VG.rooms('${fa.type}')">Ver ${ROOM_MANY[fa.type]} &rarr;</button>`:"<span></span>"}
+        <b>${fa.price!=null?money(this.shownPrice(fa)):"—"}</b></div>`).join("");
+      const soloNote=this.soloNote();
+      const partyNote=soloNote?soloNote:(Math.ceil(people/t.rooms)>2)
+        ?`<p class="re-intro" style="font-size:15.5px">Estas son las tarifas para dos en un camarote. Como van más de dos por camarote, yo calculo el precio de los demás. El tercer y el cuarto huésped suelen costar bastante menos.</p>`:"";
+      body=`<div class="vg-pricegrid"><div class="reveal-ship vg-room" style="padding:10px 18px;margin:0">${this.studioRow()}${rows}</div><div><p class="vg-caveat" style="text-align:left">${PRICE_CAVEAT}</p>${partyNote}
+        <p class="re-intro" style="font-size:15.5px;text-align:left">Ese es el precio que la naviera anuncia hoy, y se mueve. Antes de cotizarte lo comparo con las tarifas
+        de grupo y los extras que puedo conseguir y que el precio público no muestra.</p>
+        <div class="re-choices" style="margin-top:12px;justify-content:flex-start">__NEXT__</div></div></div>`;
+    } else {
+      body=`<p class="re-intro">${noFare(null)} Yo calculo el precio de esta salida a mano y te lo mando con la cotización.
+        No pierdes nada con seguir. Elige tu camarote y envíamelo.</p>
+        ${this.studioRow()?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.studioRow()}</div>`:""}
+        ${s.hasRooms?`<div class="reveal-ship vg-room" style="padding:10px 18px">${this.roomOrder(["inside","oceanview","balcony","suite"]).map(ty=>`<div class="g-fare gf${ty===this.roomPointed()?" mine":""}">
+          <div class="gf-txt"><span class="t">${ROOM_WORD[ty]}${ty===this.roomPointed()?` <em class="gf-pick">mi elección para este viaje</em>`:""}</span></div>
+          <button class="re-btn no see" onclick="VG.rooms('${ty}')">Ver ${ROOM_MANY[ty]} &rarr;</button><b>—</b></div>`).join("")}</div>`:""}`;
+    }
+    const next=s.hasRooms
+      ?`<button class="re-btn yes" onclick="VG.rooms()">Ahora, los camarotes &rarr;</button>`
+      :`<button class="re-btn yes" onclick="VG.push('drawPrice');VG.addOnsAsk()">Enviárselo a Mark &rarr;</button>`;
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Tu precio · ${esc(s.ship)}</p>
+      <h2 class="q">${longDate(x.start)}${x.nights?`, ${x.nights} noches`:""}</h2>
+      ${x.ports.length?`<p class="re-intro" style="font-size:15.5px;margin-top:-4px">${x.ports.map(portName).map(esc).join(" · ")}</p>`:""}
+      ${body.includes("__NEXT__")?body.replace("__NEXT__",next):body+`<div class="re-choices" style="margin-top:12px">${next}</div>`}${this.quiet()}`;
+    this.moreHint();
+  }
+
+  /* ── 7. the rooms: the Room Concierge's own picks ── */
+  /* `type` = the room type to show: the one their answers point to, or one they chose on the price card. */
+  async rooms(type){
+    { const fa=this.fareFor(ROOM_WORD[type]?type:this.roomPointed()); if(fa&&fa.price==null) return; }  /* a room type with no fare has no room picks: it goes to Mark to check */
+    this.push('drawPrice');
+    const s=this.shipPick, t=this.trip;
+    this.roomType=ROOM_WORD[type]?type:this.roomPointed();
+    this.busy("Tus camarotes",`Leyendo los planos de cubierta del ${esc(s.ship)}…`,"Revisando cada camarote del barco frente a lo que es importante para ti.");
+    let d=null;
+    try{
+      const r=await fetch("/api/cabins/recommend",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ship:s.repSlug||s.slug,party:this.party,room:this.roomType,priority:t.priority,budget:t.budget,motion:!!t.seasick,onlyShown:true,lang:LANG})});
+      if(r.ok) d=await r.json();
+    }catch(e){/* handled below */}
+    this.roomsData=d; this.picked=new Set(); this.drawRooms();
+  }
+  drawRooms(){
+    const d=this.roomsData, s=this.shipPick;
+    if(!d||!d.picks||!d.picks.length){
+      this.stageEl.innerHTML=`<p class="re-progress">Tus camarotes</p><h2 class="q">Este necesita el toque humano.</h2>
+        <p class="re-intro">${(d&&d.note)||`Todavía no tengo recomendaciones camarote por camarote para el ${esc(s.ship)}. Envíame esto y yo elijo tu camarote a mano.`}</p>${this.sendCard('drawRooms')}`;
+      return;
+    }
+    /* One room, pared down (Mark, 2026-11-27: "most of this is not necessary and if it is, this is very hard to
+       read"): the room type and what it costs, the cabin and its deck in plain dark type, why I picked it. */
+    const types=d.picks.map(p=>roomTypeOf((p.facts||{}).category,this.roomType||this.roomPointed())), same=types.every(t=>t===types[0]);
+    let sum="";
+    if(same){ const fa=this.fareFor(types[0]), w=fa&&fa.price!=null?this.priceWords(fa):null;
+      sum=`<p class="vg-roomsum"><span class="vg-type">${ROOM_WORD[types[0]]}</span> ${w?`<b>${money(this.shownPrice(fa))}${w.lead?" "+w.lead:""}</b> <span>${w.rest}</span>`:`<span>${noFare(fa)} ${NO_FARE_NEXT}</span>`} ${categoryInfo(ROOM_WORD[types[0]])}<span class="vg-cav">${PRICE_CAVEAT}</span></p>`; }
+    const picks=d.picks.map(p=>{
+      const f=p.facts||{}, on=this.picked.has(p.cabin);
+      const type=roomTypeOf(f.category,this.roomType||this.roomPointed()), fa=this.fareFor(type);
+      const w=fa&&fa.price!=null?this.priceWords(fa):null;
+      const price=w?`<b>${money(fa.price)}${w.lead?` <span>${w.lead}</span>`:""}</b><small>${w.rest}</small>`
+        :`<small>${noFare(fa)} ${NO_FARE_NEXT}</small>`;
+      /* The line's own name for the room only when it says more than the tag does ("Infinite Veranda"). */
+      const own=f.category&&catName(f.category).toLowerCase()!==ROOM_WORD[type].toLowerCase()?catName(f.category):null;
+      const where=[`Camarote ${p.cabin}`,f.deck?`Cubierta ${f.deck}`:null,own].filter(Boolean).join(" · ");
+      const long=(p.reason||"").length>150;
+      return `<div class="reveal-ship vg-room vg-rc">
+        ${same?"":`<div class="vg-room-head"><span class="vg-type">${ROOM_WORD[type]}</span><span class="vg-price">${price}</span></div>`}
+        <p class="vg-cabin">Camarote ${p.cabin}${f.deck?` · Cubierta ${f.deck}`:""}</p>
+        <p class="vg-own">${own?esc(own):"&nbsp;"}</p>
+        ${p.reason?`<p class="room-why">${p.reason}</p>`:""}
+        <div class="vg-rc-links">${long?`<button class="vg-link" onclick="VG.popRoom('${p.cabin}')">Leer más</button>`:""}
+          ${d.hasDeckMap&&f.deck?`<button class="vg-link" onclick="VG.popDeck('${p.cabin}',${Number(f.deck)})">Verlo en el plano de la cubierta</button>`:""}
+          ${same?"":categoryInfo(f.category||ROOM_WORD[type])}</div>
+        <button class="re-btn ${on?'yes':'no'} vg-pickbtn" onclick="VG.togglePick('${p.cabin}')">${on?'✓ Elegido':'Elegir este camarote'}</button></div>`;}).join("");
+    const moreBtn=`<p style="margin:2px 0 16px"><button class="re-btn no" onclick="VG.moreChoices()">Ver más opciones &rarr;</button></p>`;
+    const steer=(d.steerClear||[]).slice(0,3).map(x=>{
+      const sf=x.facts||{};
+      const sc=[sf.deck?`Cubierta ${sf.deck}`:null,sf.category?catName(sf.category):null].filter(Boolean).map(c=>`<span class="chip">${c}</span>`).join("");
+      return `<li><div class="chips"><span class="chip chip-num">Camarote ${x.cabin||x.area||""}</span>${sc}</div><p class="skip-why">${x.reason||""}</p></li>`;}).join("");
+    const note=d.note?`<p class="re-intro" style="background:rgba(0,119,182,.10);border-left:3px solid #023e6e;border-radius:8px;padding:12px 14px;margin:0 0 16px">${d.note}</p>`:"";
+    const rooms=this.trip.rooms;
+    this.stageEl.innerHTML=`
+      <div class="stage-head"><p class="re-progress">Tus camarotes · ${esc(s.ship)}</p>
+      <h2 class="q">Los camarotes que yo buscaría.</h2>
+      <p class="vg-open">Reviso qué está disponible antes de cotizar. Si tu favorito ya no está, busco su gemelo.</p>
+      ${sum||`<p class="vg-caveat" style="margin:0 0 6px;font-size:14px">${PRICE_CAVEAT}</p>`}
+      ${rooms>1?`<p class="re-intro" style="font-size:15.5px">Son ${rooms} camarotes. Elige los que te gusten y yo los mantengo cerca uno del otro.</p>`:""}</div>
+      <div class="stage-body">${note}<div class="vg-roomgrid" style="--n:${Math.min(3,d.picks.length)}">${picks}</div>
+      </div>
+      <div class="stage-foot vg-foot"><p><b>${this.picked.size?`${this.picked.size} camarote${this.picked.size>1?"s elegidos":" elegido"}.`:"¿No sabes cuál? Déjamelo a mí."}</b> Envíamelo. Reviso la disponibilidad del camarote, el precio y el itinerario, y te llamo con la cotización final.${(d.steerClear||[]).length?` <button class="vg-link" onclick="VG.popSkip()">Camarotes que yo evitaría, y por qué</button>`:""}</p>
+        <button class="re-btn no" onclick="VG.moreChoices()">Ver más opciones &rarr;</button>
+        <button class="re-btn yes" onclick="VG.push('drawRooms');VG.addOnsAsk()">Enviárselo a Mark &rarr;</button></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* pop-ups: one box over the page, closed by the X, a click outside, or Escape */
+  pop(html){
+    this.popClose();
+    const o=document.createElement("div"); o.className="vg-pop-over"; o.id="vgPop";
+    o.innerHTML=`<div class="vg-pop" role="dialog" aria-modal="true"><button class="vg-pop-x" aria-label="Cerrar" onclick="VG.popClose()">&times;</button>${html}</div>`;
+    o.addEventListener("click",e=>{ if(e.target===o) this.popClose(); });
+    document.body.appendChild(o); o.querySelector(".vg-pop-x").focus();
+  }
+  popClose(){ const o=document.getElementById("vgPop"); if(o) o.remove(); }
+  popContact(){
+    this.pop(`<h3>Habla con Mark</h3><p>Elige lo que te quede más fácil. De las dos formas te atiendo yo, no un centro de llamadas.</p>
+      <div class="vg-contact">
+        <a class="vg-cbtn" href="mailto:Mark@stillafloatcruising.com"><b>Escríbeme</b><span>Mark@stillafloatcruising.com</span></a>
+        <a class="vg-cbtn" href="tel:+19193466127"><b>Llámame</b><span>919-346-6127</span></a>
+      </div>`); }
+  async roomPics(){   /* example pictures of each room type: one read, kept for the visit */
+    if(!this._roomPics){ try{ const r=await fetch('/api/cabins/room-pictures'); this._roomPics=(await r.json()).pictures||{}; }catch(e){ this._roomPics={}; } }
+    return this._roomPics; }
+  async popCat(i){ const c=CATEGORY_INFO[i]; if(!c) return;
+    const p=(await this.roomPics())[c.type];
+    this.pop(`<h3>${c.name}</h3>${p?`<figure class="vg-roompic"><img src="${esc(p.url)}" alt="${esc(c.pic)}" width="${p.width}" height="${p.height}">${p.credit?`<figcaption>${esc(p.credit.replace(/^Example room:/,"Camarote de ejemplo:"))}</figcaption>`:""}</figure>`:""}<p>${c.text}</p>`); }
+  popRoom(cabin){ const p=(this.roomsData.picks||[]).find(x=>x.cabin===cabin); if(!p) return; const f=p.facts||{};
+    this.pop(`<h3>Camarote ${p.cabin}${f.deck?` · Cubierta ${f.deck}`:""}</h3>${p.hook?`<p><b>${p.hook}</b></p>`:""}<p>${p.reason||""}</p>`); }
+  popSkip(){ const d=this.roomsData||{};
+    this.pop(`<h3>Camarotes que yo evitaría, y por qué</h3><ul class="skiplist">${(d.steerClear||[]).slice(0,3).map(x=>{ const sf=x.facts||{};
+      return `<li><b>Camarote ${x.cabin||x.area||""}${sf.deck?` · Cubierta ${sf.deck}`:""}${sf.category?` · ${catName(sf.category)}`:""}</b>${x.reason||""}</li>`; }).join("")}</ul>`); }
+  async popDeck(cabin,deck,slugO,nameO){
+    const s=this.shipPick||{}, slug=slugO||s.repSlug||s.slug, head=`Camarote ${cabin}, cubierta ${deck} · ${esc(nameO||s.ship)}`;
+    this.pop(`<h3>${head}</h3><p>Abriendo el plano de la cubierta…</p>`);
+    /* The deck plan only (Mark, 2026-12-06: "the ring never hit close to the room number. remove that from the code
+       and just leave the deck plan"). No ring, and no words about where the room sits: both came from the same positions. */
+    let url=""; try{ const r=await fetch(`/api/cabins/deckmap?ship=${encodeURIComponent(slug)}&deck=${deck}`); const d=await r.json(); url=(d.plan&&d.plan.url)||""; }catch(e){}
+    const ok=!!url&&await new Promise(res=>{ const im=new Image(); im.onload=()=>res(true); im.onerror=()=>res(false); im.src=url; });
+    if(!ok){ return this.pop(`<h3>${head}</h3><p>No tengo el plano de esta cubierta para mostrártelo aquí. Te señalo el camarote cuando hablemos.</p>`); }
+    this.pop(`<h3>${head}</h3>
+      <div class="vg-plan">
+        <div class="vg-plan-all"><b>Cubierta completa</b><div class="vg-plan-wrap"><img src="${url}" alt="Cubierta ${deck}, completa"></div><small>La proa del barco está arriba</small></div>
+        <div class="vg-plan-zoom" id="vgPlanZoom"><div class="vg-plan-wrap"><img src="${url}" alt="Plano de la cubierta ${deck}"></div></div>
+      </div>
+      <p style="margin-top:10px">Esta es toda la cubierta ${deck}. Desplázate por la imagen grande para encontrar el camarote ${cabin}.
+      <a class="vg-link" href="${url}" target="_blank" rel="noopener">Abrir el plano completo de la cubierta</a></p>`);
+  }
+  togglePick(c){ this.picked.has(c)?this.picked.delete(c):this.picked.add(c); this.drawRooms(); }
+  /* "Show me more choices": back to the card of room types and their prices, each with its own rooms button. */
+  moreChoices(){ this.push('drawRooms'); this.drawPrice(); this.stageEl.scrollTop=0; }
+
+  /* ── A copy for the client: their choices on paper (or "Save as PDF" in the print window), with room for
+     notes during the call. Built from what the page already holds; nothing is fetched. ── */
+  printSheet(){
+    const t=this.trip, s=this.shipPick, x=this.sailing, me=this.me||{};
+    const people=t.adults+t.childAges.length, room=this.roomType||this.roomPointed();
+    const row=(k,v)=>v?`<tr><th>${k}</th><td>${v}</td></tr>`:"";
+    const fares=(this.priced&&this.priced.fares&&this.priced.fares.fares)||[];
+    const fareRows=this.roomOrder(fares.map(f=>f.type)).map(ty=>fares.find(f=>f.type===ty)).map(f=>{
+      const w=f.price!=null?this.priceWords(f):null;
+      return `<tr${f.type===room?' class="mine"':""}><th>${ROOM_WORD[f.type]}${f.type===room?" (el camarote de este viaje)":""}</th>
+        <td>${w?`<b>${money(this.shownPrice(f))}</b> ${w.lead||""}${w.rest?`. ${w.rest}`:""}`:`${noFare(f)} ${NO_FARE_NEXT}`}</td></tr>`; }).join("")
+      +(room==="studio"?`<tr class="mine"><th>Studio (el camarote de este viaje)</th><td>${((sf)=>sf?`<b>${money(sf.price)}</b> para una persona. `:"")(this.studioFare())}Hecho para una sola persona, con tarifa para una y sin suplemento individual.${this.studioFare()?"":" Mark consigue el precio de hoy."}</td></tr>`:"");
+    const picks=((this.roomsData&&this.roomsData.picks)||[]).filter(p=>this.picked&&this.picked.has(p.cabin));
+    const addOnWord={wifi:"Wi-Fi",drinks:"Un paquete de bebidas",dining:"Cenas de especialidad",unsure:"Por decidir. Mark te dirá qué vale la pena en este barco."};
+    const addOns=this.addOns?[...this.addOns].map(k=>addOnWord[k]||k):null;
+    const when=(this.callTimes||[]).map(w=>this.whenLabel(w)+", hora del Este");
+    const fits=(s&&s.fit&&s.fit.fits)||[];
+    return `<div class="ps-head"><img src="/assets/images/still_afloat_logo.png" alt="Still Afloat">
+        <div><h1>Tu crucero, hasta ahora</h1><p>${esc([me.firstName,me.lastName].filter(Boolean).join(" "))} · ${longDate(todayIso())}</p></div></div>
+      <p class="ps-note">No hay nada reservado y no se debe nada. Esto es lo que armamos juntos, para verlo mientras hablamos.</p>
+      <h2>El viaje</h2><table>
+        ${row("Quiénes van",`${t.adults} adulto${t.adults===1?"":"s"}${t.childAges.length?`, ${t.childAges.length} niño${t.childAges.length===1?"":"s"} (${t.childAges.length===1?"edad":"edades"}: ${t.childAges.join(", ")})`:""}, ${t.rooms} camarote${t.rooms===1?"":"s"}`)}
+        ${row("Fechas posibles",`Del ${longDate(t.earliest)} al ${longDate(t.latest)}`)}
+        ${row("Duración",t.nightsMin===t.nightsMax?`${t.nightsMin} noches`:`${t.nightsMin} a ${t.nightsMax} noches`)}
+        ${row("Destino",t.destination==="surprise"?"Abierto: donde el barco encaje":((d)=>d.charAt(0).toUpperCase()+d.slice(1))(REGION_NAMES[t.destination]||t.destination))}
+      </table>
+      ${s?`<h2>El barco</h2><table>
+        ${row("Barco",`<b>${esc(s.ship)}</b>, ${esc(lineName(s.line))}`)}
+        ${fits.length?row("Por qué va contigo",`<ul>${fits.map(f=>`<li>${f}</li>`).join("")}</ul>${s.fit.miss?`<p>En qué no coincide del todo: ${s.fit.miss}.</p>`:""}`):""}
+      </table>`:""}
+      ${x?`<h2>La salida</h2><table>
+        ${row("Zarpa",`<b>${longDate(x.start)}</b>${x.nights?`, ${x.nights} noches`:""}`)}
+        ${row("Itinerario",(x.ports||[]).map(portName).map(esc).join(" · "))}
+      </table>`:""}
+      <h2>El precio de hoy</h2>
+      ${fareRows?`<table class="ps-fares">${fareRows}</table>`:`<p>${noFare(null)} Yo calculo el precio de esta salida a mano y te lo mando con la cotización.</p>`}
+      <p class="ps-small">${PRICE_CAVEAT} Son los precios que la naviera anuncia hoy. Mi cotización puede salir distinta cuando revise las tarifas y los extras que puedo conseguirte.</p>
+      <h2>El camarote</h2><table>
+        ${row("Tipo de camarote",ROOM_WORD[room]||room)}
+        ${picks.length?row(picks.length===1?"Camarote elegido":"Camarotes elegidos",picks.map(p=>`<b>Camarote ${esc(p.cabin)}</b>${p.facts&&p.facts.deck?`, cubierta ${esc(p.facts.deck)}`:""}${p.reason?`<br><span>${esc(p.reason)}</span>`:""}`).join("<br>")):row("Camarote elegido","Lo elige Mark.")}
+      </table>
+      <p class="ps-small">Reviso qué está disponible antes de cotizar. Si tu favorito ya no está, busco su gemelo.</p>
+      ${addOns?`<h2>Para incluir en la cotización</h2><p>${addOns.length?addOns.map(esc).join(" · "):"Nada extra. Solo el crucero."}</p>`:""}
+      <h2>Nuestra llamada</h2><table>
+        ${row("Buenos momentos para ti",when.length?when.join("<br>"):"Por elegir")}
+        ${row("Contacta a Mark","Mark@stillafloatcruising.com · 919-346-6127")}
+      </table>
+      <h2>Notas</h2><div class="ps-lines">${"<i></i>".repeat(9)}</div>
+      <p class="ps-foot">Still Afloat Cruising · stillafloatcruising.com</p>`;
+  }
+  printChoices(){
+    let el=document.getElementById("vgPrint");
+    if(!el){ el=document.createElement("div"); el.id="vgPrint"; document.body.appendChild(el); }
+    el.innerHTML=this.printSheet();
+    const img=el.querySelector("img"), go=()=>window.print();
+    if(img&&!img.complete){ img.onload=go; img.onerror=go; } else go();
+  }
+
+  /* ── 8. hand it to Mark ── */
+  sendCard(from){
+    return `<div class="re-cta"><h3>Envíame lo que es importante para ti.</h3>
+      <p>Yo lo termino a mano y te llamo con la cotización.</p>
+      <button class="re-btn yes" onclick="VG.push('${from}');VG.addOnsAsk()">Enviárselo a Mark &rarr;</button></div>`;
+  }
+  /* What they would like priced into the quote. Optional: every choice, and the skip, goes on to the call-time step. */
+  addOnsAsk(){
+    this.addOns=this.addOns||new Set();
+    const opts=[["wifi","Wi-Fi"],["drinks","Un paquete de bebidas"],["dining","Cenas de especialidad"],["unsure","No sé. Dime qué vale la pena en este barco."]];
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Ya casi</p>
+      <h2 class="q">¿Algo que incluir en el precio?</h2>
+      <p class="re-intro" style="margin-top:-4px">Marca lo que suene bien y lo cotizo de las dos formas, con y sin. Sin compromiso; solo nos ahorra una llamada entera de hacer cuentas.</p>
+      <div class="vg-addons">${opts.map(([k,l])=>`<button type="button" class="vg-addon${this.addOns.has(k)?" on":""}" aria-pressed="${this.addOns.has(k)}" onclick="VG.addOnToggle('${k}')"><span class="vg-tick" aria-hidden="true">&#10003;</span>${l}</button>`).join("")}</div>
+      <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.push('addOnsAsk');VG.finishAsk()">Siguiente &rarr;</button></div>
+      <p class="quiet"><a class="vg-talk" href="#" onclick="VG.addOns.clear();VG.push('addOnsAsk');VG.finishAsk();return false">Omitir esto. Solo el crucero, por favor.</a></p>`;
+  }
+  addOnToggle(k){ const a=this.addOns; if(a.has(k)) a.delete(k); else { if(k==="unsure") a.clear(); else a.delete("unsure"); a.add(k); } this.addOnsAsk(); }
+  finishAsk(){
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Último paso</p>
+      <h2 class="q">¿Cuándo es buen momento para llamarte?</h2>
+      <p class="re-intro" style="margin-top:-4px">Primero lo reviso todo; después lo repasamos juntos y te doy el número final.</p>
+      <label class="re-lbl" for="fPhone">Teléfono</label><input class="g-in" id="fPhone" type="tel" autocomplete="tel" value="${esc(this.me.phone)}">
+      <span class="re-lbl">Mejores días y horas</span>
+      <input type="hidden" id="fWhen" value="">
+      <div class="vg-when" id="fWhenBox"></div>
+      <button type="button" class="vg-whenbtn" id="fWhenBtn" onclick="VG.whenOpen()">${CAL_ICON}<span>Elegir día y hora</span></button>
+      <p class="vg-whennote">De 7 a. m. a 9 p. m., hora del Este, cualquier día de la semana. Elige hasta tres.</p>
+      <p class="g-err" id="gErr"></p>
+      <div class="re-choices" style="margin-top:12px"><button class="re-btn yes" id="fGo" onclick="VG.finish()">Enviárselo a Mark</button></div>
+      <p class="quiet">¿Sin teléfono? Déjalo en blanco y te escribo por correo.</p>
+      <p class="quiet"><a class="vg-talk" href="#" onclick="VG.printChoices();return false">Imprimir o guardar una copia de tus opciones (PDF)</a></p>`;
+    this.whenShow();
+  }
+  /* Call times: a day (the next four weeks) and a time, 7 AM to 9 PM Eastern, seven days a week; up to three. */
+  whenLabel(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("es-US",{weekday:"short",month:"short",day:"numeric"})+", "+this.clock(w.t); }
+  /* "3:00 PM" is what the server reads; "3:00 p. m." is what the page shows. */
+  clock(t){ return t.replace("AM","a. m.").replace("PM","p. m."); }
+  /* The line Mark reads on his file and his calendar stays in English. */
+  whenForMark(w){ const d=new Date(w.iso+"T12:00:00"); return d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" at "+w.t; }
+  whenShow(){
+    this.callTimes=this.callTimes||[];
+    const box=document.getElementById("fWhenBox"); if(!box) return;
+    box.innerHTML=this.callTimes.map((w,i)=>`<span class="vg-whenchip">${this.whenLabel(w)}<button type="button" aria-label="Quitar ${this.whenLabel(w)}" onclick="VG.whenDrop(${i})">&times;</button></span>`).join("");
+    document.getElementById("fWhen").value=this.callTimes.length?this.callTimes.map(w=>this.whenForMark(w)).join("; ")+" (Eastern time)":"";
+    const b=document.getElementById("fWhenBtn"); b.querySelector("span").textContent=this.callTimes.length?"Agregar otra hora":"Elegir día y hora"; b.style.display=this.callTimes.length>=3?"none":"";
+  }
+  whenDrop(i){ this.callTimes.splice(i,1); this.whenShow(); }
+  whenOpen(){ this.whenSel={iso:null,t:null}; this.whenDraw(); }
+  whenPick(k,v){ this.whenSel[k]=v; this.whenDraw(); }
+  whenDone(){ const w=this.whenSel; if(!w.iso||!w.t) return; if(!this.callTimes.some(x=>x.iso===w.iso&&x.t===w.t)) this.callTimes.push({iso:w.iso,t:w.t});
+    { const k=x=>{ const m=x.t.match(/(\d+):(\d+) (AM|PM)/); return x.iso+String((+m[1]%12+(m[3]==="PM"?12:0))*60+ +m[2]).padStart(4,"0"); }; this.callTimes.sort((a,b)=>k(a).localeCompare(k(b))); } this.popClose(); this.whenShow(); }
+  whenDraw(){
+    const w=this.whenSel, pad=n=>String(n).padStart(2,"0"), iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+    const start=new Date(); start.setHours(12,0,0,0); start.setDate(start.getDate()+1);
+    const first=new Date(start); first.setDate(first.getDate()-first.getDay());
+    let cells="";
+    for(let i=0;i<35;i++){ const d=new Date(first); d.setDate(first.getDate()+i); const k=iso(d), off=d<start||i-start.getDay()>=28;
+      cells+=`<button type="button" class="vg-wday${w.iso===k?" on":""}"${off?" disabled":""} aria-pressed="${w.iso===k}" aria-label="${d.toLocaleDateString("es-US",{weekday:"long",month:"long",day:"numeric"})}" onclick="VG.whenPick('iso','${k}')">${d.getDate()===1||i===0||k===iso(start)?`<small>${d.toLocaleDateString("es-US",{month:"short"})}</small>`:""}${d.getDate()}</button>`; }
+    let times="";
+    for(let m=7*60;m<=21*60;m+=30){ const h=Math.floor(m/60), t=`${((h+11)%12)+1}:${pad(m%60)} ${h<12?"AM":"PM"}`;
+      times+=`<button type="button" class="vg-wtime${w.t===t?" on":""}" aria-pressed="${w.t===t}" onclick="VG.whenPick('t','${t}')">${this.clock(t)}</button>`; }
+    const ready=w.iso&&w.t;
+    this.pop(`<h3>¿Cuándo te llamo?</h3>
+      <div class="vg-whenpop">
+        <div><b class="vg-whenhd">1. Elige un día</b>
+          <div class="vg-wdays"><span>dom</span><span>lun</span><span>mar</span><span>mié</span><span>jue</span><span>vie</span><span>sáb</span>${cells}</div></div>
+        <div><b class="vg-whenhd">2. Elige una hora <em>(del Este)</em></b>
+          <div class="vg-wtimes">${times}</div></div>
+      </div>
+      <div class="vg-whenfoot"><span>${ready?this.whenLabel(w)+", hora del Este":"Elige un día y una hora."}</span>
+        <button type="button" class="re-btn yes" ${ready?"":"disabled"} onclick="VG.whenDone()">Usar esta hora</button></div>`);
+  }
+  async finish(){
+    const go=document.getElementById("fGo"); go.disabled=true; this.err("");
+    this.me.phone=document.getElementById("fPhone").value.trim();
+    try{
+      await this.api("finish",{cabins:[...this.picked],addOns:[...(this.addOns||[])],roomAsked:this.roomType||null,callWhen:document.getElementById("fWhen").value.trim(),callTimes:(this.callTimes||[]).map(w=>({iso:w.iso,t:w.t})),phone:this.me.phone});
+    }catch(e){ go.disabled=false; return this.err(e.message); }
+    this.history=[]; document.getElementById("backBtn").classList.remove("show");
+    this.stageEl.innerHTML=`
+      <p class="re-progress">Enviado</p>
+      <h2 class="q">Listo, ${esc(this.me.firstName)}. Ya está en mi escritorio.</h2>
+      <p class="re-intro">Voy a leer tus respuestas, comparar el precio con las tarifas y los extras que puedo conseguirte, y después te ${this.me.phone?"llamo":"escribo"}.
+      Lo que sigue va en camino a <b>${esc(this.me.email)}</b>.</p>
+      <p class="re-intro">No hay nada reservado y no se debe nada. Lo único que queda por estudiar es el menú del bar de la piscina.</p>
+      <p class="re-intro">¿Quieres algo para ver y anotar mientras hablamos? Imprime tus opciones, o guárdalas como PDF.</p>
+      <div class="re-choices" style="margin-top:12px"><button class="re-btn yes" onclick="VG.printChoices()">Imprimir mis opciones (PDF)</button>
+        <a class="re-btn no" style="text-decoration:none" href="/es/">Volver a Still Afloat</a></div>`;
+  }
+}
+const LANG="es";
+const VG=new VacationGenieFlow(); VG.landing();
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") VG.popClose(); });
+new MutationObserver(()=>{ document.body.classList.toggle("vg-wide",!!VG.stageEl.querySelector(".vg-shipgrid,.vg-roomgrid")); const h=document.getElementById("vgMore"); if(h&&!h.dataset.keep){ h.classList.remove("on"); } const sc=VG.stageEl.querySelector(".stage-body")||VG.stageEl; if(h) h.classList.toggle("on", sc.scrollHeight-sc.clientHeight-sc.scrollTop>24); }).observe(document.getElementById("stage"),{childList:true});
+document.querySelector(".panel").addEventListener("wheel",e=>{
+  if(document.querySelector(".vg-cal-over,.vg-pop-over")) return;
+  const sc=VG.stageEl.querySelector(".stage-body")||VG.stageEl;
+  if(sc.scrollHeight-sc.clientHeight<2) return;          // nothing to scroll: the page behaves as usual
+  e.preventDefault(); sc.scrollTop+=e.deltaY;
+},{passive:false});
+
+</script>
+</body>
+</html>
