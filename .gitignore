@@ -104,3 +104,9 @@ cabin-advisor/geometry/state.json
 **/dist.prev/
 **/dist.tmp
 **/dist.next/
+# Generated commentary pages (written on the box by server/src/lib/prerender-commentary.ts,
+# on boot, hourly, and after every publish or edit): one page per published piece per language.
+server/public/commentary/
+server/public/es/commentary/
+server/public/commentary-sitemap.xml
+server/public/commentary-sitemap.xml.tmp

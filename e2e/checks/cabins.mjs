@@ -860,7 +860,8 @@ export default [
       t.matches(html, /onclick="VG\.push\('landing'\);VG\.gate\(\)"/, "the landing's button (it must open the email screen first)");
       t.matches(html, /id="gEmail" type="email"/, "the email field on the gate screen");
       // Mark's own line, on the landing before the button (2026-11-24): the interview is long on purpose and says so.
-      t.matches(html, /Yes, it's obnoxiously long\.[\s\S]{0,40}I want to make sure we give you as perfect a cruise as possible\. Maybe the perfect cruise you never saw coming\./, "the landing's line that owns up to the length");
+      t.matches(html, /It takes a few minutes\.[\s\S]{0,40}The wrong ship or the wrong room is an expensive mistake, and these few minutes are the cheapest way I know to avoid it\./, "the landing's line on why the questions are worth a few minutes (Mark 2026-12-26: the 'obnoxiously long' line dropped)");
+      t.ok(!/obnoxiously long/i.test(html), "the landing still says 'obnoxiously long', the line Mark dropped on 2026-12-26");
       // Mark, 2026-11-26: the Genie never asks for a room type by name; the room is read from the Room
       // Concierge's own two scenes, asked inside the interview and not among the trip facts.
       t.ok(!/What kind of room/i.test(html), "the page asks for a room type by name");

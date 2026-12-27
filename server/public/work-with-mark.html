@@ -232,6 +232,11 @@ textarea{resize:vertical;min-height:110px}
 .more-toggle{background:none;border:none;color:#7fd0ff;font:inherit;font-weight:700;cursor:pointer;padding:6px 0;margin:2px 0 10px;display:inline-flex;align-items:center;gap:8px}
 .more-details{display:none}
 .more-details.open{display:block}
+/* Who stands behind the booking (Mark 2026-12-26, from the site audit): the agency, the advisor, the fee */
+.cred-facts{display:grid;grid-template-columns:1fr;gap:16px;margin-top:20px}
+.cred-fact{background:rgba(255,255,255,.07);border:1px solid rgba(123,214,255,.26);border-radius:18px;padding:20px 24px}
+.cred-fact h3{font-size:22px;color:#ffd21f;margin:0 0 6px}
+.cred-fact p{font-size:19px;line-height:1.6;margin:0;color:rgba(255,255,255,.92)}
 /* Cornerstone affiliate credential — in-flow, bottom right above the footer */
 .affiliate-cred{max-width:1160px;margin:36px auto 4px;padding:0 24px;display:flex;flex-direction:column;align-items:flex-end;text-align:right}
 .affiliate-cred img{width:130px;height:auto;background:#fff;border-radius:14px;padding:8px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
@@ -257,7 +262,7 @@ textarea{resize:vertical;min-height:110px}
   <div class="wm-hero-inner">
     <div class="section-kicker">Independent Travel Advisor</div>
     <h1>Plan your cruise with someone who's been there.</h1>
-    <p>I'm Mark Millham — U.S. veteran, retired senior IT manager, former liveaboard sailor, and independent cruise advisor with 20+ years on the water. I do the research, the real numbers, and the honest talk, so you get the right ship and cabin without overpaying — or overthinking it.</p>
+    <p>I'm Mark Millham — U.S. veteran, retired senior IT manager, former liveaboard sailor, and independent cruise advisor with 20+ years on the water. I do the research, the real numbers, and the honest talk, so you get the right ship and cabin without overpaying — or overthinking it. Honest picks, no pressure, and no booking fees to you.</p>
     <a href="#contact" class="wm-cta-btn"><i class="fa-solid fa-compass"></i> Start Planning with Mark</a>
   </div>
 </section>
@@ -354,6 +359,28 @@ textarea{resize:vertical;min-height:110px}
     </div>
   </div>
 </div>
+
+<!-- ── WHO STANDS BEHIND THE BOOKING ── -->
+<section class="section" id="credentials">
+  <div class="wrap" style="max-width:920px">
+    <div class="section-kicker">Credentials</div>
+    <h2>Who stands behind the booking</h2>
+    <div class="cred-facts">
+      <div class="cred-fact">
+        <h3>The agency</h3>
+        <p>Still Afloat LLC is my agency. I book as an independent cruise advisor affiliated with Cornerstone Collective (Lets Go Travel), my host agency. A host agency is the company an independent advisor's bookings go through to the cruise lines. Seller of travel registrations: California SOT #2158353-50, Florida SOT Ref. #ST44927.</p>
+      </div>
+      <div class="cred-fact">
+        <h3>The advisor</h3>
+        <p>U.S. veteran. Retired senior IT manager. MBA and M.S. in Organizational Management. Former liveaboard sailor. 20+ years on the water.</p>
+      </div>
+      <div class="cred-fact">
+        <h3>The fee</h3>
+        <p>I don't charge booking fees. The cruise line pays the advisor a commission on the cruise fare.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- ── CTA + FORM ── -->
 <section class="section" id="contact">
@@ -517,7 +544,7 @@ textarea{resize:vertical;min-height:110px}
   <p>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;opacity:.7"></p>
 </footer>
 
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 
 <script>
 const form      = document.getElementById('contactForm');

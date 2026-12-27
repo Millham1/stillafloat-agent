@@ -112,7 +112,7 @@
   <p>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;opacity:.7"></p>
 </footer>
 
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 
 <script>
 (function () {
@@ -146,8 +146,10 @@
       ? `https://img.youtube.com/vi/${ytId}/mqdefault.jpg`
       : escHtml(post.imageUrl || '');
     const hasMedia = !!(ytId || post.imageUrl);
+    // each piece has its own page (/commentary/<slug>.html); the old address stays as the fallback for one with no slug yet
+    const href = post.slug ? `/commentary/${encodeURIComponent(post.slug)}.html` : `/commentary-post.html?id=${encodeURIComponent(post.id)}`;
     return `
-      <a class="post-card ${hasMedia ? 'post-card--media' : ''}" href="/commentary-post.html?id=${encodeURIComponent(post.id)}">
+      <a class="post-card ${hasMedia ? 'post-card--media' : ''}" href="${href}">
         ${hasMedia ? `<div class="post-thumb-wrap"><img class="post-thumb" src="${thumbSrc}" alt="${escHtml(post.title)}" loading="lazy">${ytId ? '<span class="yt-badge"><i class="fa-brands fa-youtube"></i></span>' : ''}</div>` : ''}
         <div class="post-card-body">
           <div class="post-meta">

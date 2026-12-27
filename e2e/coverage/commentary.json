@@ -6,7 +6,9 @@
     "flow:commentary-agent-run": "The weekly commentary writer: POST /api/commentary/draft (stage), /reject (bench and restage), /synthesize (write or rewrite around Mark's take) — 2-6 minute background runs polled through GET /api/commentary/draft",
     "flow:commentary-edit-and-delete": "Mark edits (PATCH /api/commentary/:id, incl. title_es/body_es) or deletes (DELETE /api/commentary/:id) a published commentary and the public list and post pages follow",
     "flow:commentary-draft-discard": "Skip this week: POST /api/commentary/draft/discard marks the staged draft discarded",
-    "flow:youtube-feature-pin": "Dashboard 'Feature on Homepage': POST /api/youtube-feature pins a video as featured (featuredId + featuredManual) in the youtube-channel store; GET /api/youtube-featured and the weekly newsletter (lib/newsletter.ts gatherFeaturedVideo, BOTH editions) then use the pin"
+    "flow:youtube-feature-pin": "Dashboard 'Feature on Homepage': POST /api/youtube-feature pins a video as featured (featuredId + featuredManual) in the youtube-channel store; GET /api/youtube-featured and the weekly newsletter (lib/newsletter.ts gatherFeaturedVideo, BOTH editions) then use the pin",
+    "data:commentary-pages": "The generated commentary pages: /commentary/<slug>.html and /es/commentary/<slug>.html, one per published piece per language, written by lib/prerender-commentary.ts (not in git, so the code reader cannot list them)",
+    "data:commentary-sitemap": "/commentary-sitemap.xml: every commentary page's address for search engines, rewritten with the pages; named in robots.txt"
   },
   "exempt": {},
   "gaps": {

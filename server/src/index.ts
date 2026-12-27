@@ -16,6 +16,7 @@ import { runNewsPrerender } from "./lib/prerender-news";
 import { feedDevNewsPool } from "./lib/dev-news-feeder";
 import { setSeaRouteLogger } from "./lib/sea-route";
 import { runGuidesPrerender } from "./lib/prerender-guides";
+import { runCommentaryPrerender } from "./lib/prerender-commentary";
 import { writeLlmsTxt } from "./lib/llms-txt";
 import { stageWeeklyCommentary, loadCommentaryDraft } from "./lib/commentary-agent";
 import { startShipTracker } from "./lib/ship-tracker";
@@ -69,6 +70,7 @@ app.listen(port, "0.0.0.0", () => {
   registerJob("schedulePushHealth", { every: "on boot + every 6h", everyMs: 6 * 3_600_000, disabled: Boolean(off("DISABLE_PUSH_HEALTH")), disabledWhy: off("DISABLE_PUSH_HEALTH") });
   registerJob("scheduleNewsPrerender", { every: "on boot + hourly", everyMs: 3_600_000 });
   registerJob("scheduleGuidesPrerender", { every: "on boot + hourly", everyMs: 3_600_000 });
+  registerJob("scheduleCommentaryPrerender", { every: "on boot + hourly (and right after a publish or an edit)", everyMs: 3_600_000 });
   registerJob("scheduleWmsAlerts", { every: "hourly (first run 15 min after boot)", everyMs: 3_600_000, disabled: Boolean(off("DISABLE_WMS_ALERTS")), disabledWhy: off("DISABLE_WMS_ALERTS") });
   registerJob("scheduleLiveAisCredits", { every: "on boot + every 4h", everyMs: 4 * 3_600_000, disabled: !liveAisEnabled(), disabledWhy: liveAisEnabled() ? undefined : "no LIVEAIS_API_KEY on this box" });
   registerJob("scheduleSubscriberHygiene", { every: "daily at SUBSCRIBER_HYGIENE_HOUR (polled every 5 min)", everyMs: 24 * 3_600_000, disabled: Boolean(off("DISABLE_SUBSCRIBER_HYGIENE")), disabledWhy: off("DISABLE_SUBSCRIBER_HYGIENE") });
@@ -143,6 +145,7 @@ app.listen(port, "0.0.0.0", () => {
   // writes only, so it runs on BOTH boxes (dev gets testable pages).
   scheduleNewsPrerender();
   scheduleGuidesPrerender();
+  scheduleCommentaryPrerender();
   // Where's-My-Ship AIS tracker — reads the free aisstream.io feed into an
   // in-memory position cache. No-ops without AISSTREAM_API_KEY. Runs on BOTH
   // boxes (each writes only to its own Supabase; dev makes the page testable).
@@ -313,6 +316,18 @@ function scheduleNewsPrerender() {
   setTimeout(() => { tick().catch(() => {}); }, 40_000);
   setInterval(() => { tick().catch(() => {}); }, 60 * 60 * 1000);
   logger.info("News prerender scheduler active — on boot + hourly");
+}
+
+// ── Commentary prerender scheduler ────────────────────────────────────────────
+// Every published commentary as its own page (/commentary/<slug>.html, both languages) and the
+// commentary sitemap, rebuilt on boot + hourly. A publish or an edit rebuilds at once
+// (routes/commentary.ts); this tick is what puts the pages back after a deploy and what
+// catches a rebuild that failed.
+function scheduleCommentaryPrerender() {
+  const tick = () => runJob("scheduleCommentaryPrerender", () => runCommentaryPrerender(), { logFail: "Commentary prerender tick failed" });
+  setTimeout(() => { tick().catch(() => {}); }, 45_000);
+  setInterval(() => { tick().catch(() => {}); }, 60 * 60 * 1000);
+  logger.info("Commentary prerender scheduler active — on boot + hourly");
 }
 
 // ── Cruising Guides prerender scheduler ───────────────────────────────────────

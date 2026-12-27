@@ -90,7 +90,7 @@ footer{text-align:center;padding:28px 20px;color:rgba(255,255,255,.38);font-size
   <p>© 2026 Still Afloat LLC — Navega más inteligente. Ríe más. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;opacity:.7"></p>
 </footer>
 
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 
 <script>
 (function () {
@@ -150,16 +150,35 @@ footer{text-align:center;padding:28px 20px;color:rgba(255,255,255,.38);font-size
         return;
       }
 
+
+      // This address is the OLD one (2026-12-26: every piece now has its own page). A link to it that is already
+      // out in the world, in an email or on another site, is forwarded to the piece's page, and whatever else the
+      // link carried comes along. If that page is not there yet, the piece is shown here, as it always was.
+      const ownPage = post.slug ? `/es/commentary/${encodeURIComponent(post.slug)}.html` : null;
+      if (ownPage) {
+        try {
+          const there = await fetch(ownPage, { method: 'HEAD' });
+          if (there.ok) {
+            params.delete('id');
+            const rest = params.toString();
+            window.location.replace(ownPage + (rest ? '?' + rest : '') + window.location.hash);
+            return;
+          }
+        } catch (e) { /* stay here and show the piece */ }
+      }
+
       document.title = `${post.title_es || post.title} | Still Afloat`;
 
       // Search engines: this piece's own address, and the same piece in the other language.
-      const pieceUrl = (es) => `https://stillafloatcruising.com${es ? '/es' : ''}/commentary-post.html?id=${encodeURIComponent(post.id)}`;
+      const pieceUrl = (es) => post.slug
+        ? `https://stillafloatcruising.com${es ? '/es' : ''}/commentary/${encodeURIComponent(post.slug)}.html`
+        : `https://stillafloatcruising.com${es ? '/es' : ''}/commentary-post.html?id=${encodeURIComponent(post.id)}`;
       [['canonical', null, pieceUrl(true)], ['alternate', 'en', pieceUrl(false)], ['alternate', 'es-419', pieceUrl(true)], ['alternate', 'x-default', pieceUrl(false)]].forEach(([rel, hreflang, href]) => {
         const l = document.createElement('link'); l.rel = rel; if (hreflang) l.hreflang = hreflang; l.href = href; document.head.appendChild(l);
       });
 
       const body = post.body_es || post.body_en || '';
-      const tagsHtml = (post.tags || []).map(t => `<span class="tag">${escHtml(t)}</span>`).join('');
+      const tagsHtml = (post.tags_es || []).map(t => `<span class="tag">${escHtml(t)}</span>`).join('');
 
       document.getElementById('post-hero-inner').innerHTML = `
         <p class="eyebrow"><i class="fa-solid fa-microphone"></i> Comentario</p>
