@@ -460,8 +460,12 @@ export default [
       }
 
       // The link each page builds: /track-ship.html?ship=…&from=storm (Spanish pages: /es/track-ship.html).
-      for (const [page, prefix] of [["/storm-watch.html", "/track-ship.html?ship="], ["/es/storm-watch.html", "/es/track-ship.html?ship="],
-        ["/index.html", "/track-ship.html?ship="], ["/es/index.html", "/es/track-ship.html?ship="]]) {
+      // The home pages are not in this list since 2026-12-27 (Mark: "make it a very thin strip ... one nav
+      // button stating 'more info'"): the home page's storm strip names the storm and sends the reader to
+      // Storm Watch, where the ships and their Track-this-ship links are.
+      for (const [page, prefix] of [["/storm-watch.html", "/track-ship.html?ship="], ["/es/storm-watch.html", "/es/track-ship.html?ship="]]) {
+        const homeHtml = t.html(await t.get(page.replace("storm-watch.html", "index.html")));
+        t.ok(!/track-ship\.html\?ship=/.test(homeHtml), `${page.replace("storm-watch.html", "index.html")} builds a Track-this-ship link again, which this check no longer reads: put the home page back in its list`);
         const html = t.html(await t.get(page));
         const m = /function trackHref\(sh,s\)\{[\s\S]*?return "([^"]+)"\+encodeURIComponent\(sh\.ship_name\)\+"([^"]+)"/.exec(html);
         t.ok(m, `${page} no longer builds a Track-this-ship link`);

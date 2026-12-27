@@ -408,6 +408,14 @@ async function crawl(t, paths, { label }) {
       if (p.lang === "en" && !(words.en >= 1 && words.en > 2 * words.es)) bad(`${p.path} is the English page but its text reads as Spanish (${words.en} English vs ${words.es} Spanish common words)`);
     }
     const heads = H.h1s(html).filter((h) => h && !h.includes("${"));
+    // A heading that is a picture (the home page's banner logo, Mark 2026-12-27) counts by the picture's
+    // alt text: that is what a screen reader and a search engine read as the heading. No alt text, no heading.
+    if (!heads.length) {
+      for (const m of html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)) {
+        const alt = /<img\b[^>]*\balt\s*=\s*["']([^"']*)["']/i.exec(m[1])?.[1]?.trim();
+        if (alt) heads.push(alt);
+      }
+    }
     if (!p.h1 && !heads.length) bad(`${p.path} has no heading (<h1>)`);
     if (p.h1?.client && !/<h1\b/i.test(html)) bad(`${p.path}: no <h1> for the page script to fill (${p.h1.client})`);
 
