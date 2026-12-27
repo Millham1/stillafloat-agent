@@ -45,65 +45,46 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <link rel="stylesheet" href="/css/styles.css?v=20260816-tokens-a">
 <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/home.css?v=20261227-2">
+<link rel="stylesheet" href="/css/home.css?v=20261227-8">
 </head>
 <body class="home-v2">
 <header class="home-top" id="sa-home-top"><div id="navbar-container"></div></header>
 <main>
+<div id="storm-watch" class="hv-storm" role="status" hidden>
+<p id="storm-watch-text"></p>
+<a id="storm-watch-more" class="hv-storm-btn" href="/es/storm-watch.html">Más información</a>
+</div>
+<script>
+(function(){
+  var LEAD="¡Aviso de tormenta!",WILL=" afectará ",AND=" y ",LIST="/es/storm-watch.html",MORE="/es/storm-watch.html?id=";
+  var AREA={e_caribbean:"el Caribe Oriental",w_caribbean:"el Caribe Occidental",bahamas:"las Bahamas",gulf:"el Golfo de México",bermuda:"las Bermudas",us_east_coast:"la Costa Este de EE. UU.",mexican_riviera:"la Riviera Mexicana",hawaii:"Hawái",canada_new_england:"Canadá y Nueva Inglaterra",alaska:"Alaska y el Noroeste del Pacífico"};
+  var KIND={"Hurricane":"Huracán","Major Hurricane":"Huracán mayor","Tropical Storm":"Tormenta tropical","Tropical Depression":"Depresión tropical","Subtropical Storm":"Tormenta subtropical","Subtropical Depression":"Depresión subtropical","Post-Tropical Cyclone":"Ciclón postropical","Potential Tropical Cyclone":"Potencial ciclón tropical","Disturbance":"Perturbación tropical"};
+  var NAME={"Nor\'easter":"Tormenta del noreste","Gulf storm":"Tormenta del Golfo","Atlantic storm":"Tormenta del Atlántico","Gulf of Alaska storm":"Tormenta del Golfo de Alaska","Pacific storm":"Tormenta del Pacífico"};
+  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+  function join(a){return a.length<2?a.join(""):a.slice(0,-1).join(", ")+AND+a[a.length-1];}
+  // "Hurricane Milton" for a named storm; a sea warning (a gale, a nor'easter) goes by its name alone
+  function label(s){var c=s.classification||"",n=s.name||"";if(!c||/warning$/i.test(c))return NAME[n]||n||c;return ((KIND[c]||c)+" "+n).trim();}
+  function area(s){var g=Array.isArray(s.grounds)?s.grounds:[];var a=g.map(function(k){return AREA[k];}).filter(Boolean);return a.length===g.length&&a.length?join(a):(s.grounds_label||"");}
+  fetch("/api/storm-watch").then(function(r){return r.json();}).then(function(d){
+    var sys=(d&&d.systems)||[];if(!sys.length)return;
+    document.getElementById("storm-watch-text").innerHTML="<strong>"+LEAD+"</strong> "+sys.map(function(s){var a=area(s);return esc(label(s))+(a?WILL+esc(a):"")+".";}).join(" ");
+    document.getElementById("storm-watch-more").href=sys.length===1?MORE+encodeURIComponent(sys[0].id):LIST;
+    document.getElementById("storm-watch").hidden=false;
+  }).catch(function(){});
+})();
+</script>
 
 <section class="hv-hero">
 <div class="hv-hero-mark" aria-hidden="true"></div>
 <div class="hv-hero-text">
-<h1><span>Navega más inteligente.</span> <span class="hv-gold">Ríe más.</span></h1>
+<h1><img src="/assets/images/still-afloat-logo-both.webp" alt="Still Afloat. Navega más inteligente. Ríe más." width="820" height="937"></h1>
+<div class="hv-hero-copy">
 <p class="hv-pitch">Encuentra el barco, el camarote y el crucero correctos para ti.</p>
 <p class="hv-small">Recomendaciones honestas, sin presión y sin costo para ti.</p>
 <p class="hv-actions"><a class="hv-btn hv-btn-gold" href="/es/room-concierge.html">Encuentra mi camarote</a><a class="hv-btn hv-btn-white" href="/es/work-with-mark.html">Habla con Mark</a></p>
 </div>
-</section>
-
-<section id="storm-watch" class="section" style="display:none;">
-<div class="wrap" style="max-width:1100px;margin:0 auto;">
-<div style="background:linear-gradient(180deg,rgba(11,42,74,.96),rgba(7,26,46,.96));border:2px solid #ffb703;border-radius:20px;padding:22px 24px;box-shadow:0 14px 40px rgba(0,0,0,.28);">
-<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-<span style="font-size:26px;">🌀</span>
-<h2 style="color:#ffb703;margin:0;font-size:26px;font-weight:900;">Vigilancia de Tormentas</h2>
-</div>
-<p style="color:rgba(255,255,255,.8);margin:0 0 14px;font-size:14px;">Sistemas tropicales activos que podrían afectar zonas de crucero. Orientación, no alarma — la línea de crucero toma la decisión final.</p>
-<div id="storm-watch-list"></div>
-</div>
 </div>
 </section>
-<script>
-(function(){
-  var L={show:"Ver barcos afectados",hide:"Ocultar barcos afectados",chance:"% de probabilidad de formación",more:"Más detalles →",track:"Rastrea este barco →"};
-  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
-  function trackHref(sh,s){var label=((s.classification?s.classification+" ":"")+(s.name||"")).trim();return "/es/track-ship.html?ship="+encodeURIComponent(sh.ship_name)+"&from=storm"+(label?"&storm="+encodeURIComponent(label):"");}
-  function para(md){if(!md)return"";var t=String(md).replace(/\*\*/g,"").split(/\n{2,}/).map(function(s){return s.trim();}).filter(Boolean);var i=-1;for(var k=0;k<t.length;k++){if(/qu. significa esto|lo que esto significa|what this means/i.test(t[k])){i=k;break;}}if(i<0)return esc(t[0]||"");var w=t[i];if(w.length<40&&t[i+1])w=t[i+1];return esc(w);}
-  fetch("/api/storm-watch").then(function(r){return r.json();}).then(function(d){
-    var sys=(d&&d.systems)||[];if(!sys.length)return;
-    var host=document.getElementById("storm-watch-list");if(!host)return;
-    host.innerHTML=sys.map(function(s,i){
-      var ships=s.sailings||[];
-      var chance=(s.formation_chance!=null)?(" · "+s.formation_chance+L.chance):"";
-      var shipHtml=ships.length?('<button type="button" class="sw-btn" data-i="'+i+'" style="margin-top:10px;background:#0077b6;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer;">'+L.show+" ("+ships.length+') ▾</button><ul class="sw-list" data-i="'+i+'" style="display:none;list-style:none;margin:10px 0 0;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:10px;overflow:hidden;">'+ships.map(function(sh){return '<li style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.1);color:#fff;font-size:14px;"><span>'+esc(sh.ship_name)+' <span style="color:#9fb2c6;font-weight:400;">'+esc(sh.start_date)+"–"+esc(sh.end_date)+'</span></span><span style="display:flex;align-items:center;gap:10px;"><span style="color:#5dff9a;">'+esc(sh.cruise_line)+"</span>"+(sh.trackable?'<a href="'+esc(trackHref(sh,s))+'" style="background:#ffb703;color:#0a1a2f;font-weight:800;font-size:13px;padding:5px 12px;border-radius:999px;text-decoration:none;white-space:nowrap;">'+L.track+"</a>":"")+"</span></li>";}).join("")+"</ul>"):"";
-      var moreBtn='<div style="margin-top:12px;"><a href="/es/storm-watch.html?id='+encodeURIComponent(s.id)+'" style="display:inline-block;background:#ffb703;color:#0a1a2f;padding:9px 16px;border-radius:10px;font-weight:800;text-decoration:none;">'+L.more+"</a></div>";
-      return '<div style="padding:14px 0;border-top:'+(i?"1px solid rgba(255,255,255,.14)":"none")+';">'
-        +'<div style="color:#fff;font-weight:900;font-size:18px;">'+esc(s.headline_es||s.headline||s.name)+"</div>"
-        +'<div style="color:#ffd166;font-size:13px;font-weight:700;margin:2px 0 8px;">'+esc(s.classification||"")+" · "+esc(s.grounds_label||"")+chance+"</div>"
-        +'<div style="color:rgba(255,255,255,.85);font-size:14px;line-height:1.55;">'+para(s.body_md_es||s.body_md)+"</div>"
-        +shipHtml+moreBtn+"</div>";
-    }).join("");
-    document.getElementById("storm-watch").style.display="block";
-    host.querySelectorAll(".sw-btn").forEach(function(btn){
-      btn.addEventListener("click",function(){
-        var ul=host.querySelector('.sw-list[data-i="'+btn.getAttribute("data-i")+'"]');if(!ul)return;
-        var open=ul.style.display!=="none";ul.style.display=open?"none":"block";
-        btn.innerHTML=(open?L.show:L.hide)+" ("+ul.children.length+") "+(open?"▾":"▴");
-      });
-    });
-  }).catch(function(){});
-})();
-</script>
 
 <section id="plan" class="hv-section hv-plan">
 <h2 class="hv-h2">Encontremos tu crucero perfecto</h2>

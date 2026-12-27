@@ -128,6 +128,12 @@ function emailTemplate() {
   try { return readFileSync(`${AGENT_DIR}/server/src/lib/storm-email-content.ts`, "utf8"); } catch { return null; }
 }
 
+/** The keys of one of the home page storm strip's word tables (AREA: cruising regions, KIND: storm types). */
+function stripTable(html, name) {
+  const body = new RegExp(`var ${name}=\\{([^\\n]*)\\};`).exec(html)?.[1] || "";
+  return new Set([...body.matchAll(/(?:^|,)\s*(?:"([^"]+)"|([a-z_]+))\s*:/g)].map((m) => m[1] || m[2]));
+}
+
 async function publicStorms(t) {
   const sw = t.success(await t.get("/api/storm-watch"));
   t.ok(Array.isArray(sw.systems), "the public storm list has no systems array");
@@ -136,13 +142,16 @@ async function publicStorms(t) {
 
 export default [
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // FLOW 1 — homepage → Storm Watch panel → "More details" → storm page → "Track this ship"
+  // FLOW 1 — homepage → storm strip → "More info" → storm page → "Track this ship"
   //          → track-ship sign-up → "See where she is now" → Where's My Ship (tracker knows her).
+  // The home page's storm warning is one thin strip under the menu (Mark 2026-12-27: "make it a very thin
+  // strip ... cut it down to 'Storm warning! Storm xxx will affect (area).' one nav button stating 'more
+  // info.'"). The storm's text, its ships and Track this ship are on the storm page the button opens.
   // Steps, exactly as a visitor walks them (English from /, Spanish from /es/):
-  //   1. the homepage loads and its panel asks /api/storm-watch (the same answer we read);
-  //   2. each storm's "More details" link (EN: s.detail_url, ES: /es/storm-watch.html?id=) opens a
+  //   1. the homepage loads and its strip asks /api/storm-watch (the same answer we read);
+  //   2. each storm's "More info" link (/storm-watch.html?id=, ES: /es/storm-watch.html?id=) opens a
   //      page in the reader's language that asks /api/storm-watch/<id>, and that answer is the
-  //      same storm as the panel showed (headline, class, grounds, sailings);
+  //      same storm as the list named (headline, class, grounds, sailings);
   //   3. a trackable sailing's "Track this ship" link opens /track-ship.html (ES: /es/…) whose
   //      "See where she is now" link opens the tracker page in the same language;
   //   4. the tracker's own lists know the ship: in the search list, tracked, followed live, held.
@@ -150,8 +159,8 @@ export default [
   // that this path works; dev has Isaias approved since 2026-10-07).
   {
     id: "flows.storm-visitor-journey",
-    basis: "ruling: stillafloat-storm-alerts.md — the homepage Storm Watch panel appears only for a real approved threat and links to the storm's page; Mark 9/15: a Track-this-ship call to action next to each ship in the affected area, opening a one-step 15-day sign-up",
-    title: "A visitor can follow a storm from the homepage panel to its details page, press Track this ship and reach the tracker (English and Spanish); in calm seas the storm pages say so and Track this ship still opens for any ship the tracker can follow",
+    basis: "ruling: stillafloat-storm-alerts.md — the homepage storm warning appears only for a real approved threat and links to the storm's page; Mark 2026-12-27: on the home page it is one thin strip, 'Storm warning! Storm xxx will affect (area).', with one 'More info' button; Mark 9/15: a Track-this-ship call to action next to each ship in the affected area, opening a one-step 15-day sign-up",
+    title: "A visitor can follow a storm from the home page's storm strip to its details page, press Track this ship and reach the tracker (English and Spanish); in calm seas the storm pages say so and Track this ship still opens for any ship the tracker can follow",
     covers: ["flow:storm-visitor-journey", "page /index.html", "page /es/index.html", "GET /api/storm-watch", "GET /api/storm-watch/:id",
       "page /storm-watch.html", "page /es/storm-watch.html", "page /track-ship.html", "page /es/track-ship.html",
       "GET /api/wms/ships", "GET /api/wms/health", "page /wheres-my-ship.html", "page /es/wheres-my-ship.html"],
@@ -163,39 +172,39 @@ export default [
       // Whether a named storm is public right now is the weather, not the site (Mark 2026-10-09): prod walks
       // the calm-sea path below when there is none. Dev holds a seeded storm fixture (Mark 2026-10-04).
       if (t.mode === "dev") t.require(sw.systems.length > 0,
-        "dev has no public storm (the seeded storm fixture should be approved), so the homepage panel, storm page and Track-this-ship path cannot be walked");
+        "dev has no public storm (the seeded storm fixture should be approved), so the homepage strip, storm page and Track-this-ship path cannot be walked");
 
-      // 1. the homepage panels (EN + ES)
+      // 1. the home page's storm strip (EN + ES): hidden until a storm is public, then one line that names each
+      //    storm and the waters it will affect, and exactly one button
       const home = {};
       for (const [lang, path] of [["en", "/"], ["es", "/es/"]]) {
-        const html = t.html(await t.get(path), { mustContain: ['id="storm-watch"', 'fetch("/api/storm-watch")'] });
+        const html = t.html(await t.get(path), { mustContain: ['id="storm-watch"', 'fetch("/api/storm-watch")', 'id="storm-watch-text"', 'id="storm-watch-more"'] });
         t.equal(H.htmlLang(html).slice(0, 2), lang, `the ${lang} homepage language`);
-        const more = /var moreBtn=([^\n]*)/.exec(html)?.[1] || "";
-        t.ok(more, `the ${lang} homepage panel no longer builds a "More details" link`);
-        const lit = /(\/(?:es\/)?storm-watch\.html\?id=)/.exec(more)?.[1] || "";
-        const track = trackHrefParts(html);
-        t.ok(track, `the ${lang} homepage panel no longer builds a Track-this-ship link`);
-        t.ok(/function para\(md\)\{[^\n]*w\.length<40&&t\[i\+1\]/.test(html), `the ${lang} homepage panel shows only a heading when a storm's text puts "What this means for you" in a block of its own (para() must skip a heading-only block)`);
-        home[lang] = { usesDetailUrl: /s\.detail_url/.test(more), lit, track };
+        t.ok(/<div id="storm-watch"[^>]*\shidden[\s>]/.test(html), `the ${lang} home page shows its storm strip before it knows there is a storm`);
+        const lit = /MORE="(\/(?:es\/)?storm-watch\.html\?id=)"/.exec(html)?.[1] || "";
+        const list = /LIST="(\/(?:es\/)?storm-watch\.html)"/.exec(html)?.[1] || "";
+        t.ok(lit && list, `the ${lang} home page's storm strip no longer builds its "More info" link`);
+        t.equal(list, lang === "es" ? "/es/storm-watch.html" : "/storm-watch.html", `where the ${lang} strip's button goes when several storms are public`);
+        for (const w of lang === "es" ? ["¡Aviso de tormenta!", " afectará ", "Más información"] : ["Storm warning!", " will affect ", "More info"]) {
+          t.ok(html.includes(w), `the ${lang} home page's storm strip no longer says "${w.trim()}"`);
+        }
+        t.equal((html.match(/class="hv-storm-btn"/g) || []).length, 1, `buttons on the ${lang} storm strip`);
+        home[lang] = { lit, areas: stripTable(html, "AREA") };
+        t.atLeast(home[lang].areas.size, 10, `cruising regions the ${lang} storm strip can name`);
       }
 
       // 2. each storm: panel link → page in the reader's language → the same storm's detail data
       const storms = spread(sw.systems, 3);
       const detailPage = {};
       for (const s of storms) {
-        // what the panel renders: headline, "class · grounds", the "what this means for you"
-        // paragraph of body_md (para() in index.html), the ship list and the More-details link.
-        // A field dropped from the list query renders as a blank panel, not an error.
+        // what the strip says of her: her name, and the waters she will affect. A field dropped from the list
+        // query shows as a strip with a hole in its sentence, not an error.
         t.fields(s, ["id", "name", "headline", "classification", "grounds_label", "body_md", "updated", "detail_url"], `public storm ${s?.name}`);
         t.ok(Array.isArray(s.sailings), `"${s.name}": the public list has no sailings array`);
-        const para = String(s.body_md).replace(/\*\*/g, "").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
-        // exactly what the homepage panel's para() shows: the block that names "what this means", or — when the
-        // writer put that heading in a block of its own — the block after it (2026-10-12: Simon's panel showed
-        // only the three-word heading until para() learned to skip it)
-        const at = para.findIndex((p) => /what this means/i.test(p));
-        let shown = at >= 0 ? para[at] : para[0] || "";
-        if (at >= 0 && shown.length < 40 && para[at + 1]) shown = para[at + 1];
-        L.check(shown.length >= 40, `"${s.name}": the homepage panel's "what this means for you" text is missing or a stub`);
+        const grounds = Array.isArray(s.grounds) ? s.grounds : [];
+        L.check(grounds.length > 0, `"${s.name}": the public list does not say which cruising regions it affects, so the strip falls back to a label`);
+        const unnamed = grounds.filter((g) => !home.en.areas.has(g));
+        L.check(unnamed.length === 0, `"${s.name}": the home page's storm strip has no name for ${unnamed.join(", ")}`);
         const bad = s.sailings.flatMap((v) => sailingProblems(v, s.name));
         L.check(bad.length === 0, `${bad.length} affected-sailing row(s) a visitor cannot trust: ${bad.slice(0, 3).join("; ")}${bad.length > 3 ? "; …" : ""}`);
         const d = t.success(await t.get(`/api/storm-watch/${encodeURIComponent(s.id)}`)).system;
@@ -204,17 +213,17 @@ export default [
         L.check(String(d.detail_md || d.body_md || "").trim().length >= 80, `"${s.name}": the storm page's "What this means for you" card would be empty`);
         L.check(d.id === s.id, `"${s.name}": the details answer is a different storm (${d.id})`);
         for (const f of ["headline", "classification", "grounds_label", "updated"]) {
-          L.check(d[f] === s[f], `"${s.name}": the homepage panel and the storm page disagree on ${f}`);
+          L.check(d[f] === s[f], `"${s.name}": the public storm list and the storm page disagree on ${f}`);
         }
         const key = (v) => `${lc(v.ship_name)}|${v.start_date}|${v.end_date}|${v.trackable}`;
         L.check((d.sailings || []).map(key).sort().join(",") === (s.sailings || []).map(key).sort().join(","),
-          `"${s.name}": the panel lists ${s.sailings?.length} affected sailings and the storm page ${d.sailings?.length}, or not the same ones`);
+          `"${s.name}": the public list has ${s.sailings?.length} affected sailings and the storm page ${d.sailings?.length}, or not the same ones`);
         for (const lang of ["en", "es"]) {
           const h = home[lang];
-          const link = h.usesDetailUrl ? (s.detail_url || `${h.lit}${s.id}`) : `${h.lit}${encodeURIComponent(s.id)}`;
+          const link = `${h.lit}${encodeURIComponent(s.id)}`;
           const want = lang === "es" ? "/es/storm-watch.html?id=" : "/storm-watch.html?id=";
           L.check(link === `${want}${s.id}` || link === `${want}${encodeURIComponent(s.id)}`,
-            `the ${lang} homepage's "More details" for "${s.name}" opens ${link.slice(0, 60)} — not the ${lang} storm page for that storm`);
+            `the ${lang} homepage's "More info" for "${s.name}" opens ${link.slice(0, 60)} — not the ${lang} storm page for that storm`);
           if (!detailPage[lang]) {
             const html = t.html(await t.get(link), { mustContain: ['fetch("/api/storm-watch/"+encodeURIComponent(id))'] });
             L.check(H.htmlLang(html).slice(0, 2) === lang, `the ${lang} storm page ${pathOf(link)} is not in ${lang}`);
@@ -225,7 +234,6 @@ export default [
       }
       for (const lang of ["en", "es"]) {
         const want = lang === "es" ? "/es/track-ship.html?ship=" : "/track-ship.html?ship=";
-        L.check(home[lang].track?.prefix === want, `the ${lang} homepage's Track this ship opens ${home[lang].track?.prefix} instead of ${want}`);
         if (storms.length) L.check(detailPage[lang]?.prefix === want, `the ${lang} storm page's Track this ship opens ${detailPage[lang]?.prefix} instead of ${want}`);
       }
       if (!storms.length) {
@@ -234,6 +242,10 @@ export default [
         for (const [lang, p, say] of [["en", "/storm-watch.html", "No storm is threatening cruise routes right now."], ["es", "/es/storm-watch.html", "Ninguna tormenta amenaza las rutas de crucero en este momento."]]) {
           const html = t.html(await t.get(p), { mustContain: ['fetch("/api/storm-watch")', say] });
           L.check(H.htmlLang(html).slice(0, 2) === lang, `${p} is not in ${lang}`);
+          // Track this ship lives on the storm page (the home strip has none), so in calm seas the hand-off
+          // below is read from the same page a storm would open
+          detailPage[lang] = trackHrefParts(html);
+          L.check(detailPage[lang]?.prefix === (lang === "es" ? "/es/track-ship.html?ship=" : "/track-ship.html?ship="), `the ${lang} storm page no longer builds Track-this-ship links`);
         }
       }
 
@@ -259,7 +271,7 @@ export default [
       const heldBy = new Map(held.ships.map((x) => [lc(x.name), x]));
       for (const { v, s, calm } of picks) {
         for (const lang of ["en", "es"]) {
-          const p = detailPage[lang] || home[lang].track;
+          const p = detailPage[lang];
           const url = `${p.prefix}${encodeURIComponent(v.ship_name)}&from=${p.from}&storm=${encodeURIComponent(stormLabel(s))}`;
           const html = t.html(await t.get(url), { mustContain: ["/api/wms/track-signup", 'id="liveLink"'] });
           L.check(H.htmlLang(html).slice(0, 2) === lang, `the ${lang} Track-this-ship page for ${v.ship_name} is not in ${lang}`);
@@ -290,7 +302,7 @@ export default [
       L.done("the storm visitor journey");
       t.observe("public storms walked", storms.length, "info");
       t.observe("ships followed from Track this ship", picks.length, "info");
-      t.observe("homepage detail-link forms", `${home.en.lit}|${home.es.lit}`);
+      t.observe("homepage storm-link forms", `${home.en.lit}|${home.es.lit}`);
     },
   },
 
@@ -382,8 +394,9 @@ export default [
   },
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // FLOW 3 — a SPANISH reader and a live storm. Steps: /es/ homepage panel → "Más detalles" →
-  // /es/storm-watch.html?id= . Both pages are in Spanish around the storm, but the storm itself
+  // FLOW 3 — a SPANISH reader and a live storm. Steps: /es/ homepage strip → "Más información" →
+  // /es/storm-watch.html?id= . The strip builds its one sentence from its own Spanish words for the storm's
+  // type and waters (a type or region missing from its tables would show in English). On the storm page the storm itself
   // (headline and "what this means for you") comes from /api/storm-watch, which has no Spanish
   // text: storm_alerts has no _es fields and the endpoints take no lang. This check reads exactly
   // the URL and fields each Spanish page renders and asks whether that text reads as Spanish.
@@ -391,8 +404,8 @@ export default [
   // is not observable over HTTP; see the report.)
   {
     id: "flows.storm-spanish-reader",
-    basis: "ruling: stillafloat-es-first-class.md — Mark 8/15: 'everything needs to be translated or it's just a copy'; a Spanish reader must see the storm warning itself in Spanish on the Spanish panel and page",
-    title: "A Spanish reader sees the storm warning itself in Spanish on the Spanish homepage panel and the Spanish storm page",
+    basis: "ruling: stillafloat-es-first-class.md — Mark 8/15: 'everything needs to be translated or it's just a copy'; a Spanish reader must see the storm warning itself in Spanish on the Spanish home page strip and the storm page",
+    title: "A Spanish reader sees the storm warning itself in Spanish on the Spanish home page's storm strip and the Spanish storm page",
     covers: ["flow:storm-spanish-reader", "page /es/index.html", "page /es/storm-watch.html", "GET /api/storm-watch", "GET /api/storm-watch/:id"],
     modes: ["dev", "prod"],
     run: async (t) => {
@@ -407,6 +420,8 @@ export default [
       const detailSuffix = /fetch\("\/api\/storm-watch\/"\+encodeURIComponent\(id\)(?:\+"([^"]*)")?\)/.exec(page);
       t.ok(detailSuffix, "the Spanish storm page no longer asks for a storm's details");
       const field = (html, base) => (new RegExp(`s\\.${base}_es\\b`).test(html) ? `${base}_es` : base);
+      const areas = stripTable(home, "AREA"), kinds = stripTable(home, "KIND");
+      for (const w of ["¡Aviso de tormenta!", " afectará ", "Más información"]) t.ok(home.includes(w), `the Spanish home page's storm strip no longer says "${w.trim()}"`);
       const sw = t.success(await t.get(listUrl));
       t.ok(Array.isArray(sw.systems), "the storm list has no systems array");
       // No public storm is the weather, not the site: prod then has no storm text to read. Dev holds a seeded
@@ -414,8 +429,11 @@ export default [
       if (t.mode === "dev") t.require(sw.systems.length > 0, "dev has no public storm (the seeded storm fixture should be approved), so there is no storm text for a Spanish reader to read");
       if (!sw.systems.length) t.status(await t.get("/api/storm-watch/00000000-0000-4000-8000-000000000000"), 404);
       for (const s of spread(sw.systems, 3)) {
-        const panelText = `${s[field(home, "headline")] || s.headline || ""} ${s[field(home, "body_md")] || s.body_md || ""}`.slice(0, 600);
-        L.check(readsSpanish(panelText), `"${s.name}": the Spanish homepage panel shows the storm in English ("${decode(s.headline).slice(0, 70)}")`);
+        const noArea = (Array.isArray(s.grounds) ? s.grounds : []).filter((g) => !areas.has(g));
+        L.check(noArea.length === 0, `"${s.name}": the Spanish storm strip has no Spanish name for ${noArea.join(", ")}`);
+        const kind = String(s.classification || "");
+        // a sea warning (gale, storm-force wind) goes by its name alone on the strip; a tropical system leads with its type
+        if (kind && !/warning$/i.test(kind)) L.check(kinds.has(kind), `"${s.name}": the Spanish storm strip would call it "${kind}" in English`);
         const d = t.success(await t.get(`/api/storm-watch/${encodeURIComponent(s.id)}${detailSuffix[1] || ""}`)).system;
         t.fields(d, ["id", "headline"], `storm "${s.name}" detail`);
         const shown = `${d[field(page, "headline")] || d.headline} ${d[field(page, "detail_md")] || d[field(page, "body_md")] || d.detail_md || d.body_md || ""}`.slice(0, 600);

@@ -954,7 +954,11 @@ export default [
         if (!hasTop) problems.push(`the ${word} home page has no top bar for the menu (id="sa-home-top")`);
         const hr = run(homePath, { top: hasTop });
         if (/\bsa-quick-pill\b/.test(hr.desktop)) problems.push(`the ${word} home page draws the old cards above the menu again`);
-        if (hasTop && !/\bsa-logo-home\b/.test(hr.desktop)) problems.push(`the ${word} home page's top bar has no logo`);
+        // Mark 2026-12-27 ("Put it on the page" / "Take it off"): the banner's headline is the logo with both
+        // lines (Cruise Smarter, Laugh More), so the menu's own small logo is hidden on this page by home.css.
+        if (hasTop && !/<h1>\s*<img\b[^>]*still-afloat-logo-both/i.test(homePage.text || "")) problems.push(`the ${word} home page's banner has no logo headline`);
+        const homeCss = await get("/css/home.css");
+        if (hasTop && !/\.sa-top-bar \.sa-logo-home\s*\{\s*display:\s*none/.test(homeCss.text || "")) problems.push(`home.css no longer hides the menu's small logo on the ${word} home page, where the banner carries the logo`);
         const cardTags = (homePage.text || "").match(/<a\b[^>]*class\s*=\s*["'][^"']*\bhv-plan-card\b[^>]*>/gi) || [];
         const pills = cardTags.map((a) => /\bhref\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
         if (pills.length < 2) problems.push(`the ${word} home page shows ${pills.length} planning cards (two expected)`);
