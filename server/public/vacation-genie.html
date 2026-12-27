@@ -987,7 +987,6 @@ class VacationGenieFlow {
   gate(){
     const m=this.me;
     this.stageEl.innerHTML=`
-      <p class="re-progress">Now, who am I talking to?</p>
       <h2 class="q">Where do I send your results?</h2>
       <p class="re-intro" style="margin-top:-4px">Your email is how I follow up with your quote. I don't share it and I don't sell it.</p>
       <label class="re-lbl" for="gFirst">First name</label><input class="g-in" id="gFirst" autocomplete="given-name" value="${esc(m.firstName)}">
