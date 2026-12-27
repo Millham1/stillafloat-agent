@@ -1,14 +1,21 @@
-// spanish-tu.ts — house Spanish speaks to the visitor as "tú".
+// house-spanish.ts — a write-up for a Spanish visitor says "tú" and is in Spanish from end to end.
 //
 // 2026-12-27, the first walk of the Spanish Cruise Genie on dev: the room write-ups said "la paz que buscás",
 // "podés pasar la tarde" and "encima o debajo de vos" beside a page that says "tú" everywhere. The writer had
 // been told to write neutral Spanish and nothing more, and the stored Spanish write-ups carry the same
-// forms (about 230 of them). The rule goes to the model; toTu() corrects what comes back and what is stored.
+// forms (about 230 of them). Reading eight ships the same day found English in them too: "Deck 10", "la steadiness",
+// "el trade-off", and one ship whose five headlines were English whole. The rule goes to the model; houseSpanish()
+// corrects what comes back and what is stored; a text that is English whole is refused (isEnglish), so the caller
+// uses its stored Spanish.
 // Pure: no I/O, no model call.
 
 /** Given to every model call that writes Spanish addressed to one visitor. */
 export const TU_RULE =
   'Speak to one person as "tú" (tú tienes, puedes, quieres, buscas; para ti, contigo) and to their whole party as "ustedes". Never use "vos" or its verb forms (tenés, podés, querés, buscás, necesitás, sentás, sos) and never "vosotros".';
+
+/** The whole rule for a room write-up. */
+export const HOUSE_SPANISH_RULE =
+  `${TU_RULE} Not one English word in the headlines or the sentences, apart from names: any English example above shows the idea, never the language. Say "camarote" (not cabin or cabina), "cubierta" (not deck), "a mitad del barco" (not midship), "proa", "popa", "babor", "estribor", "estabilidad", "movimiento", "bote salvavidas".`;
 
 /** Forms whose "tú" form is not the same word without its accent, or whose ending also belongs to ordinary words (través, país, future verbs). */
 const FORMS: Record<string, string> = {
@@ -63,13 +70,44 @@ export function toTu(text: string): string {
     .replace(/\p{L}+/gu, tuWord);
 }
 
-/** The same, through a stored list of write-ups ({cabin, reason, …}): only its "reason" and "hook" words are touched. */
-export function rowsToTu<T>(rows: T): T {
+/** Ship words the writer leaves in English, with the article where its gender changes. Lowercase only: "Midship Balcony" is a name. */
+const SHIP_WORDS: [RegExp, string][] = [
+  [/(?<!\p{L})del deck (?=\d)/giu, "de la Cubierta "], [/(?<!\p{L})al deck (?=\d)/giu, "a la Cubierta "],
+  [/(?<!\p{L})El deck (?=\d)/gu, "La Cubierta "], [/(?<!\p{L})el deck (?=\d)/giu, "la Cubierta "], [/(?<!\p{L})deck (?=\d)/giu, "Cubierta "],
+  [/(?<!\p{L})cabin (?=\d)/giu, "Camarote "],
+  [/(?<!\p{L})(?:el|la) steadiness(?!\p{L})/gu, "la estabilidad"], [/(?<!\p{L})steadiness(?!\p{L})/gu, "estabilidad"],
+  [/(?<!\p{L})(?:el|la) motion(?!\p{L})/gu, "el movimiento"], [/(?<!\p{L})motion(?!\p{L})/gu, "movimiento"],
+  [/(?<!\p{L})(?:(?:en|a) )?midship(?!\p{L})/gu, "a mitad del barco"],
+  [/(?<!\p{L})starboard(?: side)?(?!\p{L})/gu, "estribor"], [/(?<!\p{L})aft(?!\p{L})/gu, "popa"], [/(?<!\p{L})forward(?!\p{L})/gu, "proa"],
+  [/(?<!\p{L})lifeboats(?!\p{L})/gu, "botes salvavidas"], [/(?<!\p{L})lifeboat(?!\p{L})/gu, "bote salvavidas"],
+  [/(?<!\p{L})trade-?off(?!\p{L})/gu, "intercambio"], [/(?<!\p{L})tie-?breaker(?!\p{L})/gu, "desempate"],
+  [/(?<!\p{L})buffer(?!\p{L})/gu, "colchón"], [/(?<!\p{L})queasy(?!\p{L})/gu, "con mareo"],
+];
+
+const EN_WORDS = new Set("the and your you where with of from above below is are to on one this that its it without higher lower for go goes right side deck cabin cabins".split(" "));
+const ES_WORDS = new Set("el la los las de del en que un una tu tus y con sin para por donde es está más al se su sus lo te".split(" "));
+
+/** Is this text English as a whole (names of rooms and venues inside a Spanish sentence do not count)? */
+export function isEnglish(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const en = words.filter((w) => EN_WORDS.has(w)).length;
+  return en > 0 && en > words.filter((w) => ES_WORDS.has(w)).length;
+}
+
+/** The text in house Spanish: "tú", and the ship's words in Spanish. Text that is English whole comes back "", for the caller's own fallback. */
+export function houseSpanish(text: string): string {
+  if (isEnglish(text)) return "";
+  return SHIP_WORDS.reduce((t, [re, to]) => t.replace(re, to), toTu(text));
+}
+
+/** The same through a list of write-ups ({cabin, reason, …}): only its "reason" and "hook" words are touched. */
+export function rowsInHouseSpanish<T>(rows: T): T {
   if (!Array.isArray(rows)) return rows;
   return rows.map((r) => {
     if (!r || typeof r !== "object") return r;
     const out = { ...(r as Record<string, unknown>) };
-    for (const k of ["reason", "hook"]) if (typeof out[k] === "string") out[k] = toTu(out[k] as string);
+    for (const k of ["reason", "hook"]) if (typeof out[k] === "string") out[k] = houseSpanish(out[k] as string);
     return out;
   }) as T;
 }

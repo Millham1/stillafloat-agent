@@ -1098,8 +1098,8 @@ export function validateSteerProse(
   if (BROCHURE.test(t)) return null;                     // the voice guide's banned list
   if (/\d+\s*%|confidence/i.test(t)) return null;        // confidence is internal
 
-  // It may name OUR deck and no other.
-  for (const m of t.matchAll(/\bdeck\s+(\d{1,2})\b/gi)) {
+  // It may name OUR deck and no other, in either language ("deck 7", "cubierta 7").
+  for (const m of t.matchAll(/\b(?:deck|cubierta)\s+(\d{1,2})\b/gi)) {
     if (f.deck == null || Number(m[1]) !== f.deck) return null;
   }
   // It may name OUR cabin, or another cabin from the same list, and no other.
@@ -1108,7 +1108,7 @@ export function validateSteerProse(
   // so a digits-only check let an invented letter-prefixed cabin straight through.
   // Deck phrases are removed first so "Deck 10" is never read as cabin 10.
   const allowed = new Set([f.cabin.toUpperCase(), ...alsoAllowed.map((c) => c.toUpperCase())]);
-  const withoutDecks = t.replace(/\bdeck\s+\d{1,2}\b/gi, " ");
+  const withoutDecks = t.replace(/\b(?:deck|cubierta)\s+\d{1,2}\b/gi, " ");
   for (const m of withoutDecks.matchAll(/\b[A-Z]{0,2}\d{2,5}[A-Z]?\b/gi)) {
     if (!allowed.has(m[0].toUpperCase())) return null;
   }
