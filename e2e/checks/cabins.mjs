@@ -866,6 +866,8 @@ export default [
       // email screen, or from the match once an interview exists.
       t.matches(flow("toPrices"), /if\(this\.session\) this\.reveal\(\); else this\.gate\(\)/, "the step from the ship match to the prices (it must pass the name-and-email screen the first time)");
       t.matches(flow("gateGo"), /this\.api\("start"[\s\S]*this\.reveal\(\)/, "the name-and-email screen (after it, the ships come back with the room and the prices)");
+      // Mark 2026-12-27: "do not use 'now, who am i talking to'". The form's own heading says what it is for.
+      t.ok(!/who am I talking to/i.test(html), "the name-and-email screen still carries the 'who am I talking to' line Mark ruled out");
       t.matches(flow("reveal"), /this\.api\("ships"/, "the priced ships (asked from the interview's own step)");
       // Mark 2026-12-27: a ship named before the email is never replaced after it. The page keeps the ships the
       // match named and sends them back to be priced, and has no words for a ship that was swapped.
