@@ -118,6 +118,19 @@ test("reasonLive sends one forced tool call with the LiveOut schema on the cheap
   assert.deepEqual(steerItems["required"], ["cabin", "reason"]);
 });
 
+test("reasonLive in Spanish asks for tú and corrects a write-up that slips into vos", async () => {
+  stubFetch([[200, toolReply({
+    recommendations: [{ cabin: "8000", hook: "El balcón que buscás", reason: "Podés pasar la tarde afuera, sin nadie encima de vos." }],
+    steerClear: [{ cabin: "6234", reason: "Si querés paz, no es este." }],
+  })]]);
+  const out = await reasonLive(ship(), answers, picks(1), [{ cabin: "6234", reason: "moves" }], "es");
+  assert.equal(out!.recommendations[0]!.hook, "El balcón que buscas");
+  assert.equal(out!.recommendations[0]!.reason, "Puedes pasar la tarde afuera, sin nadie encima de ti.");
+  assert.equal(out!.steerClear![0]!.reason, "Si quieres paz, no es este.");
+  const messages = calls[0]!.body["messages"] as Array<{ content: string }>;
+  assert.match(messages[0]!.content, /Never use "vos"/);
+});
+
 test("reasonLive raises the token budget for the 'Show me More Options' list (>8 rooms)", async () => {
   stubFetch([[200, toolReply({ recommendations: [{ cabin: "8000", hook: "h", reason: "r" }] })]]);
   await reasonLive(ship(), answers, picks(9), [], "en");
