@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/group-api";
 
-// Vacation Genie files (Mark 2026-11-24): the single-booking front door. A visitor gives their email, answers the interview, and is shown the
-// ship, the sailing, the fare and the rooms; then the file lands here for Mark to call them, go through it, finalize the quote and book.
+// Vacation Genie files (Mark 2026-11-24): the single-booking front door. A visitor answers the interview and is shown the ships that fit
+// (Mark 2026-12-26: before any email is asked for), then gives their email and is shown the room, the sailing, the fare and the rooms; then the file lands here for Mark to call them, go through it, finalize the quote and book.
 // The left list is the people, newest first; picking one shows everything they told us and everything they were shown. The only things
 // this page changes are where Mark is with the person and his own note.
 

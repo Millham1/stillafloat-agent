@@ -634,6 +634,7 @@ textarea.g-in{min-height:90px;resize:vertical}
 .vg-room .room-why{color:#07183f}
 .vg-price small{color:#07183f}
 .vg-fit{display:inline-block;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(14px,1.2vw,19px);color:#07183f;background:#ffca4f;border-radius:999px;padding:5px 14px;margin:0 0 8px}
+.vg-order.vg-nextstep{font-weight:500}
 .vg-order{font-weight:700;color:#07183f;font-size:clamp(14px,1.15vw,18px);line-height:1.5;margin:0 0 12px}
 /* Mark, 2026-12-02: "make the price larger and put it on the right of the pill, then make everything look
    balanced". Date and ports on the left, the price as its own block on the right, centred on the row. */
@@ -682,8 +683,10 @@ const SALTY_IMG='/assets/concierge/salty-mark.jpg';
 <script>
 /* ─────────────────────────────────────────────────────────────────────────────
    VacationGenieFlow — the single-booking road (Mark, 2026-11-24).
-   landing → email gate → the trip (who, when, where, money) → 17 questions
-   about you, then the Room Concierge's two room scenes → the ship (Conga score + Salty Mark) → her sailings in your dates →
+   landing → the trip (who, when, where, money) → 17 questions about you, then
+   the Room Concierge's two room scenes → the ship match and why (no name asked
+   yet: Mark, 2026-12-26) → name and email → the same ships with the room and the
+   price (Conga score + Salty Mark) → her sailings in your dates →
    the fare by room type → the rooms (the Room Concierge's own picks) → send it
    to Mark, who calls, finalizes the quote and books.
 
@@ -897,6 +900,9 @@ class VacationGenieFlow {
       firstCruise:false,occasion:"none",mobility:false,notes:""};
     this.tIndex=0; this.qIndex=0; this.choices=[];
     this.session=null; this.key=null; this.tsToken=null; this.tsKey=null;
+    /* For the count on Mark's dashboard only: made up for this page load, never stored, tied to no one. */
+    this.visit=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null; this.visitSent=false;
+    this.matched=[];
     this.picked=new Set();
     this.loadFleet(); this.loadConfig();
   }
@@ -967,15 +973,21 @@ class VacationGenieFlow {
         <p class="re-intro" id="longNote">It takes a few minutes. The wrong ship or the wrong room is an expensive mistake, and these few minutes are the cheapest way I know to avoid it.</p>
         <div class="hero-brand"><img src="/assets/concierge/still-afloat-cruise-smarter.png" alt="Still Afloat — Cruise Smarter"></div>
         <div class="re-fork"><div class="re-choices">
-          <button class="re-btn yes" onclick="VG.push('landing');VG.gate()">Start my vacation &rarr;</button>
+          <button class="re-btn yes" onclick="VG.push('landing');VG.begin()">Start my vacation &rarr;</button>
         </div></div>
       </div></div>
       <p class="quiet">Still Afloat Cruising — your independent travel advisor</p>`;
   }
+  /* The questions come first; the name and email are asked after the ship match (Mark, 2026-12-26). */
+  begin(){
+    if(this.visit&&!this.visitSent){ this.visitSent=true;
+      try{ fetch("/api/genie/visit",{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,body:JSON.stringify({visit:this.visit,lang:LANG})}).catch(()=>{}); }catch(e){} }
+    this.who();
+  }
   gate(){
     const m=this.me;
     this.stageEl.innerHTML=`
-      <p class="re-progress">First, who am I talking to?</p>
+      <p class="re-progress">Now, who am I talking to?</p>
       <h2 class="q">Where do I send your results?</h2>
       <p class="re-intro" style="margin-top:-4px">Your email is how I follow up with your quote. I don't share it and I don't sell it.</p>
       <label class="re-lbl" for="gFirst">First name</label><input class="g-in" id="gFirst" autocomplete="given-name" value="${esc(m.firstName)}">
@@ -994,13 +1006,13 @@ class VacationGenieFlow {
     if(!this.me.firstName) return this.err("Add your first name.");
     if(!this.me.lastName) return this.err("Add your last name.");
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.me.email)) return this.err("That email address does not look right. Check it and try again.");
-    if(this.session){ this.push('gate'); return this.who(); }   /* came back to this screen: already started */
+    if(this.session) return this.reveal();   /* came back to this screen: already started */
     if(this.tsKey&&!this.tsToken) return this.err("Tick the spam check box above, then press the button again.");
     const go=document.getElementById("gGo"); go.disabled=true; this.err("");
     try{
       const d=await this.api("start",Object.assign({lang:LANG,"cf-turnstile-response":this.tsToken},this.me));
       this.session=d.session; this.key=d.key;
-      this.push('gate'); this.who();
+      this.reveal();   /* Back from the priced ships returns to the ship match, not to this form */
     }catch(e){ go.disabled=false; this.err(e.message); }
   }
 
@@ -1206,7 +1218,7 @@ class VacationGenieFlow {
   /* ── 3. about you ── */
   personQ(){
     const i=this.qIndex, n=GENIE_PERSONALITY_QS.length, total=n+ROOM_QS.length;
-    if(i>=total) return this.reveal();
+    if(i>=total) return this.match();
     const room=i>=n, q=room?ROOM_QS[i-n]:GENIE_PERSONALITY_QS[i];
     this.stageEl.innerHTML=`
       <p class="re-progress">Getting to know you · ${i+1} of ${total}</p>
@@ -1226,10 +1238,61 @@ class VacationGenieFlow {
       nightsMin:t.nightsMin,nightsMax:t.nightsMax,destination:t.destination,room:t.room,priority:t.priority,
       budget:t.budget,seasick:!!t.seasick,firstCruise:!!t.firstCruise,occasion:t.occasion,mobility:!!t.mobility,notes:t.notes||""};
   }
-  async reveal(){
+  /* The ship match, before anyone is asked who they are (Mark, 2026-12-26). The ships and why they fit; the
+     room and the prices come after the name and email, from reveal(). The ships are chosen here, once
+     (Mark, 2026-12-27: "no possible change in ship"): reveal() sends these same ships back to be priced. */
+  async match(){
     this.busy("The reveal","Checking my notes against your answers…");
     let d;
-    try{ d=await this.api("ships",{trip:this.tripBody(),choices:this.choices.slice(0,GENIE_PERSONALITY_QS.length)}); }
+    try{ d=await this.api("match",{visit:this.visit,lang:LANG,trip:this.tripBody(),choices:this.choices.slice(0,GENIE_PERSONALITY_QS.length)}); }
+    catch(e){
+      this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">That didn't go through.</h2>
+        <p class="g-err">${esc(e.message)}</p>
+        <div class="re-choices" style="margin-top:14px"><button class="re-btn yes" onclick="VG.match()">Try again</button></div>`;
+      return;
+    }
+    this.mShips=d.picks||[]; this.mWorth=d.worthALook||null; this.mReason=d.reason||""; this.mNoSailings=!!d.noSailings;
+    this.matched=[...this.mShips,this.mWorth].filter(Boolean).map(s=>s.slug);
+    await this.drawMatch();
+  }
+  async drawMatch(){
+    const toMark=`<div class="re-cta"><h3>Send me what's important to you.</h3>
+      <p>I'll finish it by hand and call you with the quote.</p>
+      <button class="re-btn yes" onclick="VG.toPrices()">Send this to Mark &rarr;</button></div>`;
+    if(!this.mShips.length&&this.mNoSailings){
+      const t=this.trip, where=(t.destination&&t.destination!=="surprise")?` to ${REGION_NAMES[t.destination]||"there"}`:"";
+      this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">Nothing sails that window.</h2>
+        <p class="re-intro">I have no ship${where} between ${longDate(t.earliest)} and ${longDate(t.latest)} at that length. Go back and widen the dates, change the length, or pick another destination. Or send me your answers and I'll look by hand.</p>${toMark}`;
+      return;
+    }
+    if(!this.mShips.length){
+      this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">I'd rather get this right than guess.</h2>
+        <p class="re-intro">Nothing lined up cleanly on my end. Send me your answers and I'll match your ship by hand.</p>${toMark}`;
+      return;
+    }
+    const FIT=["Best fit for you","Second-best fit for you"];
+    const cards=[]; for(const [i,s] of this.mShips.entries()) cards.push(await this.shipCard(s,FIT[i]||null,undefined,true));
+    if(this.mWorth) cards.push(await this.shipCard(this.mWorth,null,this.mWorth.why||"",true));
+    this.stageEl.innerHTML=`
+      <div class="stage-head"><p class="re-progress">The reveal</p>
+      <h2 class="q">${this.mShips.length>1?"Two ships I'd put you on.":"The ship I'd put you on."}</h2></div>
+      <div class="stage-body">
+      ${this.mReason?`<p class="re-intro" style="font-size:15.5px;margin:0 auto 6px;max-width:none">${this.mReason}</p>`:""}
+      <div class="vg-shipgrid" style="--n:${cards.length}">${cards.join("")}</div>
+      <p class="vg-order" style="margin-top:12px">They are in order of how well they fit your answers, best fit first. The score on each card is our Conga Line rating of the ship as a whole, so the best fit for you is not always the highest score.</p>
+      <p class="vg-order vg-nextstep">Next: the room I'd put you in, and what each ship costs in your dates. All I need first is where to send it.</p></div>`;
+    this.stageEl.querySelectorAll("details").forEach(d=>d.addEventListener("toggle",()=>this.moreHint()));
+    this.moreHint();
+  }
+  /* From the ship match to the room and the prices: through the name-and-email screen the first time. */
+  toPrices(){
+    this.push('drawMatch');
+    if(this.session) this.reveal(); else this.gate();
+  }
+  async reveal(){
+    this.busy("The reveal","Pricing your ships in your dates…");
+    let d;
+    try{ d=await this.api("ships",{trip:this.tripBody(),choices:this.choices.slice(0,GENIE_PERSONALITY_QS.length),ships:this.matched}); }
     catch(e){
       this.stageEl.innerHTML=`<p class="re-progress">The reveal</p><h2 class="q">That didn't go through.</h2>
         <p class="g-err">${esc(e.message)}</p>
@@ -1237,6 +1300,8 @@ class VacationGenieFlow {
       return;
     }
     this.party=d.party; this.pointed=ROOM_WORD[d.room]?d.room:null; this.noSailings=!!d.noSailings; this.ships=d.picks||[]; this.worth=d.worthALook||null; this.reason=d.reason||""; this.roomWhy=d.roomWhy||"";
+    /* No ship before the email and none now: they already pressed "Send this to Mark" on that screen, so it is not shown twice. */
+    if(!this.ships.length&&!(this.mShips||[]).length) return this.addOnsAsk();
     await this.drawReveal();
   }
   async drawReveal(){
@@ -1275,7 +1340,7 @@ class VacationGenieFlow {
   }
   /* `fit` = where she stands in the order: the ships are listed best fit first (Mark, 2026-11-27: "ship order is
      best fit first, but it needs to say that"), and the number on the card is a different thing, said so. */
-  async shipCard(s,fit,worthWhy){
+  async shipCard(s,fit,worthWhy,pre){
     let rating=null, comment=null, salty=null, why=null, watch=null;
     try{
       const r=await fetch(`/api/ships/${encodeURIComponent(s.slug)}/rating`);
@@ -1299,14 +1364,16 @@ class VacationGenieFlow {
       </div>
       <div class="vg-row-b">
         ${worthWhy?`<p class="vg-worthwhy">${worthWhy}</p>`:""}
-        ${this.itinLine(s)}
+        ${pre?"":this.itinLine(s)}
       ${(s.fit&&s.fit.fits&&s.fit.fits.length)?`<div class="vg-part fit"><span class="vl">Why she fits you</span>
         <ul class="vg-fits">${s.fit.fits.map(f=>`<li>${f}</li>`).join("")}</ul>
         ${s.fit.miss?`<p class="vg-miss"><b>Where she is not an exact match:</b> ${s.fit.miss}.</p>`:""}
         </div>`:""}
       </div>
-      <div class="vg-row-c">${this.roomPrice(s)}
-        <div class="reveal-pick"><button class="re-btn no" onclick="VG.pickShip('${s.slug}')">Show me her sailings &rarr;</button></div></div>
+      <div class="vg-row-c">${pre?`<p class="vg-roomprice"><span>Her room and price</span><em>next step</em></p>
+        <div class="reveal-pick"><button class="re-btn no" onclick="VG.toPrices()">Show me the price &rarr;</button></div>`
+        :`${this.roomPrice(s)}
+        <div class="reveal-pick"><button class="re-btn no" onclick="VG.pickShip('${s.slug}')">Show me her sailings &rarr;</button></div>`}</div>
       <div class="vg-reviewbody">
       ${rating!=null?`<p style="margin:6px 0 2px;font-size:15.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#023e6e">Our Conga Line rating — how many join the dance</p>
       <div class="gist-dancers">${(()=>{const r=Math.max(0,Math.min(5,Number(rating)));const full=Math.floor(r);const pct=Math.round((r-full)*100);const dim='opacity:.22;filter:grayscale(80%)';

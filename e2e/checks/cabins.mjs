@@ -842,8 +842,8 @@ export default [
   },
   {
     id: "cabins.genie-page-wired",
-    basis: "ruling: Mark 2026-11-24 — the Vacation Genie is the single-booking front door: email first, the trip, then the Genie's own questions about the traveler (scenes aboard a ship, not the Room Concierge's six), then the ship, the sailing, the fare, the rooms, and the file goes to Mark; interior is a room choice the visitor can name",
-    title: "The Vacation Genie page loads, asks every step of its road from the right endpoints, opens with the email gate and offers an interior room by name",
+    basis: "ruling: Mark 2026-11-24 — the Vacation Genie is the single-booking front door: the trip, then the Genie's own questions about the traveler (scenes aboard a ship, not the Room Concierge's six), then the ship, the sailing, the fare, the rooms, and the file goes to Mark; interior is a room choice the visitor can name. Mark 2026-12-26 (site review, his '#6 ok') — the ship match is shown before the name and email are asked for, and the email stays in front of the room and the prices (this replaces 'email first' of 2026-11-24). Mark 2026-12-27 — 'the rule placement in the code should be moved earlier so that there is no possible change in ship': the ships are chosen once, at the match, and the priced step is sent those same ships back",
+    title: "The Vacation Genie page loads, asks every step of its road from the right endpoints, shows the ship match before it asks for a name and email, and asks for them before any price",
     covers: ["page /vacation-genie.html"],
     modes: ["dev", "prod"],
     run: async (t) => {
@@ -853,12 +853,29 @@ export default [
       t.equal(H.htmlLang(html).slice(0, 2), "en", "the page's language");
       t.equal(H.canonical(html), `https://${PROD_HOST}/vacation-genie.html`, "the page's canonical link");
       t.matches(H.title(html), /Cruise Genie/, "the page's title");
-      for (const step of ["start", "ships", "sailings", "price", "finish"]) {
+      for (const step of ["match", "start", "ships", "sailings", "price", "finish"]) {
         t.ok(new RegExp(`this\\.api\\("${step}"`).test(html), `the page never calls the "${step}" step`);
       }
-      // The gate comes before any question: the landing's one button opens the name-and-email screen.
-      t.matches(html, /onclick="VG\.push\('landing'\);VG\.gate\(\)"/, "the landing's button (it must open the email screen first)");
-      t.matches(html, /id="gEmail" type="email"/, "the email field on the gate screen");
+      // Mark, 2026-12-26: the questions come first and the ship match is shown before the page asks who they are.
+      t.matches(html, /onclick="VG\.push\('landing'\);VG\.begin\(\)"/, "the landing's button (it must open the trip questions, not the name-and-email screen)");
+      const flow = (name) => html.match(new RegExp(`\\n  (?:async )?${name}\\([^)]*\\)\\{([\\s\\S]*?)\\n  \\}`))?.[1] ?? "";
+      t.ok(/this\.who\(\)/.test(flow("begin")) && !/gate\(\)/.test(flow("begin")), "pressing Start does not go straight to the trip questions");
+      t.matches(flow("personQ"), /return this\.match\(\)/, "the last question about the traveler (it must lead to the ship match)");
+      t.ok(/this\.api\("match"/.test(flow("match")) && !/this\.api\("(start|ships|price)"/.test(flow("match")), "the ship match asks for a name, an email or a price before it shows the ships");
+      // The name and email stay in front of the room and the prices: the priced ships are asked for only from the
+      // email screen, or from the match once an interview exists.
+      t.matches(flow("toPrices"), /if\(this\.session\) this\.reveal\(\); else this\.gate\(\)/, "the step from the ship match to the prices (it must pass the name-and-email screen the first time)");
+      t.matches(flow("gateGo"), /this\.api\("start"[\s\S]*this\.reveal\(\)/, "the name-and-email screen (after it, the ships come back with the room and the prices)");
+      t.matches(flow("reveal"), /this\.api\("ships"/, "the priced ships (asked from the interview's own step)");
+      // Mark 2026-12-27: a ship named before the email is never replaced after it. The page keeps the ships the
+      // match named and sends them back to be priced, and has no words for a ship that was swapped.
+      t.matches(flow("match"), /this\.matched=\[\.\.\.this\.mShips,this\.mWorth\]\.filter\(Boolean\)\.map\(s=>s\.slug\)/, "the ship match (it must keep the ships it named)");
+      t.matches(flow("reveal"), /this\.api\("ships",\{[^}]*ships:this\.matched\}/, "the priced ships (the page must send back the ships the match named, so none is chosen again)");
+      t.ok(!/standing in|swapNote|vg-swap/.test(html.raw ?? ""), "the page still has words for a ship that was swapped after the email");
+      t.matches(html, /id="gEmail" type="email"/, "the email field on the name-and-email screen");
+      // A ship card shown before the email carries no price and no sailing list.
+      t.matches(html, /\$\{pre\?"":this\.itinLine\(s\)\}/, "the ship card before the email (it must leave the itinerary out)");
+      t.matches(html, /\$\{pre\?`<p class="vg-roomprice"><span>Her room and price<\/span><em>next step<\/em><\/p>/, "the ship card before the email (it must show no price)");
       // Mark's own line, on the landing before the button (2026-11-24): the interview is long on purpose and says so.
       t.matches(html, /It takes a few minutes\.[\s\S]{0,40}The wrong ship or the wrong room is an expensive mistake, and these few minutes are the cheapest way I know to avoid it\./, "the landing's line on why the questions are worth a few minutes (Mark 2026-12-26: the 'obnoxiously long' line dropped)");
       t.ok(!/obnoxiously long/i.test(html), "the landing still says 'obnoxiously long', the line Mark dropped on 2026-12-26");
@@ -896,6 +913,75 @@ export default [
           t.ok(res.status === 401 && /start again/i.test(res.json?.error || ""), `"${step}" without a real interview key should be 401 telling the visitor to start again: ${res.describe()}`);
         }
       }
+    },
+  },
+  {
+    id: "cabins.genie-match-before-email",
+    basis: "ruling: Mark 2026-12-26 (site review, his '#6 ok') — the Cruise Genie shows the ship match and the reasons before it asks for a name and email; the email stays in front of the room and the prices. Mark 2026-12-27 — the ships are chosen at this step, by the same rule the priced step used (a ship with no price for the suggested room is passed over), so no ship changes after the email. code: server/src/routes/genie.ts POST /genie/match takes the trip and the answers with no interview key, names the ships with their fit lines, and returns no room, no fare and no itinerary; with Mark's token and scheduleOnly it is made from the schedule table alone, which is how this check asks so that a sweep never spends fare searches",
+    title: "The Cruise Genie names the ships that fit, and why, with no name or email given, shows no room or price at that step, and says what to fix when the trip is incomplete",
+    covers: ["POST /api/genie/match", "POST /api/genie/visit"],
+    modes: ["dev"],
+    devOnlyBecause: "the ship match is a POST and prod sweeps are read-only; no visit id is sent, so nothing is written and no one is emailed; the match is asked from the schedule table alone, so no fare search is spent",
+    run: async (t) => {
+      const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+      const trip = { adults: 2, childAges: [], rooms: 1, earliest: day(60), latest: day(240), nightsMin: 6, nightsMax: 8, destination: "w_caribbean",
+        room: "unsure", priority: "quiet", budget: "middle", seasick: false, firstCruise: false, occasion: "none", mobility: false, notes: "" };
+      const empty = await t.send("POST", "/api/genie/match", { body: {} });
+      t.ok(empty.status === 400 && /adults/i.test(empty.json?.error || ""), `a match with no trip should be 400 saying what to fix: ${empty.describe()}`);
+      const short = await t.send("POST", "/api/genie/match", { body: { trip, choices: [0, 1] } });
+      t.ok(short.status === 400 && /no answer/i.test(short.json?.error || ""), `a match with unanswered questions should be 400 saying so: ${short.describe()}`);
+      // No session, no key, no name, no email: the full interview alone is enough for the ships.
+      // Asked with Mark's token from the schedule table alone: the page's own match also asks the fare service,
+      // and a sweep on every dev push must not spend the month's searches.
+      const res = await t.send("POST", "/api/genie/match", { auth: true, body: { trip, choices: Array.from({ length: 17 }, (_, i) => i % 4), lang: "en", scheduleOnly: true } });
+      t.ok(res.status === 200, `the ship match without a name or email should answer 200: ${res.describe()}`);
+      const d = res.json || {};
+      t.ok(Array.isArray(d.picks), "the ship match has no list of ships");
+      t.equal(typeof d.noSailings, "boolean", "the ship match's nothing-sails flag");
+      const shown = [...d.picks, ...(d.worthALook ? [d.worthALook] : [])];
+      // A wide window to the Western Caribbean: ships sail it on any schedule this site holds.
+      t.ok(shown.length > 0, "the ship match named no ship for a six-month Western Caribbean window");
+      for (const sh of shown) {
+        t.ok(typeof sh.slug === "string" && typeof sh.ship === "string" && sh.ship.length > 0, `a matched ship has no name: ${JSON.stringify(sh).slice(0, 120)}`);
+        t.ok(sh.fit && Array.isArray(sh.fit.fits) && sh.fit.fits.length > 0, `${sh.ship} is matched with no reason why she fits`);
+        t.ok(!("virtues" in sh), `${sh.ship} carries the scoring row, which stays on the server`);
+        // The room, the fare and the itinerary belong to the step after the email.
+        for (const later of ["roomFrom", "itinerary", "prices", "fares"]) t.ok(!(later in sh), `${sh.ship} carries "${later}" before the email was given`);
+      }
+      for (const later of ["room", "roomWhy"]) t.ok(!(later in d), `the ship match returns "${later}" before the email was given`);
+      t.ok(!/"price"|fromPrice|roomPrice/i.test(JSON.stringify(d)), "a price is in the ship match, before the email was given");
+      t.observe("genie match", shown.map((x) => x.slug).join(","), "info");
+      // The page's start mark answers 204 whatever it is sent (an id that is not a real one writes nothing).
+      t.status(await t.send("POST", "/api/genie/visit", { body: { visit: "not-a-visit", lang: "en" } }), 204);
+    },
+  },
+  {
+    id: "cabins.genie-counts-are-marks-only",
+    basis: "ruling: Mark 2026-12-26 (site review, his '#7 ok') — a small count on the dashboard for the Cruise Genie and the Room Concierge: how many people started, how many finished, how many reached him, read from our own records with no outside tracking service. code: server/src/routes/genie.ts GET /genie/counts answers only to Mark's token",
+    title: "The Cruise Genie and Room Concierge counts open only with Mark's token, and each step's number is a whole number that never exceeds the step before it",
+    covers: ["GET /api/genie/counts"],
+    modes: ["dev", "prod"],
+    run: async (t) => {
+      t.status(await t.get("/api/genie/counts"), 401);
+      const c = t.success(await t.get("/api/genie/counts", { auth: true }));
+      t.equal(c.days, 30, "the days the counts cover");
+      const whole = (n, what) => t.ok(Number.isInteger(n) && n >= 0, `${what} is not a whole number: ${JSON.stringify(n)}`);
+      t.ok(c.genie && c.concierge, "the counts are missing the Cruise Genie or the Room Concierge");
+      t.ok(!Number.isNaN(Date.parse(c.genie.since)) && !Number.isNaN(Date.parse(c.concierge.since)), "a count does not say the day it starts from");
+      whole(c.genie.emailed, "people who gave the Cruise Genie their email");
+      whole(c.genie.reached, "Cruise Genie files sent to Mark");
+      // Before the first visitor is marked there is nothing to count for the first two steps, and the reply says so.
+      if (c.genie.counting) {
+        whole(c.genie.started, "people who started the Cruise Genie");
+        whole(c.genie.matched, "people who reached the ship match");
+        t.ok(c.genie.matched <= c.genie.started, `more people reached the ship match (${c.genie.matched}) than started (${c.genie.started})`);
+      } else t.ok(c.genie.started === null && c.genie.matched === null, "the Cruise Genie's start and match counts are numbers although no visit has been marked");
+      whole(c.concierge.answered, "Room Concierge visits that answered the questions");
+      whole(c.concierge.shownRooms, "Room Concierge visits that were shown rooms");
+      whole(c.concierge.reached, "Room Concierge leads");
+      t.ok(c.concierge.shownRooms <= c.concierge.answered, `more Room Concierge visits were shown rooms (${c.concierge.shownRooms}) than were recorded (${c.concierge.answered})`);
+      t.observe("genie counts", `${c.genie.started}/${c.genie.matched}/${c.genie.emailed}/${c.genie.reached}`, "info");
+      t.observe("concierge counts", `${c.concierge.answered}/${c.concierge.shownRooms}/${c.concierge.reached}`, "info");
     },
   },
   {

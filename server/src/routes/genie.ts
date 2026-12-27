@@ -1,15 +1,23 @@
 // genie.ts — the Vacation Genie API: the single-booking front door (Mark, 2026-11-24).
 //
 // The road, one call per step, every step after the first carrying the row's id and access key:
-//   POST /genie/start     their name and email (the gate) -> a genie_sessions row
-//   POST /genie/ships     the trip facts + the answers about them -> the ships. The Genie's own questions
+//   POST /genie/match     the trip facts + the answers about them -> the ships that fit, and why. No name,
+//                         no email and no interview row (Mark 2026-12-26: the ship match is shown before the
+//                         page asks who they are). The ships are CHOSEN here, fares and all, though no price
+//                         is sent (Mark 2026-12-27: "no possible change in ship")
+//   POST /genie/start     their name and email (the gate, now in front of the room and the prices) -> a
+//                         genie_sessions row
+//   POST /genie/ships     the same trip facts + answers + the ships the match named -> those same ships,
+//                         now with the room their answers point to, each ship's fare for it and her
+//                         itinerary. Nothing is chosen again here. The Genie's own questions
 //                         set where they sit on each ship virtue (lib/genie-interview genieProfile); the
 //                         scoring is routes/cabins.ts suggestShips, Conga ratings included
 //   POST /genie/sailings  the ship they went with -> her sailings inside their dates (our own table)
 //   POST /genie/price     the sailing they picked -> the fare by room type (Cruise API, lib/genie-pricing)
 //   (rooms)               the page calls the Room Concierge's own POST /cabins/recommend
 //   POST /genie/finish    the cabins they picked + when to call -> the file goes to Mark
-// And for Mark, behind his token: GET /genie/leads, POST /genie/leads/:id.
+// And for Mark, behind his token: GET /genie/leads, POST /genie/leads/:id, GET /genie/counts.
+// POST /genie/visit is the page's own counter (no person in it): see "How far visitors get" below.
 //
 // This is lead-gen, not a booking engine: nothing here holds a room or takes money. The fare shown is the
 // line's advertised figure and the page says Mark confirms it.
@@ -24,12 +32,12 @@ import { opsBook, opsCancel } from "../lib/ops-schedule";
 import { verifyTurnstile } from "../lib/turnstile";
 import { clientIp } from "../lib/client-ip";
 import { hourlyLimiter } from "../lib/hourly-limit";
-import { requireToken } from "../lib/http-auth";
+import { requireToken, tokenOk } from "../lib/http-auth";
 import { trailEvent, trailEmail } from "../lib/contact-trail";
 import { keepOnTrail, pullMailboxFor } from "./contact-trail";
 import { leadFromGenie, leadFollowsGenie } from "../lib/lead-store";
 import { suggestShips } from "./cabins";
-import { searchCruiseRows, shipCodes, shipNameKeys } from "../lib/cruise-api";
+import { searchCruiseRows, shipCodes, shipNameKeys, cruiseApiUsage } from "../lib/cruise-api";
 import {
   parseTrip, partyOf, guestsPerRoom, genieProfile, profileAxes, profileInWords, answersInWords, roomFor, shipFit, varyFits,
   type TripFacts, type GenieProfile, ADD_ON_WORD, cleanAddOns } from "../lib/genie-interview";
@@ -45,6 +53,8 @@ const db = (): any => getSupabase();
 
 const startLimited = hourlyLimiter(8);      // new interviews per address per hour
 const stepLimited = hourlyLimiter(120);     // every other step
+const matchLimited = hourlyLimiter(12);     // ship matches per address per hour: each may ask the fare service (see MATCH_SEARCHES_A_DAY)
+const visitLimited = hourlyLimiter(240);    // counter marks per address per hour (a shared address is many visitors)
 /** Fare lookups one interview may make: each is a paid search against a monthly allowance. */
 const PRICE_LOOKUPS_MAX = 6;
 
@@ -179,86 +189,190 @@ async function sailsTheTrip(shipName: string, trip: TripFacts, live: LiveAnswer 
   return sailingChoices(await plannedRowsFor(shipName, trip), trip, 1).length > 0;
 }
 
-// ── 2. Trip facts + personality answers -> the ships ────────────────────────
+/**
+ * The trip and the answers about them, read once and the same way for the ship match (before the email) and
+ * for the priced reveal (after it), so both steps choose from the same facts.
+ */
+function readInterview(b: Record<string, unknown>) {
+  const parsed = parseTrip(b["trip"], today());
+  if ("error" in parsed) return { error: parsed.error };
+  const choices = Array.isArray(b["choices"]) ? (b["choices"] as unknown[]).map((n) => Number(n)) : [];
+  const { trip } = parsed;
+  const profile = genieProfile(choices, trip.childAges.length > 0);
+  if (!profile) return { error: "One of the questions about you has no answer. Go back and pick one." };
+  // The room: what they said outright, or a balcony unless every test for an interior room passes.
+  const verdict = roomFor(parsed.trip, choices);
+  trip.room = verdict.room;
+  // The labels only word the "I picked them because" line and gate the quiet-enclave offer; food and
+  // active are the two that line reads as numbers. The ship itself is chosen from `profile`.
+  return { trip, choices, profile, verdict, axes: profileAxes(profile) };
+}
+
+// ── The ship choice: made once, used by both steps ──────────────────────────
+// Mark, 2026-12-27, after seeing the match come before the email: "the rule placement in the code should be
+// moved earlier so that there is no possible change in ship." The rule is his of 2026-12-03 ("If a price is
+// unavailable or sold out, select the next best ships"). It used to run after the email, so a ship named
+// before the email could be gone after it. Now the match applies it, and the priced reveal is handed the
+// ships the match named (`pinned`) and prices those and nothing else: it never chooses again.
+type Interview = Exclude<ReturnType<typeof readInterview>, { error: string }>;
+type Carried = Map<string, { code: string; line: string }>;
+interface ChoiceOpts {
+  /** Ask the fare service. False only for a match made after the day's allowance for visitors with no email. */
+  fares: boolean;
+  /** The ships the match already showed this visitor: exactly these are offered, in the same order. */
+  pinned?: ReadonlySet<string> | null;
+}
+
+async function chooseShips(read: Interview, lang: "en" | "es", opts: ChoiceOpts) {
+  const { trip, profile, verdict, axes } = read;
+  const pinned = opts.pinned ?? null;
+
+  // Destination first: ask the fare service for sailings to where they want to go, in their dates and
+  // length. It answers for the eleven lines it carries; the table answers for the rest.
+  let live: LiveAnswer | null = null, carried: Carried | null = null;
+  if (opts.fares) ({ live, carried } = await liveFor(trip));
+  // No destination to ask by: the answer is built ship by ship, as the fit order reaches each one.
+  const byShip = opts.fares && shipByShip(trip, live);
+  if (byShip) {
+    try { carried = await shipCodes(); if (carried.size) live = { complete: false, byShip: new Map(), sailings: 0 }; }
+    catch (err) { logger.warn({ err }, "genie: ship codes unavailable, using the table"); carried = null; }
+  }
+  // No fares to go by (the day's allowance is used): the nearest free test of "has a price to show" is
+  // whether the fare service carries the line at all. Its ship list is a reference list kept for 30 days.
+  if (!opts.fares && !pinned) {
+    try { carried = await shipCodes(); } catch (err) { logger.warn({ err }, "genie: ship codes unavailable, every line is considered"); carried = null; }
+  }
+
+  // The suggested room's fare across a ship's sailings in their dates: the same Fare the price card shows,
+  // figure or not, with the same words when there is none (genie-pricing fareAcross / fareSaid). One
+  // place: the gate below and the ship card both read it.
+  const roomFare = (shipName: string) => {
+    const hers = live ? liveSailingsOf(live, shipName) ?? [] : [];
+    return fareAcross(hers.map((x) => x.fares.find((f) => f.type === verdict.room)), verdict.room, lang);
+  };
+  // Ship by ship: one question each (the suggested room's pair), best fit first, only for a ship our table
+  // says sails the trip, and no more once enough lines have a fare to show or the cap is reached.
+  const asked = new Set<string>(), linesWithFare = new Set<string>();
+  let askedN = 0;
+  const askShip = async (shipName: string, line: string) => {
+    if (!byShip || !live || !carried || asked.has(shipName)) return;
+    if (askedN >= SHIP_ASK_CAP || linesWithFare.size >= LINES_ENOUGH) return;
+    // One ship a line is shown, and the best-fitting one with a fare is already in hand: a sister ship
+    // further down the list cannot be offered, so no question is spent on her (39 seconds on dev before this).
+    if (linesWithFare.has(line)) return;
+    const code = codeOf(shipName, carried);
+    if (!code) return;
+    asked.add(shipName);
+    if (!sailingChoices(await plannedRowsFor(shipName, trip), trip, 1).length) return;
+    askedN++;
+    const hers = await shipLiveSailings(liveTrip(trip), code, [pairOfRoom(verdict.room)]);
+    if (!hers?.length) return;
+    for (const [k, v] of indexByShip(hers)) live.byShip.set(k, v);
+    live.sailings += hers.length;
+    if (roomFare(shipName).price !== null) linesWithFare.add(line);
+  };
+  // A ship is offered only when she has a sailing inside their dates, at their length, to where they
+  // want to go (the same test the sailing list applies after they pick her), AND, Mark 2026-12-03, a
+  // price to show for the room we are suggesting: "If a price is unavailable or sold out, select the
+  // next best ships." A ship whose room is sold out or has no price is passed over for the next best fit.
+  const suggest = (need: "fare" | "carried" | null) => suggestShips({
+    personality: axes, party: partyOf(trip), budget: trip.budget, destination: trip.destination,
+    traits: { food: profile.target.dining, active: profile.target.activity }, profile,
+    available: async (ships) => {
+      const open = new Set<string>();
+      if (pinned) {
+        // The ships were chosen at the match. Here they are only priced: none is tested again, none is replaced.
+        for (const sh of ships) if (pinned.has(sh.slug)) { await askShip(sh.ship, sh.line); open.add(sh.slug); }
+        return open;
+      }
+      if (byShip) for (const sh of ships) await askShip(sh.ship, sh.line);
+      await Promise.all(ships.map(async (sh) => {
+        if (need === "fare" && roomFare(sh.ship).price === null) return;
+        if (need === "carried" && !isCarried(sh.ship, carried)) return;
+        if (await sailsTheTrip(sh.ship, trip, live, carried)) open.add(sh.slug);
+      }));
+      return open;
+    },
+  }, lang);
+  // When no ship that sails the trip has a price for that room (the fare service gave no answer, or it
+  // does not carry these lines), the page is never left empty: the best fits are shown and each card
+  // says the price is unavailable.
+  const first = pinned ? null : opts.fares ? "fare" : carried?.size ? "carried" : null;
+  let out = await suggest(first);
+  if (out && first && out.picks.length === 0) out = await suggest(null);
+  if (!out) throw new Error("virtue matrix unavailable");
+  return { out, live, roomFare };
+}
+
+// ── 1b. The ship match, before anyone is asked who they are ─────────────────
+// Mark, 2026-12-26 (his "#6 ok" on the site review): the visitor answers the trip and the questions, then sees
+// the ships their answers point to and why. Only after that does the page ask for a name and an email, and
+// the email unlocks the room and the prices. Nothing about a person is kept: no interview row is written
+// (there is nobody to write it for yet).
+//
+// Mark, 2026-12-27: the ships named here are the ships priced after the email, so the fare service is asked
+// here, before the email, and its answer is kept for six hours (lib/genie-live), which is what the priced
+// reveal then reads. No price leaves this route. MATCH_SEARCHES_A_DAY caps what visitors with no email can
+// spend of the month's searches in one day; past it the match is made from our own schedule table.
+const MATCH_SEARCHES_A_DAY = 40;
+let matchSpend = { day: "", searches: 0 };
+const matchMayAskFares = () => {
+  if (matchSpend.day !== today()) matchSpend = { day: today(), searches: 0 };
+  return matchSpend.searches < MATCH_SEARCHES_A_DAY;
+};
+const searchesUsed = async () => { try { return (await cruiseApiUsage()).searchUsed; } catch { return 0; } };
+
+router.post("/genie/match", async (req: Request, res: Response) => {
+  try {
+    if (matchLimited(clientIp(req))) return res.status(429).json({ error: "Too many tries from this connection. Give it an hour, or email mark@stillafloatcruising.com." });
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const read = readInterview(b);
+    if ("error" in read) return res.status(400).json({ error: read.error });
+    const { trip, profile } = read;
+    const lang = b["lang"] === "es" ? "es" : "en";
+
+    // The release sweep asks for a match on every dev push. With Mark's token it may ask for one made from the
+    // schedule table alone, so a sweep never spends the month's fare searches. The page never sends this.
+    const scheduleOnly = b["scheduleOnly"] === true && tokenOk(req);
+    const fares = !scheduleOnly && matchMayAskFares();
+    if (!fares && !scheduleOnly) logger.warn({ day: matchSpend.day, searches: matchSpend.searches }, "genie/match: the day's fare searches before an email are used, matching from the schedule table");
+    const before = fares ? await searchesUsed() : 0;
+    const { out } = await chooseShips(read, lang, { fares });
+    if (fares) matchSpend.searches += Math.max(0, (await searchesUsed()) - before);
+
+    // Why each ship fits THIS person: the same lines, from the same profile and matrix row, that the priced
+    // reveal shows after the email. The matrix row itself stays on the server.
+    const withFit = <T extends { ship: string; virtues?: Record<string, number> }>(sh: T) => {
+      const { virtues, ...rest } = sh;
+      return { ...rest, fit: shipFit(profile, trip, virtues ?? {}) };
+    };
+    const shown = varyFits([...out.picks.map(withFit), ...(out.worthALook ? [withFit(out.worthALook)] : [])]);
+    const picks = shown.slice(0, out.picks.length);
+    const worthALook = out.worthALook ? shown[shown.length - 1]! : null;
+    void visitSeen(b["visit"], lang, true);
+    return res.json({ ...out, picks, worthALook, party: partyOf(trip), noSailings: out.picks.length === 0 });
+  } catch (err) {
+    logger.error({ err }, "genie/match failed");
+    return res.status(500).json({ error: "I could not match a ship just now. Try again in a minute." });
+  }
+});
+
+// ── 2. The ships the match named -> the same ships, with the room and the prices ──
 router.post("/genie/ships", async (req: Request, res: Response) => {
   try {
     const row = await sessionFor(req, res);
     if (!row) return;
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const parsed = parseTrip(b["trip"], today());
-    if ("error" in parsed) return res.status(400).json({ error: parsed.error });
-    const choices = Array.isArray(b["choices"]) ? (b["choices"] as unknown[]).map((n) => Number(n)) : [];
-    const { trip } = parsed;
-    const profile = genieProfile(choices, trip.childAges.length > 0);
-    if (!profile) return res.status(400).json({ error: "One of the questions about you has no answer. Go back and pick one." });
-    // The room: what they said outright, or a balcony unless every test for an interior room passes.
-    const verdict = roomFor(parsed.trip, choices);
-    trip.room = verdict.room;
-    // The labels only word the "I picked them because" line and gate the quiet-enclave offer; food and
-    // active are the two that line reads as numbers. The ship itself is chosen from `profile`.
-    const axes = profileAxes(profile);
+    const read = readInterview(b);
+    if ("error" in read) return res.status(400).json({ error: read.error });
+    const { trip, choices, profile, verdict, axes } = read;
 
-    // Destination first: ask the fare service for sailings to where they want to go, in their dates and
-    // length. It answers for the eleven lines it carries; the table answers for the rest.
-    let { live, carried } = await liveFor(trip);
-    // No destination to ask by: the answer is built ship by ship, as the fit order reaches each one.
-    const byShip = shipByShip(trip, live);
-    if (byShip) {
-      try { carried = await shipCodes(); if (carried.size) live = { complete: false, byShip: new Map(), sailings: 0 }; }
-      catch (err) { logger.warn({ err }, "genie: ship codes unavailable, using the table"); carried = null; }
-    }
-
-    // The suggested room's fare across a ship's sailings in their dates: the same Fare the price card shows,
-    // figure or not, with the same words when there is none (genie-pricing fareAcross / fareSaid). One
-    // place: the gate below and the ship card both read it.
-    const roomFare = (shipName: string) => {
-      const hers = live ? liveSailingsOf(live, shipName) ?? [] : [];
-      return fareAcross(hers.map((x) => x.fares.find((f) => f.type === verdict.room)), verdict.room, row.lang);
-    };
-    // Ship by ship: one question each (the suggested room's pair), best fit first, only for a ship our table
-    // says sails the trip, and no more once enough lines have a fare to show or the cap is reached.
-    const asked = new Set<string>(), linesWithFare = new Set<string>();
-    let askedN = 0;
-    const askShip = async (shipName: string, line: string) => {
-      if (!byShip || !live || !carried || asked.has(shipName)) return;
-      if (askedN >= SHIP_ASK_CAP || linesWithFare.size >= LINES_ENOUGH) return;
-      // One ship a line is shown, and the best-fitting one with a fare is already in hand: a sister ship
-      // further down the list cannot be offered, so no question is spent on her (39 seconds on dev before this).
-      if (linesWithFare.has(line)) return;
-      const code = codeOf(shipName, carried);
-      if (!code) return;
-      asked.add(shipName);
-      if (!sailingChoices(await plannedRowsFor(shipName, trip), trip, 1).length) return;
-      askedN++;
-      const hers = await shipLiveSailings(liveTrip(trip), code, [pairOfRoom(verdict.room)]);
-      if (!hers?.length) return;
-      for (const [k, v] of indexByShip(hers)) live.byShip.set(k, v);
-      live.sailings += hers.length;
-      if (roomFare(shipName).price !== null) linesWithFare.add(line);
-    };
-    // A ship is offered only when she has a sailing inside their dates, at their length, to where they
-    // want to go (the same test the sailing list applies after they pick her), AND, Mark 2026-12-03, a
-    // price to show for the room we are suggesting: "If a price is unavailable or sold out, select the
-    // next best ships." A ship whose room is sold out or has no price is passed over for the next best fit.
-    const suggest = (needFare: boolean) => suggestShips({
-      personality: axes, party: partyOf(trip), budget: trip.budget, destination: trip.destination,
-      traits: { food: profile.target.dining, active: profile.target.activity }, profile,
-      available: async (ships) => {
-        const open = new Set<string>();
-        if (byShip) for (const sh of ships) await askShip(sh.ship, sh.line);
-        await Promise.all(ships.map(async (sh) => {
-          if (needFare && roomFare(sh.ship).price === null) return;
-          if (await sailsTheTrip(sh.ship, trip, live, carried)) open.add(sh.slug);
-        }));
-        return open;
-      },
-    }, row.lang);
-    // When no ship that sails the trip has a price for that room (the fare service gave no answer, or it
-    // does not carry these lines), the page is never left empty: the best fits are shown and each card
-    // says the price is unavailable.
-    let out = await suggest(true);
-    if (out && out.picks.length === 0) out = await suggest(false);
-    if (!out) throw new Error("virtue matrix unavailable");
+    // The ships the match showed them, sent back by the page. A page from before 2026-12-27 sends none, and
+    // then the ships are chosen here, as they were.
+    const pinned = Array.isArray(b["ships"])
+      ? new Set((b["ships"] as unknown[]).filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,80}$/.test(s)).slice(0, 3))
+      : null;
+    const { out, live, roomFare } = await chooseShips(read, row.lang, { fares: true, pinned });
 
     // Why each ship fits THIS person, from the same profile and matrix row that chose her. The matrix
     // row itself stays on the server.
@@ -548,6 +662,73 @@ async function studiosOn(slug: string | null | undefined): Promise<{ rooms: numb
   if (!rows.length) return null;
   return { rooms: rows.length, decks: [...new Set(rows.map((r) => r.deck).filter((d): d is number => typeof d === "number"))].sort((a, b) => a - b) };
 }
+
+// ── How far visitors get (the count on Mark's dashboard) ─────────────────────
+// Mark, 2026-12-26 (his "#7 ok"): a small count for the Genie and the Room Concierge, read from our own
+// records, with no outside tracking service. Once the ship match moved in front of the email, a visitor who
+// starts and leaves before the email leaves no interview row, so the page marks two moments in genie_visits
+// (migration 0086): the start, and the ship match. A row is a mark and nothing else: an id the page makes
+// up for that one page load and never stores, the page's language and two times. No name, no email, no
+// address, no answers, and nothing that ties it to the interview row a visitor may create afterwards.
+async function visitSeen(rawId: unknown, lang: "en" | "es", matched: boolean): Promise<void> {
+  try {
+    const id = typeof rawId === "string" ? rawId : "";
+    if (!UUID_RE.test(id)) return;
+    const { error } = matched
+      ? await db().from("genie_visits").upsert({ visit_id: id, lang, matched_at: new Date().toISOString() }, { onConflict: "visit_id" })
+      : await db().from("genie_visits").upsert({ visit_id: id, lang }, { onConflict: "visit_id", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    // The count failing is never the visitor's problem.
+    logger.warn({ err: err instanceof Error ? err.message : String(err) }, "genie: the visit mark was not written");
+  }
+}
+
+router.post("/genie/visit", (req: Request, res: Response) => {
+  // Answered first and whatever arrives: the page ignores the reply and a caller learns nothing from it.
+  res.status(204).end();
+  if (visitLimited(clientIp(req))) return;
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  void visitSeen(b["visit"], b["lang"] === "es" ? "es" : "en", false);
+});
+
+const COUNT_DAYS = 30;
+/** Rows of one table that pass a test, counted by the database. null when that table cannot be read (not created yet on this box). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function countOf(table: string, test: (q: any) => any): Promise<number | null> {
+  const { count, error } = await test(db().from(table).select("*", { count: "exact", head: true }));
+  if (error) { logger.warn({ err: error.message, table }, "genie/counts: a table could not be counted"); return null; }
+  return typeof count === "number" ? count : 0;
+}
+
+router.get("/genie/counts", requireToken, async (_req: Request, res: Response) => {
+  try {
+    const windowStart = new Date(Date.now() - COUNT_DAYS * 86_400_000).toISOString();
+    // The Genie's first two numbers exist only from the day the page began marking visits. Until that day is
+    // 30 days back, every Genie number is counted from it, so the four steps are the same stretch of time.
+    const { data: firstRow, error: firstErr } = await db().from("genie_visits").select("created_at").order("created_at", { ascending: true }).limit(1);
+    const firstVisit = firstErr ? null : ((firstRow ?? []) as { created_at: string }[])[0]?.created_at ?? null;
+    const genieSince = firstVisit && firstVisit > windowStart ? firstVisit : windowStart;
+    const counting = !firstErr && firstVisit !== null;
+    const [started, matched, emailed, reached, cShips, cRooms, cReached] = await Promise.all([
+      counting ? countOf("genie_visits", (q) => q.gte("created_at", genieSince)) : Promise.resolve(null),
+      counting ? countOf("genie_visits", (q) => q.gte("created_at", genieSince).not("matched_at", "is", null)) : Promise.resolve(null),
+      countOf("genie_sessions", (q) => q.gte("created_at", genieSince)),
+      countOf("genie_sessions", (q) => q.gte("finished_at", genieSince).neq("status", "started")),
+      countOf("concierge_sessions", (q) => q.gte("created_at", windowStart)),
+      countOf("concierge_sessions", (q) => q.gte("created_at", windowStart).not("shown", "is", null)),
+      countOf("prospects", (q) => q.gte("created_at", windowStart).eq("source", "room-concierge")),
+    ]);
+    return res.json({
+      success: true, days: COUNT_DAYS,
+      genie: { since: genieSince, counting, started, matched, emailed, reached },
+      concierge: { since: windowStart, answered: cShips, shownRooms: cRooms, reached: cReached },
+    });
+  } catch (err) {
+    logger.error({ err }, "genie/counts failed");
+    return res.status(500).json({ success: false, error: "Could not read the counts" });
+  }
+});
 
 // ── Mark's side ──────────────────────────────────────────────────────────────
 router.get("/genie/leads", requireToken, async (_req: Request, res: Response) => {
