@@ -569,7 +569,7 @@ ${mentionsPort(story) ? `<p style="margin:10px 0 0;font-size:16px"><a href="${t.
 ${relatedHtml}
 </div>
 <footer>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></footer>
-<script src="/components/navbar.js?v=20261228-commentary"></script>
+<script src="/components/navbar.js?v=20261229-hometop"></script>
 </body>
 </html>`;
 }
@@ -957,7 +957,7 @@ ${rail}
 </div>
 </main>
 <footer>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></footer>
-<script src="/components/navbar.js?v=20261228-commentary"></script>
+<script src="/components/navbar.js?v=20261229-hometop"></script>
 </body>
 </html>`;
 }
@@ -1033,7 +1033,7 @@ ${hubRailHtml(stories, lang, hubAssignments)}
 </div>
 </main>
 <footer>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></footer>
-<script src="/components/navbar.js?v=20261228-commentary"></script>
+<script src="/components/navbar.js?v=20261229-hometop"></script>
 </body>
 </html>`;
 }

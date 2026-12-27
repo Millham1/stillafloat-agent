@@ -24,6 +24,7 @@ const L = isSpanish ? {
   badgePulse:       '🚢 Pulso de Cruceros',
   badgeDirect:      '📡 Directo de las Líneas',
   badgeLife:        '🌴 Vida en el Crucero',
+  meansForYou:      'Qué significa para ti',
 } : {
   liveIntel:        'Live Cruise Intelligence',
   headlineFeed:     'Cruise News & Travel Pulse',
@@ -37,12 +38,14 @@ const L = isSpanish ? {
   badgePulse:       '🚢 Cruise Pulse',
   badgeDirect:      '📡 Direct from Cruise Lines',
   badgeLife:        '🌴 Cruise Life',
+  meansForYou:      'What this means for you',
 };
 
 function normalizeStory(story = {}) {
   return {
     id: story.id || '',
     title: story.title || 'Untitled Story',
+    shortTitle: story.shortTitle || '',
     source: Array.isArray(story.sources)
       ? story.sources[0]
       : story.source || 'Still Afloat AI',
@@ -135,8 +138,57 @@ function badgeConfig(tier='lifestyle') {
   };
 }
 
+// The home page's news column (css/home.css draws it): a picture, the short headline, and the
+// "what this means for you" line, which is the link to the story's cliffnote page.
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Stories carry no picture of their own, and the source's photo is not ours to use, so a row takes
+// one of the site's own pictures by subject (never the feed's image field). The story id is the English headline in every language,
+// so the same story gets the same picture on the Spanish page. First match wins; anything else is a ship.
+const HOME_NEWS_TOPICS = [
+  ['weather', /\b(hurricane|tropical storm|storm|cyclone|typhoon)\b/],
+  ['casino',  /\b(casino|gambl\w*|slots?)\b/],
+  ['cabin',   /\b(cabins?|staterooms?|suites?|balcon\w+)\b/],
+  ['flight',  /\b(flights?|airlines?|airports?|airfare)\b/],
+  ['island',  /\b(cay|cococay|island|islands|beach|bahamas|nassau|cozumel|caribbean|labadee)\b/],
+  ['weather', /\b(cold front|weather|winds?|fog|rough seas|swells?)\b/],
+  ['port',    /\b(ports?|pier|dock\w*|terminal|tenders?|gangway|harbou?r|surcharge|tax|visitor)\b/],
+  ['onboard', /\b(dining|restaurants?|drinks?|beverage|package|menu|pool|buffet|gratuit\w+|wi-?fi)\b/],
+];
+function homeNewsPicture(story, index, used) {
+  const text = `${String(story.id || '').replace(/-https?-.*$/, '').replace(/-/g, ' ')} ${story.title || ''}`.toLowerCase();
+  const wanted = HOME_NEWS_TOPICS.filter(([, re]) => re.test(text)).map(([name]) => name);
+  for (let n = 0; n < 3; n++) wanted.push(`ship-${((index + n) % 3) + 1}`);
+  // no picture twice in one column: two beach stories in a row take the beach, then a ship
+  const pick = wanted.find(name => !used.has(name)) || wanted[0];
+  used.add(pick);
+  return `/assets/images/news/topic-${pick}.jpg`;
+}
+
+function renderHomepageRows(stories, rows) {
+  if (!stories.length) {
+    homepageContainer.innerHTML = `<p class="hv-empty">${L.noStoriesHome}</p>`;
+    return;
+  }
+  const used = new Set();
+  homepageContainer.innerHTML = stories.slice(0, rows).map((story, i) => {
+    const title = escapeHtml(story.shortTitle || story.title);
+    return `
+      <div class="hv-row hv-news-row">
+        <img src="${homeNewsPicture(story, i, used)}" alt="" width="480" height="270" loading="lazy">
+        <span><strong>${title}</strong>
+        <a class="hv-news-link" href="${escapeHtml(storyUrl(story))}" aria-label="${L.meansForYou}: ${title}">${L.meansForYou}&nbsp;→</a></span>
+      </div>`;
+  }).join('');
+}
+
 function renderHomepage(stories = []) {
   if (!homepageContainer) return;
+
+  const rows = Number(homepageContainer.dataset && homepageContainer.dataset.rows) || 0;
+  if (rows) { renderHomepageRows(stories, rows); return; }
 
   if (!stories.length) {
     homepageContainer.innerHTML = `<div style="padding:16px 0;color:white;font-weight:700;">${L.noStoriesHome}</div>`;

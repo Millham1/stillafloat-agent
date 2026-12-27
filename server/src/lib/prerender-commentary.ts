@@ -422,7 +422,7 @@ ${yt ? `<div class="transcript-divider">${t.transcript}</div>` : ""}
 </div>
 </main>
 <footer><p>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" style="height:20px;vertical-align:middle;opacity:.7"></p></footer>
-<script src="/components/navbar.js?v=20261228-commentary"></script>
+<script src="/components/navbar.js?v=20261229-hometop"></script>
 </body>
 </html>`;
 }

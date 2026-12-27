@@ -558,21 +558,20 @@ export default [
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // FLOW 5 — into the ten-day forecast from the OTHER doors (weather.mjs walks the weather page
   // and the search pill). Steps:
-  //   1. the homepage weather tiles (js/weather.js, shared by / and /es/) link each port to
-  //      "forecast.html?place=<slug>" — RELATIVE, so from /es/ it resolves to /es/forecast.html;
-  //      the tile a reader taps must open a forecast page, in the reader's language (lang=es);
+  //   1. each home page's "Port Weather" tile opens the weather page in the reader's language, whose
+  //      port tiles open the forecast (until 2026-12-27 the home page carried port tiles of its own);
   //   2. the English tile's forecast page asks /api/weather?place=<slug>&lang=en (exactly what
   //      forecast.html requests), which is the same port as the tile, at a temperature within
   //      10 °F of the tile's, with ten days and Mark's synopsis; the Spanish request has a
   //      Spanish synopsis;
   //   3. Where's My Ship's arrival-weather card ("Full 10-day forecast →") opens the forecast in
   //      the reader's language too (js/wheres-my-ship.js, wx-more).
-  // ONE fixed place (Miami, a homepage tile) is asked for, in EN and ES: cached 6 h per language.
+  // ONE fixed place (Miami) is asked for, in EN and ES: cached 6 h per language.
   //   4. every destination the tracker holds is a place the forecast knows (the card's link works).
   {
     id: "flows.weather-journey",
     basis: "ruling: stillafloat-forecast-synopsis-and-pexels.md — Mark 10/2: every road into the ten-day forecast (homepage tiles, search, the tracker's arrival card) shows his synopsis, in the reader's language",
-    title: "Tapping a homepage weather tile or the tracker's arrival-weather card opens that port's ten-day forecast with Mark's synopsis, in English and in Spanish",
+    title: "The home page's Port Weather tile leads to the ports' ten-day forecasts, and the tracker's arrival-weather card opens its port's forecast, with Mark's synopsis, in English and in Spanish",
     covers: ["flow:weather-journey", "page /index.html", "page /es/index.html", "GET /api/weather", "GET /api/wms/health", "page /forecast.html"],
     modes: ["dev", "prod"],
     incident: "2026-10-02: one road into the forecast (search) never showed the synopsis while another (tiles) did",
@@ -580,37 +579,23 @@ export default [
       const L = legs(t);
       const cards = t.success(await t.get("/api/weather"), "ok");
       t.ok(Array.isArray(cards.embarkation) && cards.embarkation.length > 0, "the weather tiles' port list is empty");
-      const wjs = await t.get("/js/weather.js");
-      t.status(wjs, 200);
-      const tpl = /class="home-weather-tile" href="([^"$]*)\$\{port\.slug\}([^"]*)"/.exec(wjs.text);
-      t.ok(tpl, "the homepage weather tiles no longer link to a forecast");
-      // The template's tail may branch on the page language — `${isEs ? '&lang=es' : ''}` — so it is
-      // evaluated for each homepage the way the browser would, instead of being read literally.
-      const tileTail = (lang) => String(tpl[2]).replace(/\$\{\s*isEs\s*\?\s*'([^']*)'\s*:\s*'([^']*)'\s*\}/g, (_m, es, en) => (lang === "es" ? es : en));
-      const shown = Number(/\.slice\(0,\s*(\d+)\)/.exec(wjs.text)?.[1] || 0);
-      t.ok(shown > 0, "the homepage no longer says how many weather tiles it shows");
-      // ONE fixed place: Miami (the first featured homepage tile), so the synopsis below stays inside
-      // the same 6-hour model cache whatever order the tiles come back in.
+      // ONE fixed place: Miami (the first featured port), so the synopsis below stays inside the same
+      // 6-hour model cache whatever order the ports come back in.
       const tile = cards.embarkation.find((c) => c.slug === "miami");
-      t.ok(tile, "Miami is no longer one of the homepage weather tiles");
-      t.ok(cards.embarkation.slice(0, shown).some((c) => c.slug === "miami"), "Miami is not among the tiles the homepage shows");
-      t.fields(tile, ["slug", "name"], "the Miami homepage weather tile");
-      t.ok(Number.isFinite(tile.temp), `the ${tile.name} tile has no temperature`);
+      t.ok(tile, "Miami is no longer one of the weather ports");
+      t.fields(tile, ["slug", "name"], "the Miami weather port");
+      t.ok(Number.isFinite(tile.temp), `the ${tile.name} port has no temperature`);
 
-      // 1. the tile link from each homepage
-      const target = {};
-      for (const [lang, path] of [["en", "/"], ["es", "/es/"]]) {
-        const html = t.html(await t.get(path), { mustContain: ['id="weather-container"'] });
-        t.ok(H.scripts(html).some((s) => /(^|\/)js\/weather\.js$/.test(s)), `the ${lang} homepage no longer loads the weather tiles`);
-        const url = new URL(`${tpl[1]}${tile.slug}${tileTail(lang)}`, t.url(path));
-        t.ok(!/\$\{/.test(url.href), `the ${lang} homepage's tile link still holds code the gate could not evaluate: ${url.href}`);
-        target[lang] = url;
-        L.check(url.pathname === "/forecast.html", `the ${lang} homepage's ${tile.name} tile opens ${url.pathname}, which is not the forecast page`);
-        L.check(lang === "en" || url.searchParams.get("lang") === "es", `the ${lang} homepage's ${tile.name} tile opens the forecast in English (no lang=es)`);
+      // 1. the door from each home page. Since 2026-12-27 (Mark: the home page in the review's format) the
+      // home page carries no port tiles of its own: its "Port Weather" tile opens the weather page, in the
+      // reader's language, and that page's port tiles open the forecast.
+      for (const [lang, path, want] of [["en", "/", "/weather.html"], ["es", "/es/", "/es/weather.html"]]) {
+        const html = t.html(await t.get(path), { mustContain: ['class="hv-tool"'] });
+        const doors = (html.match(/<a\b[^>]*class="hv-tool"[^>]*>/g) || []).map((x) => /href="([^"]*)"/.exec(x)?.[1]).filter(Boolean);
+        L.check(doors.includes(want), `the ${lang} home page has no Port Weather tile opening ${want} (its tiles open: ${doors.join(", ") || "nothing"})`);
+        const wp = await t.get(want);
+        L.check(wp.status === 200 && /forecast\.html\?place=/.test(wp.text || ""), `the ${lang} home page's Port Weather tile opens ${want} — HTTP ${wp.status}, or a page whose ports open no forecast`);
       }
-      const esTile = await t.get(target.es.toString());
-      L.check(esTile.status === 200 && esTile.text.includes("/api/weather?"),
-        `the Spanish homepage's weather tiles open ${target.es.pathname} — HTTP ${esTile.status}, not a forecast page`);
 
       // 2. the forecast page and the data it asks for
       // the page renders d.forecast: its days and its .synopsis — a renamed field on either side
@@ -656,8 +641,6 @@ export default [
       L.check(unknown.length === 0, `${unknown.length} destination(s) on the tracker's arrival-weather card are not places the forecast knows: ${unknown.slice(0, 5).join(", ")}`);
       t.observe("tracker destinations with a forecast", dests.length, "info");
       L.done("the roads into the forecast");
-      t.observe("homepage tile link form", `${tpl[1]}<slug>${tpl[2]}`);
-      t.observe("homepage tiles shown", shown);
       t.observe("tracker forecast link form", wx);
     },
   },

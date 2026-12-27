@@ -256,7 +256,7 @@ const readSitemap = (xml) => {
  * `languages` is the browser's language list; `pref` the stored language choice (null = none).
  * The script is our own (the box under test serves it); it is never given anything but these fakes.
  */
-function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref = null, slot = false } = {}) {
+function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref = null, slot = false, top = false } = {}) {
   const made = [];
   const el = () => {
     const e = { style: {}, _html: "", textContent: "", parentElement: null,
@@ -268,9 +268,10 @@ function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref =
   };
   const container = el(); container.parentElement = el();
   const cardSlot = slot ? el() : null;
+  const homeTop = top ? el() : null; // the home page's top bar (<header id="sa-home-top">, 2026-12-27)
   let redirect = null;
   const document = { readyState: "complete", head: el(), body: el(), createElement: () => el(),
-    getElementById: (id) => (id === "navbar-container" ? container : id === "sa-quick-cards" ? cardSlot : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    getElementById: (id) => (id === "navbar-container" ? container : id === "sa-quick-cards" ? cardSlot : id === "sa-home-top" ? homeTop : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const sandbox = {
     window: { location: { pathname, search, replace: (u) => { redirect = String(u); } } },
     document, navigator: { languages, language: languages[0] || "" },
@@ -281,8 +282,8 @@ function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref =
   vm.runInNewContext(String(js), sandbox, { timeout: 2000 });
   // the lists the group buttons open are drawn outside the bar (in the page body): they are desktop menu
   const isDrops = (e) => /\bsa-nav-drop\b/.test(e.innerHTML);
-  const drops = made.filter((e) => e !== container && e !== cardSlot && isDrops(e));
-  const rest = made.filter((e) => e !== container && e !== cardSlot && !isDrops(e));
+  const drops = made.filter((e) => e !== container && e !== cardSlot && e !== homeTop && isDrops(e));
+  const rest = made.filter((e) => e !== container && e !== cardSlot && e !== homeTop && !isDrops(e));
   return { desktop: [container.innerHTML, ...drops.map((e) => e.innerHTML)].join("\n"), mobile: rest.map((e) => e.innerHTML).join("\n"), cards: cardSlot ? cardSlot.innerHTML : "", redirect };
 }
 /** href of the first <a> carrying class `cls` in a navbar render ("" when there is none). */
@@ -943,20 +944,27 @@ export default [
         // the phone menu is the same menu: the same addresses, nothing missing and nothing extra
         const onlyDesk = desk.filter((h) => !mob.includes(h)); const onlyMob = mob.filter((h) => !desk.includes(h));
         if (onlyDesk.length || onlyMob.length) problems.push(`the ${word} phone menu and desktop menu differ${onlyDesk.length ? ` — only on the desktop: ${onlyDesk.join(", ")}` : ""}${onlyMob.length ? ` — only on phones: ${onlyMob.join(", ")}` : ""}`);
-        // home: the quick pills (Room Concierge, Gear) appear there and only there. Since 2026-12-26 they sit
-        // under the home page's opening pitch, in the slot the page gives them (they stood above the menu,
-        // between the banner and the pitch); the bar itself carries none.
+        // home (Mark 2026-12-27, the home page in the review's format: "i want the navigation at the very top
+        // and the still afloat sized as GPT suggests"): the page opens with its top bar (<header
+        // id="sa-home-top">), where the menu draws the logo and the one row and no cards; the planning cards
+        // (Cruise Genie and Room Concierge; Spanish: Concierge and Gear) are the page's own, under the hero.
+        // The menu's quick cards still belong to no inner page.
         const homePage = await get(homePath === "/" ? "/index.html" : "/es/index.html");
-        const hasSlot = /\bid\s*=\s*["']sa-quick-cards["']/.test(homePage.text || "");
-        if (!hasSlot) problems.push(`the ${word} home page has no place for the three cards under its pitch (id="sa-quick-cards")`);
-        const hr = run(homePath, { slot: hasSlot });
-        if (hasSlot && /\bsa-quick-pill\b/.test(hr.desktop)) problems.push(`the ${word} home page draws its cards above the menu again, not under the pitch`);
-        const h = { desktop: `${hr.desktop}\n${hr.cards}` };
-        const pills = (h.desktop.match(/<a\b[^>]*class\s*=\s*["'][^"']*\bsa-quick-pill\b[^>]*>/gi) || []).map((a) => /\bhref\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
-        if (pills.length < 2) problems.push(`the ${word} home page shows ${pills.length} quick pills (Room Concierge and Gear expected)`);
+        const hasTop = /\bid\s*=\s*["']sa-home-top["']/.test(homePage.text || "");
+        if (!hasTop) problems.push(`the ${word} home page has no top bar for the menu (id="sa-home-top")`);
+        const hr = run(homePath, { top: hasTop });
+        if (/\bsa-quick-pill\b/.test(hr.desktop)) problems.push(`the ${word} home page draws the old cards above the menu again`);
+        if (hasTop && !/\bsa-logo-home\b/.test(hr.desktop)) problems.push(`the ${word} home page's top bar has no logo`);
+        const cardTags = (homePage.text || "").match(/<a\b[^>]*class\s*=\s*["'][^"']*\bhv-plan-card\b[^>]*>/gi) || [];
+        const pills = cardTags.map((a) => /\bhref\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
+        if (pills.length < 2) problems.push(`the ${word} home page shows ${pills.length} planning cards (two expected)`);
+        const concierge = lang === "es" ? "/es/room-concierge.html" : "/room-concierge.html";
+        if (!pills.includes(concierge)) problems.push(`the ${word} home page has no Room Concierge card (cards there: ${pills.join(", ") || "none"})`);
+        if (lang === "es" && pills.some((h) => !h.startsWith("/es/"))) problems.push(`a Spanish home card opens an English page: ${pills.filter((h) => !h.startsWith("/es/")).join(", ")}`);
         if (/\bsa-quick-pill\b/.test(r.desktop)) problems.push(`the ${word} quick pills show on ${inner} — they belong on the home page only (2026-09-05)`);
         // the figure on a card (the butler, the genie) is a picture file: it must load as a picture
-        const figs = (h.desktop.match(/<img\b[^>]*\bsa-quick-fig\b[^>]*>/gi) || []).map((a) => /\bsrc\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
+        const figs = ((homePage.text || "").match(/<img\b[^>]*\bhv-plan-fig\b[^>]*>/gi) || []).map((a) => /\bsrc\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
+        if (!figs.length) problems.push(`the ${word} home page's planning cards carry no figure (the butler, the genie)`);
         for (const fig of figs) {
           const img = await get(fig);
           if (img.status !== 200 || !/^image\//i.test(ctype(img))) problems.push(`the ${word} home page: a card picture does not load as a picture: ${fig} (${img.describe()})`);

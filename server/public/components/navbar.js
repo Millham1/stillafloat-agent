@@ -188,14 +188,19 @@
   // Where the cards go (2026-12-26): a home page that has a slot for them (<div id="sa-quick-cards">, under
   // its opening pitch) gets them there, in the flow of the page. Only a home page without that slot keeps
   // the old place, above the menu.
-  const quickSlot = isHome ? document.getElementById('sa-quick-cards') : null;
-  const homePillsHTML = isHome && !quickSlot ? `
+  // Home page, top bar (Mark, 2026-12-27: "i want the navigation at the very top and the still afloat sized
+  // as GPT suggests"). A home page whose first element is <header id="sa-home-top"> gets what every other
+  // page has, the logo at the left and the one-row menu beside it, in a compact bar with a smaller logo.
+  // That page draws its own planning cards, so the menu draws none.
+  const homeTop = isHome ? document.getElementById('sa-home-top') : null;
+  const quickSlot = isHome && !homeTop ? document.getElementById('sa-quick-cards') : null;
+  const homePillsHTML = isHome && !quickSlot && !homeTop ? `
     <div class="sa-quick-row">${quickCards.map(quickCardHTML).join('')}
     </div>` : '';
 
   const navHTML = `
     ${homePillsHTML}
-    ${isHome ? '' : `
+    ${isHome && !homeTop ? '' : `
     <a class="sa-logo-home" href="${homeUrl}" title="Still Afloat Home">
       <img src="/assets/images/still_afloat_logo.png" alt="Still Afloat" class="sa-logo-img">
     </a>`}
@@ -756,6 +761,17 @@
       #navbar-container.sa-home-bar .sa-site-nav { top: 20px; transform: translateX(-50%); max-width: min(96vw, 1100px); box-sizing: border-box; }
       .sa-navbar-host.sa-host-home { padding-top: 92px; }
     }
+    /* Home page top bar: the logo at 96px (its art is 75px of that) and the menu level with its middle,
+       centred in the space to the logo's right. The logo's art ends 128px in; 12px is kept clear. */
+    @media (min-width: 961px) {
+      #navbar-container.sa-top-bar .sa-logo-home { top: -3px; left: 6px; }
+      #navbar-container.sa-top-bar .sa-logo-img { height: 96px; }
+      #navbar-container.sa-top-bar:not(.sa-has-quick):not(.sa-home-bar) .sa-site-nav {
+        top: 45px; left: calc(50% + 66px); transform: translate(-50%, -50%); max-width: calc(100% - 156px);
+        box-sizing: border-box;
+      }
+      .sa-navbar-host.sa-host-top { padding-top: 90px; }
+    }
     @media (max-width: 960px) {
       .sa-navbar-host { padding-top: 90px; }
       .sa-site-nav  { display: none; }
@@ -763,6 +779,7 @@
       .sa-hamburger { display: flex; }
       .sa-logo-img  { height: 60px; }
       .sa-navbar-host.sa-host-home { padding-top: 78px; }
+      .sa-navbar-host.sa-host-top { padding-top: 78px; }
     }
 
     /* ── Mobile breakpoint ── */
@@ -791,7 +808,10 @@
     const container = document.getElementById('navbar-container');
     if (!container) return;
     if (container.parentElement) container.parentElement.classList.add('sa-navbar-host');
-    if (isHome && quickSlot) {
+    if (homeTop) {
+      container.classList.add('sa-top-bar');
+      if (container.parentElement) container.parentElement.classList.add('sa-host-top');
+    } else if (isHome && quickSlot) {
       container.classList.add('sa-home-bar');
       if (container.parentElement) container.parentElement.classList.add('sa-host-home');
       quickSlot.classList.add('sa-quick-inline');
@@ -808,7 +828,7 @@
 
     // Home: how tall the cards are depends on the language and the window (Spanish labels are longer and
     // wrap sooner), so the menu's place under them and the strip's height are measured, never assumed.
-    if (isHome && !quickSlot && typeof window.addEventListener === 'function') {
+    if (isHome && !quickSlot && !homeTop && typeof window.addEventListener === 'function') {
       const fitQuick = () => {
         const row  = container.querySelector('.sa-quick-row');
         const nav  = container.querySelector('.sa-site-nav');

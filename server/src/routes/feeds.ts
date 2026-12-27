@@ -10,6 +10,9 @@ function applyEsOverlay(story: StoryRecord): StoryRecord {
   return {
     ...story,
     title: (story["title_es"] as string) || story["title"],
+    // The home page's short headline: Spanish or none, so a Spanish page falls back to the full Spanish
+    // headline and never shows an English one.
+    shortTitle: (story["shortTitle_es"] as string) || "",
     summary: (story["summary_es"] as string) || story["summary"],
     travelerImpact: (story["travelerImpact_es"] as string) || story["travelerImpact"],
     editorialReasoning: (story["editorialReasoning_es"] as string) || story["editorialReasoning"],
