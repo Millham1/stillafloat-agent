@@ -32,10 +32,14 @@
   // Pages that have a Spanish (/es/) counterpart
   // Root-relative paths of the English pages that have a Spanish twin at /es + the same path
   // (so /affiliate/clothing.html → /es/affiliate/clothing.html). The release gate reads this list.
-  const ES_PAGES = new Set(['/index.html', '/news.html', '/weather.html', '/webcams.html', '/wheres-my-ship.html', '/room-concierge.html', '/cabin-request.html', '/affiliate.html', '/story.html', '/commentary.html', '/commentary-post.html', '/work-with-mark.html', '/track-ship.html', '/subscribe-verified.html', '/subscribe.html', '/privacy.html', '/terms.html', '/favorites.html', '/affiliate/air-travel.html', '/affiliate/cabin-essentials.html', '/affiliate/clothing.html', '/affiliate/cruise-fun.html', '/affiliate/great-ideas.html', '/affiliate/health-at-sea.html', '/affiliate/featured-on-youtube.html']);
+  const ES_PAGES = new Set(['/index.html', '/news.html', '/guides.html', '/weather.html', '/webcams.html', '/wheres-my-ship.html', '/room-concierge.html', '/cabin-request.html', '/affiliate.html', '/story.html', '/commentary.html', '/commentary-post.html', '/work-with-mark.html', '/track-ship.html', '/subscribe-verified.html', '/subscribe.html', '/privacy.html', '/terms.html', '/favorites.html', '/affiliate/air-travel.html', '/affiliate/cabin-essentials.html', '/affiliate/clothing.html', '/affiliate/cruise-fun.html', '/affiliate/great-ideas.html', '/affiliate/health-at-sea.html', '/affiliate/featured-on-youtube.html']);
   // The Spanish twin of an English path, or null when there is none.
+  // One commentary, one page per language, written together by the site (lib/prerender-commentary.ts):
+  // /commentary/<slug>.html in English is /es/commentary/<slug>.html in Spanish.
+  const COMMENTARY_PIECE = /^\/commentary\/[a-z0-9-]+\.html$/;
   const esTwinOf = (p) => {
     if (p === '/' || p === '' || p === '/index.html') return '/es/index.html';
+    if (COMMENTARY_PIECE.test(p)) return '/es' + p;
     return ES_PAGES.has(p) ? '/es' + p : null;
   };
   // The address of this same page in Spanish (with its query string), or null when it has none.
@@ -81,29 +85,61 @@
     }
   }
 
-  // ── Nav links (absolute paths) ──
-  const mainLinks = isSpanish ? [
-    { href: '/es/index.html',          label: 'Inicio'       },
-    { href: '/es/news.html',           label: 'Noticias'     },
-    { href: '/es/weather.html',        label: 'Clima'        },
-    { href: '/es/webcams.html',        label: 'Cámaras'      },
-    { href: '/es/wheres-my-ship.html', label: 'Mi Barco'     },
-    { href: '/es/room-concierge.html', label: 'Concierge'    },
-    { href: '/es/favorites.html',      label: 'Favoritos'    },
-    { href: '/es/commentary.html',     label: 'Comentarios'  },
-    { href: '/es/affiliate.html',      label: 'Equipo'       },
+  // ── The menu (absolute paths) ──
+  // One row, grouped by what the visitor came to do (Mark, 2026-12-26, from the outside review of the
+  // site: "the large banner, promotional cards and two rows of navigation take up most of the initial
+  // desktop screen"). An entry with `items` is a button that opens a short list; one with `href` is a
+  // plain link. `short` is the label used where the row has to share the strip with the corner logo
+  // (961 to 1149px, which holds the 980px page Mark sees). Home is the logo; it has no button.
+  // Mark, 2026-12-26: "commentary should be separate from news. Remove favorites for now" — Commentary has
+  // its own button, and Favorites is out of the menu until its new page is ready (planned for late January
+  // 2027). The two Favorites pages stay up at their addresses; nothing in the menu opens them.
+  const menu = isSpanish ? [
+    { label: 'Planea tu Crucero', items: [
+      { href: '/es/room-concierge.html', label: 'Concierge de Camarotes' },
+      { href: '/es/guides/how-to-choose-your-first-cruise.html', label: 'Tu Primer Crucero' },
+    ] },
+    { href: '/es/guides.html', label: 'Guías' },
+    { href: '/es/news.html',       label: 'Noticias' },
+    { href: '/es/commentary.html', label: 'Comentarios' },
+    { label: 'Cruceros en Vivo', short: 'En Vivo', items: [
+      { href: '/es/wheres-my-ship.html', label: 'Mi Barco' },
+      { href: '/es/weather.html',        label: 'Clima en Puertos' },
+      { href: '/es/webcams.html',        label: 'Cámaras en Vivo' },
+      { href: '/es/storm-watch.html',    label: 'Tormentas' },
+    ] },
+    { href: '/es/affiliate.html', label: 'Equipo' },
   ] : [
-    { href: '/index.html',         label: 'Home'        },
-    { href: '/news.html',          label: 'Cruise News'  },
-    { href: '/weather.html',       label: 'Weather'      },
-    { href: '/webcams.html',       label: 'Live Streams' },
-    { href: '/wheres-my-ship.html',label: "Where's My Ship?" },
-    { href: '/room-concierge.html',label: 'Room Concierge' },
-    { href: '/vacation-genie.html',label: 'Cruise Genie' },
-    { href: '/favorites.html',     label: 'Favorites'    },
-    { href: '/commentary.html',    label: 'Commentary'  },
-    { href: '/affiliate.html',     label: 'Gear'        },
+    { label: 'Plan a Cruise', items: [
+      { href: '/vacation-genie.html', label: 'Cruise Genie' },
+      { href: '/room-concierge.html', label: 'Room Concierge' },
+      { href: '/guides/how-to-choose-your-first-cruise.html', label: 'First-Time Cruiser Help' },
+    ] },
+    { href: '/guides.html', label: 'Cruising Guides', short: 'Guides' },
+    { href: '/news.html',       label: 'Cruise News', short: 'News' },
+    { href: '/commentary.html', label: 'Commentary' },
+    { label: 'Cruise Watch', items: [
+      { href: '/wheres-my-ship.html', label: "Where's My Ship?" },
+      { href: '/weather.html',        label: 'Port Weather' },
+      { href: '/webcams.html',        label: 'Live Port Cams' },
+      { href: '/storm-watch.html',    label: 'Storm Watch' },
+    ] },
+    { href: '/affiliate.html', label: 'Cruise Gear', short: 'Gear' },
   ];
+  // Every page the menu opens, in menu order (the phone menu lists them under their group's name).
+  const mainLinks = menu.flatMap(m => m.items ? m.items : [m]);
+  const lbl = (m) => m.short
+    ? `<span class="sa-lbl-full">${m.label}</span><span class="sa-lbl-short">${m.short}</span>`
+    : m.label;
+  const CARET = '<i class="fa-solid fa-chevron-down sa-caret" aria-hidden="true"></i>';
+  const topHTML = (m, i) => m.items
+    ? `<span class="sa-nav-group" data-drop="saDrop${i}"><button type="button" class="sa-nav-link sa-nav-top" aria-haspopup="true" aria-expanded="false" aria-controls="saDrop${i}">${lbl(m)}${CARET}</button></span>`
+    : `<a href="${m.href}" class="sa-nav-link">${lbl(m)}</a>`;
+  // The lists the group buttons open. They are added to the page body, not to the menu bar: a page's top
+  // strip may clip what hangs below it, and the bar's own blur would trap a fixed panel.
+  const dropsHTML = menu.map((m, i) => m.items
+    ? `<div class="sa-nav-drop" id="saDrop${i}" role="group" aria-label="${m.label}">${m.items.map(l => `<a href="${l.href}" class="sa-nav-link sa-drop-link">${l.label}</a>`).join('')}</div>`
+    : '').join('');
 
   const bookLabel = isSpanish ? 'Trabaja Con Mark' : 'Work With Mark';
   const bookUrl   = isSpanish ? '/es/work-with-mark.html' : '/work-with-mark.html';
@@ -149,7 +185,11 @@
           ? `<img class="sa-quick-fig" src="${c.fig}" alt="" width="${c.figW}" height="${c.figH}" decoding="async">`
           : `<i class="sa-quick-fig sa-quick-glyph ${c.glyph}" aria-hidden="true"></i>`}
       </a>`;
-  const homePillsHTML = isHome ? `
+  // Where the cards go (2026-12-26): a home page that has a slot for them (<div id="sa-quick-cards">, under
+  // its opening pitch) gets them there, in the flow of the page. Only a home page without that slot keeps
+  // the old place, above the menu.
+  const quickSlot = isHome ? document.getElementById('sa-quick-cards') : null;
+  const homePillsHTML = isHome && !quickSlot ? `
     <div class="sa-quick-row">${quickCards.map(quickCardHTML).join('')}
     </div>` : '';
 
@@ -161,13 +201,11 @@
     </a>`}
     <nav class="sa-site-nav" id="saSiteNav">
       <div class="sa-nav-row">
-        ${mainLinks.slice(0, 6).map(l => `<a href="${l.href}" class="sa-nav-link">${l.label}</a>`).join('')}
-      </div>
-      <div class="sa-nav-row sa-secondary">
-        ${mainLinks.slice(6).map(l => `<a href="${l.href}" class="sa-nav-link">${l.label}</a>`).join('')}
+        ${menu.map(topHTML).join('')}
         <a href="${bookUrl}" class="sa-nav-link">${bookLabel}</a>
-        <a href="${subscribeUrl}" class="sa-nav-link sa-subscribe-link">${subscribeLabel}</a>
-        <a href="${langUrl}" class="sa-nav-link sa-lang-link" title="${langLabel}">${langLabel}</a>
+        <a href="${subscribeUrl}" class="sa-nav-link sa-subscribe-link">${lbl({ label: subscribeLabel, short: subscribeLabel.replace(/^\S+\s/, '') })}</a>
+        <span class="sa-nav-sep" aria-hidden="true"></span>
+        <a href="${langUrl}" class="sa-nav-link sa-lang-link" title="${langLabel}">${lbl({ label: langLabel, short: isSpanish ? 'English' : 'Español' })}</a>
       </div>
     </nav>
     <button class="sa-hamburger" aria-label="Open menu" aria-expanded="false">
@@ -180,7 +218,10 @@
       <button class="sa-mobile-close" aria-label="Close menu">
         <i class="fa-solid fa-xmark"></i>
       </button>
-      ${mainLinks.map(l => `<a href="${l.href}" class="sa-mobile-link">${l.label}</a>`).join('')}
+      <a href="${homeUrl}" class="sa-mobile-link">${isSpanish ? 'Inicio' : 'Home'}</a>
+      ${menu.map(m => m.items
+        ? `<div class="sa-mobile-group">${m.label}</div>${m.items.map(l => `<a href="${l.href}" class="sa-mobile-link sa-mobile-sub">${l.label}</a>`).join('')}`
+        : `<a href="${m.href}" class="sa-mobile-link">${m.label}</a>`).join('')}
       <a href="${bookUrl}" class="sa-mobile-link">${bookLabel}</a>
       <a href="${subscribeUrl}" class="sa-mobile-link sa-mobile-subscribe">${subscribeLabelFull}</a>
       <div class="sa-mobile-lang-divider"></div>
@@ -259,7 +300,39 @@
       pointer-events: none;
     }
 
-    .sa-nav-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .sa-nav-row { display: flex; flex-wrap: nowrap; gap: 6px; justify-content: center; align-items: center; }
+    /* last resort, set by fitLabels() only when even the short labels do not fit on one line */
+    .sa-site-nav.sa-wrap .sa-nav-row { flex-wrap: wrap; }
+    .sa-lbl-short { display: none; }
+    .sa-site-nav.sa-short .sa-lbl-full { display: none; }
+    .sa-site-nav.sa-short .sa-lbl-short { display: inline; }
+    .sa-nav-group { display: inline-flex; }
+    .sa-nav-top { font-family: inherit; line-height: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; margin: 0; }
+    .sa-caret { font-size: 9px; opacity: .85; transition: transform .2s ease; }
+    .sa-nav-group.open .sa-caret { transform: rotate(180deg); }
+    .sa-nav-group.open .sa-nav-top, .sa-nav-group.active .sa-nav-top {
+      background: rgba(0,119,182,.32); border-color: rgba(93,255,154,.28); color: #5dff9a;
+    }
+    .sa-nav-sep { flex: 0 0 1px; align-self: stretch; margin: 4px 3px; background: rgba(255,255,255,.28); }
+    /* The list a group button opens. It lives in the page body and is placed under its button by script. */
+    .sa-nav-drop {
+      position: absolute; z-index: 9000; display: none; flex-direction: column; gap: 6px;
+      width: max-content; padding: 10px; border-radius: 18px;
+      background: linear-gradient(180deg, rgba(9,72,117,.98), rgba(4,33,66,.98));
+      border: 1px solid rgba(123,214,255,.45);
+      box-shadow: 0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.16);
+    }
+    .sa-nav-drop.open { display: flex; }
+    .sa-nav-drop .sa-drop-link { display: block; font-size: 15px; padding: 10px 16px; text-align: left; }
+    /* The home cards in the page's own slot */
+    .sa-quick-inline { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; margin: 24px auto 0; }
+    @media (min-width: 961px) and (max-width: 1099px) { .sa-quick-inline { gap: 16px; } }
+    .sa-quick-inline:empty { display: none; }
+    @media (max-width: 960px) {
+      .sa-quick-inline { flex-direction: column; align-items: center; gap: 10px; width: min(92vw, 400px); }
+    }
+    .sa-mobile-group { margin: 16px 6px 8px; color: #ffe58a; font-family: 'Baloo 2', system-ui, sans-serif; font-size: 15px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .sa-mobile-sub { margin-left: 14px; }
     .sa-nav-row.sa-secondary {
       border-top: 1px solid rgba(255,255,255,.14);
       padding-top: 5px;
@@ -642,6 +715,11 @@
          980px, the page Mark sees with his Chrome at 150%, so the menu must fit beside the 90px logo there;
        · the hamburger still takes over at 960px and below (unchanged).
        The Spanish menu is narrower and fits inside the same tiers. */
+    /* 2026-12-26 (Mark: "put the cruise guides into the menu. rename the live stream"): "Guides" joined the menu and
+       "Live Streams" became "Live Port Cams". The rows are now seven buttons each (they were six and seven). The
+       button says "Guides", not "Cruising Guides": with the full name the two rows need 1,252px between them and the
+       980px page has 2 x 626, so it wrapped to three lines there. Measured with "Guides": the English menu is 623px
+       from 961 to 1149 (14px clear of the logo at 980, 5px at 961) and 647px from 1150. Spanish is 531px at 980. */
     @media (min-width: 1240px) {
       .sa-navbar-host:not(.sa-host-quick) { padding-top: 144px; }
       .sa-logo-home { top: 12px; }
@@ -656,12 +734,35 @@
       .sa-nav-row { gap: 4px; }
       .sa-nav-link { font-size: 12px; padding: 7px 8px; }
     }
+    /* 2026-12-26, one row (see the menu above). Beside the 90px corner logo the bar sits level with the
+       logo's middle; fitLabels() switches to the short labels when the full ones do not fit the space the
+       logo leaves, so the bar is always one line and never touches the logo. On the home page there is no
+       corner logo and the cards are under the pitch, so the bar is the first thing under the banner. */
+    /* Beside the corner logo the bar is centred in the space to the logo's right (logo left, menu right, as
+       the review drew it): one row of eight does not fit when the logo's width is kept clear on both sides.
+       The numbers: the 90px logo ends 157px in and the 120px one 202px in; 10px is kept clear on each side. */
+    @media (min-width: 961px) {
+      #navbar-container:not(.sa-has-quick):not(.sa-home-bar) .sa-site-nav {
+        top: 63px; left: calc(50% + 78px); transform: translate(-50%, -50%); max-width: calc(100% - 177px);
+        box-sizing: border-box; /* the limit is the whole bar, its padding included */
+      }
+    }
+    @media (min-width: 1240px) {
+      #navbar-container:not(.sa-has-quick):not(.sa-home-bar) .sa-site-nav {
+        top: 72px; left: calc(50% + 101px); max-width: calc(100% - 222px);
+      }
+    }
+    @media (min-width: 961px) {
+      #navbar-container.sa-home-bar .sa-site-nav { top: 20px; transform: translateX(-50%); max-width: min(96vw, 1100px); box-sizing: border-box; }
+      .sa-navbar-host.sa-host-home { padding-top: 92px; }
+    }
     @media (max-width: 960px) {
       .sa-navbar-host { padding-top: 90px; }
       .sa-site-nav  { display: none; }
       .sa-lang-pill { display: none; }
       .sa-hamburger { display: flex; }
       .sa-logo-img  { height: 60px; }
+      .sa-navbar-host.sa-host-home { padding-top: 78px; }
     }
 
     /* ── Mobile breakpoint ── */
@@ -681,12 +782,21 @@
   const mobileWrap = document.createElement('div');
   mobileWrap.innerHTML = mobileMenuHTML;
   document.body.appendChild(mobileWrap);
+  const dropWrap = document.createElement('div');
+  dropWrap.className = 'sa-nav-drops';
+  dropWrap.innerHTML = dropsHTML;
+  document.body.appendChild(dropWrap);
 
   function injectNav() {
     const container = document.getElementById('navbar-container');
     if (!container) return;
     if (container.parentElement) container.parentElement.classList.add('sa-navbar-host');
-    if (isHome) {
+    if (isHome && quickSlot) {
+      container.classList.add('sa-home-bar');
+      if (container.parentElement) container.parentElement.classList.add('sa-host-home');
+      quickSlot.classList.add('sa-quick-inline');
+      quickSlot.innerHTML = quickCards.map(quickCardHTML).join('');
+    } else if (isHome) {
       container.classList.add('sa-has-quick');
       if (container.parentElement) container.parentElement.classList.add('sa-host-quick');
       if (quickCount === 3) {
@@ -698,7 +808,7 @@
 
     // Home: how tall the cards are depends on the language and the window (Spanish labels are longer and
     // wrap sooner), so the menu's place under them and the strip's height are measured, never assumed.
-    if (isHome && typeof window.addEventListener === 'function') {
+    if (isHome && !quickSlot && typeof window.addEventListener === 'function') {
       const fitQuick = () => {
         const row  = container.querySelector('.sa-quick-row');
         const nav  = container.querySelector('.sa-site-nav');
@@ -726,9 +836,103 @@
       return p.replace(/\/index\.html$/, '/').replace(/\/$/, '') || '/';
     }
     const normCurrent = normPath(path);
-    container.querySelectorAll('.sa-nav-link').forEach(a => {
+    container.querySelectorAll('a.sa-nav-link').forEach(a => {
       if (normPath(a.getAttribute('href') || '') === normCurrent) a.classList.add('active');
     });
+
+    // One line, always: full labels where they fit, the short ones where the corner logo leaves less room,
+    // and a second line only if even those do not fit. Measured, never assumed (fonts and languages differ).
+    const siteNav = container.querySelector('.sa-site-nav');
+    const navRow  = siteNav && siteNav.querySelector('.sa-nav-row');
+    const fitLabels = () => {
+      if (!siteNav || !navRow || typeof getComputedStyle !== 'function') return;
+      if (getComputedStyle(siteNav).display === 'none') return;
+      siteNav.classList.remove('sa-short', 'sa-wrap');
+      if (navRow.scrollWidth > navRow.clientWidth + 1) siteNav.classList.add('sa-short');
+      if (navRow.scrollWidth > navRow.clientWidth + 1) siteNav.classList.add('sa-wrap');
+    };
+    fitLabels();
+    if (typeof window.addEventListener === 'function') {
+      // the buttons animate when the window crosses a width tier: measure now and again once they settle
+      let labelTimer = null;
+      window.addEventListener('resize', () => { fitLabels(); clearTimeout(labelTimer); labelTimer = setTimeout(fitLabels, 320); });
+      window.addEventListener('load', fitLabels);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitLabels);
+    }
+
+    // The group buttons and their lists. Hover opens one (and closes it shortly after the pointer leaves
+    // both the button and the list); a click or a tap opens it and a second one closes it; Escape closes it.
+    let openGroup = null;
+    let closeTimer = null;
+    const panelOf = (g) => document.getElementById(g.getAttribute('data-drop'));
+    const placeDrop = (g) => {
+      const panel = panelOf(g);
+      if (!panel || typeof g.getBoundingClientRect !== 'function') return;
+      const r = g.getBoundingClientRect();
+      const sx = window.scrollX || 0, sy = window.scrollY || 0;
+      panel.style.minWidth = Math.round(r.width) + 'px';
+      panel.style.top = Math.round(r.bottom + sy + 8) + 'px';
+      const maxLeft = sx + document.documentElement.clientWidth - panel.offsetWidth - 8;
+      panel.style.left = Math.round(Math.max(8, Math.min(r.left + sx, maxLeft))) + 'px';
+    };
+    const closeDrop = (g) => {
+      if (!g) return;
+      const panel = panelOf(g);
+      g.classList.remove('open'); g._clicked = false;
+      if (panel) panel.classList.remove('open');
+      const b = g.querySelector('.sa-nav-top'); if (b) b.setAttribute('aria-expanded', 'false');
+      if (openGroup === g) openGroup = null;
+    };
+    const openDrop = (g) => {
+      clearTimeout(closeTimer);
+      if (openGroup && openGroup !== g) closeDrop(openGroup);
+      const panel = panelOf(g);
+      if (!panel) return;
+      g.classList.add('open'); panel.classList.add('open');
+      const b = g.querySelector('.sa-nav-top'); if (b) b.setAttribute('aria-expanded', 'true');
+      openGroup = g;
+      placeDrop(g);
+    };
+    const closeSoon = (g) => { clearTimeout(closeTimer); closeTimer = setTimeout(() => closeDrop(g), 220); };
+    container.querySelectorAll('.sa-nav-group').forEach(g => {
+      const panel = panelOf(g);
+      const btn = g.querySelector('.sa-nav-top');
+      if (!panel || !btn) return;
+      const links = Array.from(panel.querySelectorAll('a'));
+      links.forEach(a => {
+        if (normPath(a.getAttribute('href') || '') === normCurrent) { a.classList.add('active'); g.classList.add('active'); }
+      });
+      g.addEventListener('mouseenter', () => openDrop(g));
+      g.addEventListener('mouseleave', () => closeSoon(g));
+      panel.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+      panel.addEventListener('mouseleave', () => closeSoon(g));
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (g.classList.contains('open') && g._clicked) { closeDrop(g); return; }
+        openDrop(g); g._clicked = true;
+        // a keyboard press (no pointer position) moves into the list
+        if (e.detail === 0 && links[0]) links[0].focus();
+      });
+      panel.addEventListener('keydown', (e) => {
+        const at = links.indexOf(document.activeElement);
+        if (e.key === 'Escape') { closeDrop(g); btn.focus(); }
+        else if (e.key === 'ArrowDown' && links.length) { e.preventDefault(); links[(at + 1) % links.length].focus(); }
+        else if (e.key === 'ArrowUp' && links.length) { e.preventDefault(); links[(at - 1 + links.length) % links.length].focus(); }
+        else if (e.key === 'Tab') { e.preventDefault(); closeDrop(g); btn.focus(); }
+      });
+    });
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('click', (e) => {
+        if (!openGroup) return;
+        const panel = panelOf(openGroup);
+        if (openGroup.contains(e.target) || (panel && panel.contains(e.target))) return;
+        closeDrop(openGroup);
+      });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openGroup) closeDrop(openGroup); });
+    }
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => { if (openGroup) placeDrop(openGroup); });
+    }
 
     // Hamburger toggle
     const hamburger  = container.querySelector('.sa-hamburger');

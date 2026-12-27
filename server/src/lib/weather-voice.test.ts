@@ -2,7 +2,7 @@
 // language, banned words rewritten once then dropped, model failure = empty string.
 import { test, beforeEach } from "node:test";
 import * as assert from "node:assert/strict";
-import { weatherSynopsis, hasBanned, _resetCache, TTL_MS, BANNED } from "./weather-voice";
+import { weatherSynopsis, hasBanned, repeatedWeekdays, undatedWeekday, _resetCache, TTL_MS, BANNED } from "./weather-voice";
 
 const loc = { slug: "nassau", name: "Nassau", type: "destination" };
 const rows = [{ day: "2026-09-10", high: 88, low: 78, weatherCode: 80 }, { day: "2026-09-11", high: 87, low: 77, weatherCode: 2 }];
@@ -72,4 +72,57 @@ test("cache:false (a note written from an earlier copy of the forecast) is not k
   await weatherSynopsis(loc, rows, "en", gen);
   await weatherSynopsis(loc, rows, "en", gen);
   assert.equal(n, 3, "a normal call caches as before");
+});
+
+// ── a weekday that is in the ten-day table twice is always written with its date (site audit, 2026-12-26) ──
+// Sat Dec 26 → Mon Jan 4: Saturday, Sunday and Monday are each in the table twice.
+const tenDays = Array.from({ length: 10 }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 11, 26 + i));
+  return { day: d.toISOString().slice(0, 10), high: 80, low: 70, weatherCode: i === 8 ? 63 : 1 };
+});
+
+test("the weekdays a ten-day table holds twice are the first three, in either language", () => {
+  assert.deepEqual(repeatedWeekdays(tenDays, "en"), ["Saturday", "Sunday", "Monday"]);
+  assert.deepEqual(repeatedWeekdays(tenDays, "es"), ["sábado", "domingo", "lunes"]);
+  assert.deepEqual(repeatedWeekdays(tenDays.slice(0, 7), "en"), [], "a week has no weekday twice");
+});
+
+test("a repeated weekday with no date beside it is caught; with its date, or a weekday that is in the table once, it passes", () => {
+  assert.equal(undatedWeekday("Sunday looks wet, so do the beach first.", tenDays, "en"), "Sunday");
+  assert.equal(undatedWeekday("Sunday, January 3 looks wet, so do the beach first.", tenDays, "en"), null);
+  assert.equal(undatedWeekday("Rain moves in Sunday the 3rd.", tenDays, "en"), null);
+  assert.equal(undatedWeekday("The wet one is Sunday, January 3.", tenDays, "en"), null, "a date that ends the sentence is still a date");
+  assert.equal(undatedWeekday("Sunday brings 2.5 inches of rain.", tenDays, "en"), "Sunday", "a decimal is not a date");
+  assert.equal(undatedWeekday("Thursday is the pool day.", tenDays, "en"), null, "Thursday is in the table once");
+  assert.equal(undatedWeekday("Sunday tops out near 80°, bring a hat.", tenDays, "en"), "Sunday", "a temperature is not a date");
+  assert.equal(undatedWeekday("Sunday has a 30% chance of a shower.", tenDays, "en"), "Sunday", "a percentage is not a date");
+  assert.equal(undatedWeekday("Sundays are quiet at this pier.", tenDays, "en"), null, "a plural is not one day");
+  assert.equal(undatedWeekday("El domingo viene con lluvia.", tenDays, "es"), "domingo");
+  assert.equal(undatedWeekday("El domingo 3 de enero viene con lluvia.", tenDays, "es"), null);
+  assert.equal(undatedWeekday("Today and tomorrow are the dry ones.", tenDays, "en"), null);
+});
+
+test("the prompt names the weekdays that are in the table twice, and an undated one is rewritten once, then dropped", async () => {
+  const calls: { system: string; user: string }[] = [];
+  let n = 0;
+  const gen = async (a: { system: string; user: string }) => {
+    calls.push(a); n++;
+    return n === 1 ? "Sunday looks wet, so do the beach first." : "Sunday, January 3 looks wet, so do the beach first.";
+  };
+  const out = await weatherSynopsis(loc, tenDays, "en", gen);
+  assert.equal(out, "Sunday, January 3 looks wet, so do the beach first.");
+  assert.equal(n, 2);
+  assert.match(calls[0]!.system, /TWO OF THE SAME WEEKDAY/);
+  assert.match(calls[0]!.user, /in this table twice \(name them only with their date\): Saturday, Sunday, Monday/);
+  assert.match(calls[1]!.user, /Rewrite: your last draft named "Sunday" with no date/);
+  _resetCache();
+  let m = 0;
+  const stubborn = async () => { m++; return "Monday is the wet one."; };
+  assert.equal(await weatherSynopsis(loc, tenDays, "en", stubborn), "", "words that may not match the icons are not shown");
+  assert.equal(m, 2);
+  _resetCache();
+  const es: { system: string; user: string }[] = [];
+  await weatherSynopsis(loc, tenDays, "es", async (a) => { es.push(a); return "Lleva la chaqueta ligera."; });
+  assert.match(es[0]!.system, /DOS VECES EL MISMO DÍA/);
+  assert.match(es[0]!.user, /sábado, domingo, lunes/);
 });

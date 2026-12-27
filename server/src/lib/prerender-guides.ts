@@ -243,7 +243,7 @@ ${category ? `<div class="g-badge">${category}</div>` : ""}
 ${ctaHtml(lang)}
 </div>
 <footer>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></footer>
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 </body>
 </html>`;
 }
@@ -299,7 +299,7 @@ ${rssLinkTag(lang)}
 ${tiles ? `<div class="g-grid">${tiles}</div>` : ""}
 ${ctaHtml(lang)}
 <footer>© 2026 Still Afloat LLC — Cruise smarter. Laugh more. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></footer>
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 </body>
 </html>`;
 }

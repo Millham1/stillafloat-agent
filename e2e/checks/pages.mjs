@@ -250,11 +250,13 @@ const readSitemap = (xml) => {
 /**
  * Run the SERVED navbar.js for a visitor at `pathname` + `search`, in a sandbox: a fake window,
  * document, navigator and localStorage; no network, no timers, 2-second limit. Returns the desktop
- * menu HTML, the mobile menu HTML and where the script redirected the browser (null = stayed).
+ * menu HTML (the bar and the lists its group buttons open, since 2026-12-26), the mobile menu HTML,
+ * what the script drew into the home page's card slot (`slot: true` gives it one, as the home page
+ * does) and where the script redirected the browser (null = stayed).
  * `languages` is the browser's language list; `pref` the stored language choice (null = none).
  * The script is our own (the box under test serves it); it is never given anything but these fakes.
  */
-function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref = null } = {}) {
+function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref = null, slot = false } = {}) {
   const made = [];
   const el = () => {
     const e = { style: {}, _html: "", textContent: "", parentElement: null,
@@ -265,9 +267,10 @@ function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref =
     made.push(e); return e;
   };
   const container = el(); container.parentElement = el();
+  const cardSlot = slot ? el() : null;
   let redirect = null;
   const document = { readyState: "complete", head: el(), body: el(), createElement: () => el(),
-    getElementById: (id) => (id === "navbar-container" ? container : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    getElementById: (id) => (id === "navbar-container" ? container : id === "sa-quick-cards" ? cardSlot : null), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const sandbox = {
     window: { location: { pathname, search, replace: (u) => { redirect = String(u); } } },
     document, navigator: { languages, language: languages[0] || "" },
@@ -276,7 +279,11 @@ function renderNavbar(js, pathname, { search = "", languages = ["en-US"], pref =
     console: { log() {}, warn() {}, error() {}, info() {} },
   };
   vm.runInNewContext(String(js), sandbox, { timeout: 2000 });
-  return { desktop: container.innerHTML, mobile: made.filter((e) => e !== container).map((e) => e.innerHTML).join("\n"), redirect };
+  // the lists the group buttons open are drawn outside the bar (in the page body): they are desktop menu
+  const isDrops = (e) => /\bsa-nav-drop\b/.test(e.innerHTML);
+  const drops = made.filter((e) => e !== container && e !== cardSlot && isDrops(e));
+  const rest = made.filter((e) => e !== container && e !== cardSlot && !isDrops(e));
+  return { desktop: [container.innerHTML, ...drops.map((e) => e.innerHTML)].join("\n"), mobile: rest.map((e) => e.innerHTML).join("\n"), cards: cardSlot ? cardSlot.innerHTML : "", redirect };
 }
 /** href of the first <a> carrying class `cls` in a navbar render ("" when there is none). */
 const hrefOfClass = (html, cls) => {
@@ -936,8 +943,15 @@ export default [
         // the phone menu is the same menu: the same addresses, nothing missing and nothing extra
         const onlyDesk = desk.filter((h) => !mob.includes(h)); const onlyMob = mob.filter((h) => !desk.includes(h));
         if (onlyDesk.length || onlyMob.length) problems.push(`the ${word} phone menu and desktop menu differ${onlyDesk.length ? ` — only on the desktop: ${onlyDesk.join(", ")}` : ""}${onlyMob.length ? ` — only on phones: ${onlyMob.join(", ")}` : ""}`);
-        // home: the quick pills (Room Concierge, Gear) appear there and only there
-        const h = run(homePath);
+        // home: the quick pills (Room Concierge, Gear) appear there and only there. Since 2026-12-26 they sit
+        // under the home page's opening pitch, in the slot the page gives them (they stood above the menu,
+        // between the banner and the pitch); the bar itself carries none.
+        const homePage = await get(homePath === "/" ? "/index.html" : "/es/index.html");
+        const hasSlot = /\bid\s*=\s*["']sa-quick-cards["']/.test(homePage.text || "");
+        if (!hasSlot) problems.push(`the ${word} home page has no place for the three cards under its pitch (id="sa-quick-cards")`);
+        const hr = run(homePath, { slot: hasSlot });
+        if (hasSlot && /\bsa-quick-pill\b/.test(hr.desktop)) problems.push(`the ${word} home page draws its cards above the menu again, not under the pitch`);
+        const h = { desktop: `${hr.desktop}\n${hr.cards}` };
         const pills = (h.desktop.match(/<a\b[^>]*class\s*=\s*["'][^"']*\bsa-quick-pill\b[^>]*>/gi) || []).map((a) => /\bhref\s*=\s*["']([^"']*)["']/i.exec(a)?.[1]).filter(Boolean);
         if (pills.length < 2) problems.push(`the ${word} home page shows ${pills.length} quick pills (Room Concierge and Gear expected)`);
         if (/\bsa-quick-pill\b/.test(r.desktop)) problems.push(`the ${word} quick pills show on ${inner} — they belong on the home page only (2026-09-05)`);
@@ -952,6 +966,21 @@ export default [
         if (lang === "en") {
           if (!pills.includes(GENIE_PAGE)) problems.push(`the English home page has no Cruise Genie card (cards there: ${pills.join(", ") || "none"})`);
           if (!desk.includes(GENIE_PAGE)) problems.push(`the English menu on ${inner} has no Cruise Genie link`);
+        }
+        // Mark 2026-12-26 (site audit): the Cruising Guides are in the menu in both languages, and the cams button
+        // says what the page is ("Live Port Cams"; it said "Live Streams")
+        const guidesPage = lang === "es" ? "/es/guides.html" : "/guides.html";
+        if (!desk.includes(guidesPage)) problems.push(`the ${word} menu on ${inner} has no link to the Cruising Guides (${guidesPage})`);
+        // one row: the bar holds the group buttons, never a second row (2026-12-26)
+        if (/\bsa-secondary\b/.test(r.desktop)) problems.push(`the ${word} menu has a second row again (one row since 2026-12-26)`);
+        if ((r.desktop.match(/\bsa-nav-top\b/g) || []).length < 2) problems.push(`the ${word} menu has fewer than two group buttons (Plan a Cruise, Cruise Watch)`);
+        // Mark 2026-12-26: "commentary should be separate from news. Remove favorites for now"
+        const commentaryPage = lang === "es" ? "/es/commentary.html" : "/commentary.html";
+        if (!new RegExp(`<a\\b[^>]*href="${commentaryPage}"[^>]*class="sa-nav-link"`).test(r.desktop)) problems.push(`the ${word} menu has no Commentary button of its own in the bar`);
+        if (/favorites\.html/.test(`${r.desktop}\n${r.mobile}`)) problems.push(`the ${word} menu links the Favorites page again (out of the menu since 2026-12-26, until its new page is ready)`);
+        if (lang === "en") {
+          if (!/>\s*Live Port Cams\s*</.test(r.desktop)) problems.push(`the English menu has no "Live Port Cams" button`);
+          if (/Live Streams/.test(r.desktop)) problems.push(`the English menu still says "Live Streams" (renamed "Live Port Cams" on 2026-12-26)`);
         }
         menus[lang] = [...new Set([...desk, ...mob, ...pills])];
       }

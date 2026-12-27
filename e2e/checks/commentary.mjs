@@ -20,6 +20,11 @@
 //               2026-07-09 EN issue featured a Spanish video for exactly that reason).
 //   (risk)      Favorites is linked from the navbar in BOTH languages; an empty store shows two
 //               "Coming soon" boxes to every visitor.
+//   2026-12-26  Site audit: every commentary lived at ONE address (/commentary-post.html?id=…), an
+//               empty shell, so a search engine read "Commentary | Still Afloat" with no text, no
+//               author and no date for all 21 pieces, and none was in a sitemap. Each piece is now
+//               its own page per language, rebuilt hourly and after every publish
+//               (commentary.pieces-have-pages), and Spanish pages show Spanish tags.
 //   (review 2026-10-08) Adversarial review added: list-vs-detail for the Spanish fields, the ES
 //               list page reading title_es/body_es, the navbar/language-switcher/sitemap links
 //               to Commentary, a post's embedded video still existing, the review page's
@@ -56,6 +61,14 @@ const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const SPANISH_BODY = /[áéíóúñ¿¡]|\b(que|los|las|del|para|una|por)\b/i;
 const stripHtml = (s) => String(s ?? "").replace(/<[^>]*>/g, "");
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const PROD = "https://stillafloatcruising.com";
+// text as a page prints it (entities) back to text as the data holds it
+const unesc = (s) => String(s).replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+/** A run of plain words from the middle of a text: something a page either prints or does not, whatever its markup. */
+// (tags become a break, so a run never joins the last word of one paragraph to the first of the next)
+const plainRun = (html) => /[A-Za-zÀ-ÿ]+(?: [A-Za-zÀ-ÿ]+){5,}/.exec(squash(String(html ?? "").replace(/<[^>]*>/g, " | ")).slice(40))?.[0] || "";
+const pieceHasSpanish = (p) => Boolean(String(p.title_es || "").trim() && String(p.body_es || "").trim());
 const day = 86_400_000;
 const ytIdOf = (url) => /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(String(url || ""))?.[1] || null;
 
@@ -157,7 +170,9 @@ export default [
 
       // the pages that render it
       for (const [p, lang, postPage] of [["/commentary.html", "en", "/commentary-post.html"], ["/es/commentary.html", "es", "/es/commentary-post.html"]]) {
-        const html = t.html(await t.get(p), { mustContain: ["/api/commentary?status=published", `href="${postPage}?id=`, "posts-container", "components/navbar.js"] });
+        // each card opens the piece's own page; the old address is only the fallback for a piece with no slug
+        const ownPage = `${lang === "es" ? "/es" : ""}/commentary/\${encodeURIComponent(post.slug)}.html`;
+        const html = t.html(await t.get(p), { mustContain: ["/api/commentary?status=published", ownPage, `${postPage}?id=`, "posts-container", "components/navbar.js"] });
         t.equal(H.htmlLang(html).slice(0, 2), lang, `${p} language`);
         t.ok(H.canonical(html).endsWith(p), `${p} canonical link points elsewhere ("${H.canonical(html)}")`);
         if (lang === "es") t.ok(/post\.title_es/.test(html) && /post\.body_es/.test(html), `${p} no longer reads the Spanish title/text — the Spanish list would show English cards`);
@@ -211,6 +226,106 @@ export default [
       t.html(await t.get(`/es/commentary-post.html?id=${encodeURIComponent(posts[0].id)}`), { mustContain: ["post.body_es"] });
       t.observe("posts missing a Spanish twin", missing.length, "info");
       t.ok(missing.length === 0, `${missing.length} of ${posts.length} published commentaries have no complete Spanish twin, so /es/ shows them in English: ${missing.join(" · ")}`);
+    },
+  },
+  {
+    id: "commentary.pieces-have-pages",
+    basis: "incident: 2026-12-26 — the site audit found every commentary at one address (an empty shell: no title, text, author or date for a search engine, none in a sitemap); each published piece is now its own page per language, written hourly and after every publish (server/src/lib/prerender-commentary.ts)",
+    title: "Every published commentary is a real page with its own address in English and Spanish: its title, text, Mark's name and the date are in the page itself, the old address forwards to it, and search engines are given the full list",
+    covers: ["GET /api/commentary", "GET /api/commentary/pages", "job scheduleCommentaryPrerender", "data:commentary-pages", "data:commentary-sitemap",
+      "page /commentary-post.html", "page /es/commentary-post.html"],
+    modes: ["dev", "prod"],
+    incident: "2026-12-26: 21 commentaries, one address, nothing for a search engine to read",
+    run: async (t) => {
+      const posts = await publicPosts(t);
+
+      // 1. every published piece has an address, and no two share one
+      for (const p of posts) t.matches(p.slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `the page address of "${String(p.title).slice(0, 50)}"`);
+      t.equal(new Set(posts.map((p) => p.slug)).size, posts.length, "published pieces vs different page addresses (two pieces share one)");
+
+      // 2. the pages on the box are exactly the pages the published pieces should have
+      const st = t.success(await t.get("/api/commentary/pages"));
+      t.fields(st, ["expected.en", "expected.es", "rendered.en", "rendered.es", "missing.en", "missing.es", "orphans"], "the commentary pages status");
+      t.equal(st.expected.en, posts.length, "English pages the site says it should have vs published pieces");
+      t.equal(st.expected.es, posts.filter(pieceHasSpanish).length, "Spanish pages the site says it should have vs published pieces with Spanish text");
+      t.ok(st.missing.en.length === 0, `${st.missing.en.length} published commentaries have no English page (each is a broken link from the Commentary list): ${st.missing.en.join(", ")}`);
+      t.ok(st.missing.es.length === 0, `${st.missing.es.length} published commentaries have no Spanish page: ${st.missing.es.join(", ")}`);
+      t.ok(st.orphans.length === 0, `${st.orphans.length} commentary pages are still served although no published piece produces them (a second copy a search engine can index): ${st.orphans.join(", ")}`);
+
+      // 3. the list given to search engines names exactly those pages, and the hourly job is writing it
+      const sm = await t.get("/commentary-sitemap.xml");
+      t.status(sm, 200);
+      t.ok(/<urlset[\s>]/.test(sm.text), `the commentary sitemap is not a sitemap: ${sm.describe()}`);
+      const locs = [...sm.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+      const want = posts.flatMap((p) => [`${PROD}/commentary/${p.slug}.html`, ...(pieceHasSpanish(p) ? [`${PROD}/es/commentary/${p.slug}.html`] : [])]);
+      const notListed = want.filter((u) => !locs.includes(u));
+      const extra = locs.filter((u) => !want.includes(u));
+      t.ok(notListed.length === 0, `the commentary sitemap leaves out ${notListed.length} pages: ${notListed.map((u) => u.replace(PROD, "")).join(", ")}`);
+      t.ok(extra.length === 0, `the commentary sitemap lists ${extra.length} addresses no published piece has: ${extra.map((u) => u.replace(PROD, "")).join(", ")}`);
+      const lm = sm.headers.get("last-modified");
+      t.ok(lm, "the commentary sitemap carries no Last-Modified date, so the hourly commentary job cannot be seen running");
+      t.fresh(Date.parse(lm), 2.5, "the commentary sitemap (rewritten by the hourly commentary job)");
+
+      // 4. the pages themselves — first, middle, last — in each language the piece is written in
+      for (const p of spread(posts)) {
+        for (const lang of pieceHasSpanish(p) ? ["en", "es"] : ["en"]) {
+          const path = `${lang === "es" ? "/es" : ""}/commentary/${p.slug}.html`;
+          const title = squash(lang === "es" ? p.title_es : p.title);
+          const body = lang === "es" ? p.body_es : p.body_en;
+          const html = t.html(await t.get(path), { mustContain: ["components/navbar.js", 'rel="author"', "application/ld+json"] });
+          t.equal(H.htmlLang(html).slice(0, 2), lang, `${path} language`);
+          t.equal(H.canonical(html), `${PROD}${path}`, `${path}: the address the page gives search engines`);
+          t.equal(squash(unesc(H.h1s(html)[0] || "")), title, `${path}: the headline in the page`);
+          t.equal(squash(unesc(H.title(html))), `${title} | Still Afloat`, `${path}: the title a search result shows`);
+          t.atLeast(squash(H.metaContent(html, "description")).length, 60, `characters in the description of ${path}`);
+          t.matches(html, new RegExp(`${lang === "es" ? "Por" : "By"} <a [^>]*rel="author"[^>]*>Mark Millham</a>`), `${path}: Mark's name as the author`);
+          // Mark 2026-12-26 (site audit, "a prominent author profile"): his photo, the site's one wording for who he
+          // is, and the way to work with him sit under every piece, in the page's language
+          const card = /<aside class="author-card"[\s\S]*?<\/aside>/.exec(html)?.[0] || "";
+          t.ok(Boolean(card), `${path}: no author profile under the piece`);
+          t.matches(card, /<img src="\/assets\/images\/mark-bio\.JPG"/, `${path}: Mark's photo in the author profile`);
+          t.matches(card, lang === "es" ? /Soy Mark Millham — veterano de EE\. UU\./ : /I(?:'|&#39;)m Mark Millham — U\.S\. veteran/, `${path}: the standard wording about Mark in the author profile`);
+          t.matches(card, new RegExp(`href="${lang === "es" ? "/es" : ""}/work-with-mark\\.html"`), `${path}: the author profile's link to Work With Mark`);
+          t.ok(html.includes(`<time datetime="${p.published_at}">`), `${path} does not show the date the piece was published`);
+          const run = plainRun(body);
+          t.ok(run.length > 20 && squash(H.visibleText(html)).includes(run), `${path} does not carry the text of the piece in the page itself (looked for "${run.slice(0, 60)}")`);
+          let data = null;
+          try { data = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] || "null"); } catch { /* reported below */ }
+          t.ok(data && data["@type"] === "Article", `${path}: the article data for search engines is missing or unreadable`);
+          t.equal(data.headline, title, `${path}: the headline given to search engines`);
+          t.equal(data.author?.[0]?.name, "Mark Millham", `${path}: the author given to search engines`);
+          t.equal(data.datePublished, p.published_at, `${path}: the publish date given to search engines`);
+          if (pieceHasSpanish(p)) {
+            const alt = H.hreflangs(html);
+            t.equal(alt["en"], `${PROD}/commentary/${p.slug}.html`, `${path}: the English twin it names`);
+            t.equal(alt["es-419"], `${PROD}/es/commentary/${p.slug}.html`, `${path}: the Spanish twin it names`);
+            t.ok(H.links(html).includes(`${lang === "es" ? "" : "/es"}/commentary/${p.slug}.html`), `${path} has no link a reader can see to the same piece in the other language`);
+          }
+          // Spanish pages show Spanish tags: an English tag never appears on one
+          const shown = [...html.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => unesc(m[1]));
+          // the page prints each tag once (a piece that holds one twice in two spellings shows the first)
+          const seenTag = new Set();
+          const expectTags = ((lang === "es" ? p.tags_es : p.tags) || []).map(squash).filter((x) => { const k = x.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); if (!x || seenTag.has(k)) return false; seenTag.add(k); return true; });
+          t.equal(shown.join(" | "), expectTags.join(" | "), `${path}: the tags it shows vs the piece's ${lang === "es" ? "Spanish" : "English"} tags`);
+        }
+      }
+
+      // 5. the old address still answers and forwards: a link already out in an email or on another site
+      const first = posts[0];
+      for (const [shell, lang] of [["/commentary-post.html", "en"], ["/es/commentary-post.html", "es"]]) {
+        const html = t.html(await t.get(`${shell}?id=${encodeURIComponent(first.id)}`), { mustContain: ["/api/commentary?id=", "window.location.replace(ownPage"] });
+        t.ok(html.includes(`${lang === "es" ? "/es" : ""}/commentary/\${encodeURIComponent(post.slug)}.html`), `${shell} no longer forwards to the piece's own page`);
+      }
+      const one = t.success(await t.get(`/api/commentary?id=${encodeURIComponent(first.id)}`));
+      t.equal(one.post.slug, first.slug, "the address the old link forwards to vs the address on the Commentary list");
+
+      // 6. the language switch on a piece's page opens the same piece, not the Spanish home page
+      const nav = await navbar(t);
+      t.ok(/COMMENTARY_PIECE\.test\(p\)\)\s*return '\/es' \+ p/.test(nav.text), "the menu's language switch no longer knows a commentary page has a Spanish twin");
+
+      t.observe("commentary pages (en)", st.rendered.en, "min");
+      t.observe("commentary pages (es)", st.rendered.es, "min");
+      t.observe("addresses in the commentary sitemap", locs.length, "min");
     },
   },
   {
@@ -601,7 +716,7 @@ export default [
   // ── Favorites ────────────────────────────────────────────────────────────────────────
   {
     id: "commentary.favorites-list",
-    basis: "ruling: stillafloat-es-first-class.md — Favorites is linked from both language menus and sections hold Mark's picks in his order; Mark 10/8: 'I have not decided on favorites yet, ignore that one piece' (known-failures.json)",
+    basis: "ruling: stillafloat-es-first-class.md — sections hold Mark's picks in his order; Mark 10/8: 'I have not decided on favorites yet, ignore that one piece' (known-failures.json)",
     title: "Mark's Favorites page lists the YouTube channels and cruise websites he has picked in his order and section, and says honestly when a section has none yet",
     covers: ["GET /api/favorites", "page /favorites.html"],
     modes: ["dev", "prod"],
@@ -640,23 +755,21 @@ export default [
   },
   {
     id: "commentary.favorites-spanish-twin",
-    basis: "ruling: stillafloat-es-first-class.md — Spanish readers who click 'Favoritos' must reach a Spanish Favorites page; a missing Spanish twin is a bug",
-    title: "Spanish readers who click \"Favoritos\" get a Spanish Favorites page",
+    basis: "ruling: Mark 2026-12-26 — 'Remove favorites for now' (out of both menus until the revamped page, planned for late January 2027); stillafloat-es-first-class.md — the page stays up at its address, and its Spanish page must be a Spanish page",
+    title: "Favorites stays out of the menu until its new page is ready, and both language pages still open in their own language",
     covers: ["page /favorites.html", "page /es/favorites.html"],
     modes: ["dev", "prod"],
     run: async (t) => {
-      // the Spanish navbar's "Favoritos" link — where does it go?
+      // nothing in the menu script opens the Favorites pages (the menu, its lists and the phone menu are all drawn from it)
       const nav = await t.get("/components/navbar.js");
       t.status(nav, 200);
-      const m = /href:\s*'([^']+)',\s*label:\s*'Favoritos'/.exec(nav.text);
-      t.ok(m, "the Spanish navbar no longer has a Favoritos link");
-      const target = m[1];
+      t.ok(!/href:\s*'[^']*favorites\.html'/.test(nav.text), "the menu links the Favorites page again (Mark, 2026-12-26: out of the menu until its new page is ready)");
+      // the pages themselves stay up, each in its own language
       const en = t.html(await t.get("/favorites.html"), { mustContain: ["/api/favorites?category="] });
       t.equal(H.htmlLang(en).slice(0, 2), "en", "/favorites.html language");
-      t.ok(target.startsWith("/es/"), `the Spanish navbar's "Favoritos" sends Spanish readers to the English page ${target} — there is no Spanish Favorites page`);
-      const es = t.html(await t.get(target));
-      t.equal(H.htmlLang(es).slice(0, 2), "es", `${target} language`);
-      t.ok(es.includes("/api/favorites"), `${target} does not load the favorites`);
+      const es = t.html(await t.get("/es/favorites.html"));
+      t.equal(H.htmlLang(es).slice(0, 2), "es", "/es/favorites.html language");
+      t.ok(es.includes("/api/favorites"), "/es/favorites.html does not load the favorites");
     },
   },
   {

@@ -83,7 +83,7 @@ describe("core sitemap", () => {
   // so nothing ever told a crawler those pages existed.
   it("robots.txt declares every sitemap we publish", () => {
     const robots = readFileSync(join(publicDir, "robots.txt"), "utf8");
-    for (const name of ["sitemap.xml", "news-sitemap.xml", "guides-sitemap.xml"]) {
+    for (const name of ["sitemap.xml", "news-sitemap.xml", "guides-sitemap.xml", "commentary-sitemap.xml"]) {
       assert.ok(
         robots.includes(`Sitemap: ${ORIGIN}/${name}`),
         `robots.txt does not declare ${name}`,

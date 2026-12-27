@@ -105,6 +105,13 @@
 }
 
 /* ── Search batch 2026-12-14: guide links, line links, port cameras ── */
+/* 2026-12-26: the pitch is the first thing under the menu, the three tools come right after it, and the
+   rest of the introduction follows them (from the outside review: banner, cards and two menu rows stood
+   between a visitor and this message). */
+.hero-text .eyebrow{margin-top:0;}
+.hero-pitch{font-weight:800;line-height:1.45;margin:6px 0 0;}
+.hero-more{margin-top:24px;}
+.hero-more p:first-child{margin-top:0;}
 .hero-guide{margin:16px 0 0;}
 .hero-guide a{color:#023e6e;font-weight:800;font-size:19px;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;}
 .hero-guide a:hover{color:#0077b6;}
@@ -126,6 +133,15 @@
 
 .sa-still{font-family:Pacifico,cursive;color:#FFD300;text-shadow:0 2px 8px rgba(255,211,0,.30);}
 .sa-afloat{font-family:Pacifico,cursive;color:#6DCFFF;text-shadow:0 2px 8px rgba(109,207,255,.28);}
+/* ── Shorter banner (Mark 2026-12-26, from the site audit: the banner, the cards and the menu filled the first
+   screen before the headline). On computers the banner is held to about a fifth of the window's width in
+   height (190px on a 980px page, where it was 267px; never over 300px, where a 1536px window had 425px).
+   The whole picture stays: it is scaled, not cropped, and the space beside it carries the picture's own
+   sky and sea colours. Phones keep their own rule in css/styles.css. ── */
+@media (min-width:769px){
+  .banner-header{background:linear-gradient(180deg,#547dbe 0%,#6ca6cc 42%,#1f5f8f 68%,#054077 100%);}
+  .banner-image{height:clamp(150px,19.4vw,300px);object-fit:contain;object-position:center;}
+}
 </style>
 </head>
 <body>
@@ -139,6 +155,10 @@
 <div class="hero-text reveal">
 <p class="eyebrow"><i class="fa-solid fa-compass"></i> Planificación de cruceros con personalidad</p>
 <h1><span>Navega más inteligente. </span><span>Ríe más.</span></h1>
+<p class="hero-pitch">Encuentra el crucero, el camarote y el precio correctos — con herramientas gratuitas y el consejo personal de un crucerista con experiencia. Recomendaciones honestas, sin presión y sin costo para ti.</p>
+</div>
+<div id="sa-quick-cards"></div>
+<div class="hero-text hero-more reveal">
 <p><img src="/assets/images/still-afloat-text.png" alt="Still Afloat" class="brand-img"> es la planificación de cruceros con sentido común y el espíritu de una conga: historias de barcos, la realidad de los días en puerto, lecciones sobre ofertas de casino, equipo en el mar y consejos prácticos de alguien que ha vivido en el agua.</p>
 <p class="hero-guide"><a href="/es/guides/do-i-need-a-travel-agent-to-book-a-cruise.html">¿Necesito un agente de viajes para reservar un crucero? →</a></p>
 </div>
@@ -375,7 +395,7 @@
 </main>
 <footer><p>© 2026 Still Afloat LLC — Navega más inteligente. Ríe más. <img src="/assets/images/stay-afloat-text.png" alt="Stay Afloat" class="brand-img-sm"></p></footer>
 
-<script src="/components/navbar.js?v=20261227-forecast"></script>
+<script src="/components/navbar.js?v=20261228-commentary"></script>
 <script src="/js/app.js"></script>
 <script src="/js/news.js"></script>
 <script src="/js/weather.js"></script>

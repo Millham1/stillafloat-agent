@@ -298,6 +298,17 @@ describe("feed card", () => {
     assert.match(cardTeaser({ ...gist("b", 0), travelerImpact: "" }, "en"), /^TAKE-b/);
     assert.match(cardTeaser({ ...gist("c", 0), travelerImpact: "", editorialReasoning: "" }, "en"), /^GIST-c/);
   });
+  it("a card whose paragraph is the passenger impact carries the story page's own label; a fallback card carries none", () => {
+    const withImpact = gist("m1", 0);
+    const noImpact = { ...gist("m2", 1), travelerImpact: "" } as NewsStory;
+    const html = feedPageHtml([withImpact, noImpact], "en");
+    const cards = html.split('<article class="story').slice(1);
+    assert.equal(cards.length, 2);
+    assert.match(cards[0]!, /<p class="means-label">💡 What This Means For You<\/p>\n<p>IMPACT-m1/);
+    assert.doesNotMatch(cards[1]!, /means-label/);
+    assert.match(html, /<p class="feed-signature">💡 What This Means For You is on every story/);
+    assert.match(feedPageHtml([withImpact], "es"), /<p class="feed-signature">💡 Lo que esto significa para ti está en cada historia/);
+  });
   it("the Spanish card uses the Spanish field", () => {
     const s = { ...gist("d", 0), travelerImpact_es: "IMPACTO-d: Si tienes reserva, llama a la naviera." } as NewsStory;
     assert.match(cardTeaser(s, "es"), /^IMPACTO-d/);

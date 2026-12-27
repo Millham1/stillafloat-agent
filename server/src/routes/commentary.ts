@@ -7,6 +7,8 @@ import { transcribe } from "../lib/transcriber";
 import { PATHS, readJson, writeJson } from "../lib/persistence";
 import { KEEP_NAMES_RULE, HEADLINE_SYSTEM, headlineRequest, headlineFromReply, namesLostInSpanish } from "../lib/spanish-names";
 import { publishedCopyOf } from "../lib/commentary-publish";
+import { cleanTags, oneSpelling } from "../lib/commentary-tags";
+import { commentaryPagesStatus, refreshCommentaryPages, slugForNew, slugsOf } from "../lib/prerender-commentary";
 import {
   loadCommentaryDraft,
   saveCommentaryDraft,
@@ -26,6 +28,10 @@ export interface CommentaryPost {
   body_en: string;
   body_es: string;
   tags: string[];
+  /** The same tags in Spanish, shown on the Spanish pages (2026-12-26: they showed the English ones). */
+  tags_es?: string[];
+  /** The piece's page address, /commentary/<slug>.html — frozen at publish so a title edit never moves it. */
+  slug?: string;
   status: "published" | "unpublished";
   published_at: string;
   updated_at: string;
@@ -61,12 +67,23 @@ async function addPublishedPost(post: CommentaryPost): Promise<{ post: Commentar
       logger.warn({ id: existing.id, title: existing.title }, "commentary: this piece is already published — the second copy was not stored");
       return { post: existing, duplicate: true };
     }
+    // one spelling per tag across the site, and an address that is this piece's alone (lib/prerender-commentary.ts)
+    post.tags = oneSpelling(post.tags, store.posts.map((p) => p.tags));
+    if (post.tags_es) post.tags_es = oneSpelling(post.tags_es, store.posts.map((p) => p.tags_es));
+    post.slug = slugForNew(store.posts, post);
     store.posts.unshift(post);
     await saveStore(store);
+    refreshCommentaryPages();
     return { post, duplicate: false };
   });
   publishQueue = run.catch(() => undefined);
   return run;
+}
+
+/** A piece as the public reads it: with the address of its page (computed for pieces published before 2026-12-26). */
+function withSlug(post: CommentaryPost, slugs: Map<string, string>): CommentaryPost {
+  const slug = slugs.get(post.id);
+  return slug ? { ...post, slug } : post;
 }
 let draftPublishInFlight: Promise<{ post: CommentaryPost; duplicate: boolean }> | null = null;
 
@@ -104,13 +121,13 @@ router.get("/commentary", async (req: Request, res: Response) => {
         // publish): a link to it that is already out in the world opens the published copy, never "Post not found".
         const live = publishedCopyOf(store.posts, post);
         if (live) {
-          res.json({ success: true, post: live });
+          res.json({ success: true, post: withSlug(live, slugsOf(store.posts)) });
           return;
         }
         res.status(404).json({ success: false, error: "Post not found" });
         return;
       }
-      res.json({ success: true, post });
+      res.json({ success: true, post: withSlug(post, slugsOf(store.posts)) });
       return;
     }
 
@@ -126,7 +143,18 @@ router.get("/commentary", async (req: Request, res: Response) => {
       posts = posts.filter((p) => p.status === statusFilter);
     }
 
-    res.json({ success: true, count: posts.length, posts });
+    const slugs = slugsOf(store.posts);
+    res.json({ success: true, count: posts.length, posts: posts.map((p) => withSlug(p, slugs)) });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+// GET /api/commentary/pages — the pages the published pieces should have against the pages on disk.
+// Public: it names nothing the sitemap does not. Read by the release gate (commentary.pieces-have-pages).
+router.get("/commentary/pages", async (_req: Request, res: Response) => {
+  try {
+    res.json({ success: true, ...(await commentaryPagesStatus()) });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }
@@ -179,6 +207,33 @@ async function translateTitle(title: string, bodyHtml: string, attempt = 0, must
   }
 }
 
+// The tags, in Spanish, for the Spanish pages. One short request; a failure leaves the piece without Spanish
+// tags (the Spanish page then shows none) and never holds up the publish.
+async function translateTags(tags: string[]): Promise<string[]> {
+  const list = cleanTags(tags);
+  if (!anthropicConfigured() || !list.length) return [];
+  try {
+    const reply = await llmText({
+      job: "commentary.translate",
+      system:
+        "You translate short topic labels for a cruise advice site from English to Latin American Spanish (es-419). Answer with the labels only, one per line, in the same order, the same number of lines as you were given, capitalised like a Spanish headline label (first word and proper names). No numbering, no quotes, no notes. " +
+        KEEP_NAMES_RULE,
+      user: list.join("\n"),
+      cheap: true,
+      maxTokens: 300,
+    });
+    const out = cleanTags(reply.split("\n").map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["“”']+|["“”']+$/g, "")));
+    if (out.length !== list.length) {
+      logger.error({ tags: list, reply }, "commentary: the Spanish tags came back as a different number of labels — none stored");
+      return [];
+    }
+    return out;
+  } catch (err) {
+    logger.error({ err }, "commentary: tag translation failed — the Spanish page will show no tags");
+    return [];
+  }
+}
+
 /** After a publish, shout if the Spanish twin is missing (ES is first-class, Mark). */
 async function warnIfEsMissing(post: { id: string; title: string; body_en: string; body_es?: string; title_es?: string }): Promise<boolean> {
   const missing = Boolean(post.body_en?.trim()) && !(post.body_es || "").trim();
@@ -219,6 +274,7 @@ router.post("/commentary", async (req: Request, res: Response) => {
       ? String(body_es)
       : await autoTranslate(String(body_en));
     const resolvedTitleEs = stripHtml(await translateTitle(stripHtml(String(title)), String(body_en)));
+    const tagsEs = await translateTags(cleanTags(tags));
     const now = new Date().toISOString();
     const post: CommentaryPost = {
       id: crypto.randomUUID(),
@@ -226,7 +282,8 @@ router.post("/commentary", async (req: Request, res: Response) => {
       ...(resolvedTitleEs ? { title_es: resolvedTitleEs } : {}),
       body_en: String(body_en),
       body_es: resolvedBodyEs,
-      tags: Array.isArray(tags) ? tags.map(String) : [],
+      tags: cleanTags(tags),
+      ...(tagsEs.length ? { tags_es: tagsEs } : {}),
       status: "published",
       published_at: now,
       updated_at: now,
@@ -254,20 +311,29 @@ router.patch("/commentary/:id", async (req: Request, res: Response) => {
       return;
     }
     const post = store.posts[idx]!;
-    const { title, title_es, body_en, body_es, tags, status, videoUrl, imageUrl } = req.body as Partial<CommentaryPost>;
+    const { title, title_es, body_en, body_es, tags, tags_es, status, videoUrl, imageUrl } = req.body as Partial<CommentaryPost>;
+    // The address of a piece never moves: the first time a published piece is edited (a new title, or taken
+    // down to come back later), the address it has today is written down, and it keeps that one from then on.
+    if (!post.slug && post.status === "published") {
+      const today = slugsOf(store.posts).get(post.id);
+      if (today) post.slug = today;
+    }
     if (title !== undefined) post.title = stripHtml(String(title));
     // title_es was the one field PATCH could not set (found 2026-09-06 when the ES twin
     // had to be written by hand); the site routes Spanish readers by it, so it must be editable.
     if (title_es !== undefined) post.title_es = stripHtml(String(title_es));
     if (body_en !== undefined) post.body_en = String(body_en);
     if (body_es !== undefined) post.body_es = String(body_es);
-    if (tags !== undefined) post.tags = Array.isArray(tags) ? tags.map(String) : [];
+    const others = store.posts.filter((p) => p.id !== post.id);
+    if (tags !== undefined) post.tags = oneSpelling(tags, others.map((p) => p.tags));
+    if (tags_es !== undefined) post.tags_es = oneSpelling(tags_es, others.map((p) => p.tags_es));
     if (status !== undefined) post.status = status as "published" | "unpublished";
     if (videoUrl !== undefined) post.videoUrl = videoUrl ? String(videoUrl) : undefined;
     if (imageUrl !== undefined) post.imageUrl = imageUrl ? String(imageUrl) : undefined;
     post.updated_at = new Date().toISOString();
     await saveStore(store);
-    res.json({ success: true, post });
+    refreshCommentaryPages();
+    res.json({ success: true, post: withSlug(post, slugsOf(store.posts)) });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }
@@ -288,6 +354,7 @@ router.delete("/commentary/:id", async (req: Request, res: Response) => {
       return;
     }
     await saveStore(store);
+    refreshCommentaryPages();
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
@@ -499,11 +566,13 @@ router.post("/commentary/publish-draft", async (req: Request, res: Response) => 
         ...(draftTitleEs ? { title_es: draftTitleEs } : {}),
         body_en: draft.draftHtml,
         body_es: await autoTranslate(draft.draftHtml),
-        tags: draft.tags,
+        tags: cleanTags(draft.tags),
         status: "published",
         published_at: now,
         updated_at: now,
       };
+      const draftTagsEs = await translateTags(post.tags);
+      if (draftTagsEs.length) post.tags_es = draftTagsEs;
       const added = await addPublishedPost(post);
       if (!added.duplicate) await warnIfEsMissing(post);
       draft.status = "published";
