@@ -21,6 +21,55 @@ const STATUS: Record<string, string> = { new: "Waiting on you", contacted: "You 
 const STEPS = ["new", "contacted", "quoted", "booked", "closed"] as const;
 const OPEN = ["new", "contacted", "quoted"];
 
+// How far people get in the two planning tools (Mark 2026-12-26, site review item 7): read from the site's own records, no outside
+// tracking service. The Cruise Genie's first two numbers come from marks the page leaves (no person in them); the rest are interview
+// files and leads. The Room Concierge keeps a record only once someone has answered its questions, so it has no "started" number.
+type Counts = {
+  days: number;
+  genie: { since: string; counting: boolean; started: number | null; matched: number | null; emailed: number | null; reached: number | null };
+  concierge: { since: string; answered: number | null; shownRooms: number | null; reached: number | null };
+};
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+
+function ToolCounts() {
+  const [c, setC] = useState<Counts | null>(null);
+  useEffect(() => { api<Counts>("/genie/counts").then(setC).catch(() => setC(null)); }, []);
+  if (!c) return null;
+  const cell = (n: number | null, label: string) => (
+    <div className="min-w-[8.5rem]">
+      <div className="text-2xl font-bold">{n === null ? "not yet" : n.toLocaleString("en-US")}</div>
+      <div className="text-base text-muted-foreground">{label}</div>
+    </div>
+  );
+  // The Genie's numbers all start the day the page began leaving marks, until that day is more than 30 days back.
+  const genieShort = Date.parse(c.genie.since) - Date.parse(c.concierge.since) > 86_400_000;
+  return (
+    <Card className="p-4" data-testid="tool-counts">
+      <h2 className="text-lg font-semibold">How far people get</h2>
+      <div className="mt-3 grid gap-4 lg:grid-cols-2">
+        <div>
+          <p className="text-base font-semibold">Cruise Genie, {!c.genie.counting ? `last ${c.days} days` : genieShort ? `since ${dayOf(c.genie.since)}, when counting began` : `last ${c.days} days`}</p>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-3">
+            {cell(c.genie.started, "people started")}
+            {cell(c.genie.matched, "saw their ship match")}
+            {cell(c.genie.emailed, "gave their email")}
+            {cell(c.genie.reached, "sent their file to you")}
+          </div>
+          {!c.genie.counting && <p className="mt-2 text-base text-muted-foreground">The first two numbers begin with the next visitor who presses Start.</p>}
+        </div>
+        <div>
+          <p className="text-base font-semibold">Room Concierge, last {c.days} days</p>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-3">
+            {cell(c.concierge.answered, "people answered the questions")}
+            {cell(c.concierge.shownRooms, "were shown rooms")}
+            {cell(c.concierge.reached, "sent their picks to you")}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export default function Leads() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -72,6 +121,7 @@ export default function Leads() {
           {leads !== null && ` ${waiting} ${waiting === 1 ? "person is" : "people are"} waiting on you.`}
         </p>
       </div>
+      <ToolCounts />
       {gone && <p className="text-base font-medium text-muted-foreground" role="status" data-testid="lead-deleted">{gone}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Card className="p-3">
