@@ -79,6 +79,8 @@ type Story = {
   articlePublishedAt?: string | null;
   stillNewsBecause?: string | null;
   recentCoverage?: string | null;
+  // From the news agent: the house AI's second look, set only when it leans pass. A note, never a block.
+  secondLook?: string | null;
 };
 
 /** A date in Eastern time, with the hour when there is one. */
@@ -99,6 +101,9 @@ function StoryDates({ story }: { story: Story }) {
       {story.stillNewsBecause && <p><b>Still news because:</b> {story.stillNewsBecause}</p>}
       {story.recentCoverage && (
         <p className="rounded border-l-4 border-l-blue-500 bg-muted/60 px-3 py-2" data-testid="recent-coverage">{story.recentCoverage}</p>
+      )}
+      {story.secondLook && (
+        <p className="rounded border-l-4 border-l-purple-600 bg-muted/60 px-3 py-2" data-testid="second-look">{story.secondLook}</p>
       )}
     </div>
   );
