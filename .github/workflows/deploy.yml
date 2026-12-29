@@ -102,6 +102,9 @@ jobs:
             cp server/public/news.html /tmp/saf-prerender-keep/ 2>/dev/null || true
             cp server/public/es/news.html /tmp/saf-prerender-keep/es/ 2>/dev/null || true
             git reset --hard origin/main
+            # The nightly backup's copy tools (infra/backup/). A failure here must not stop the site's deploy:
+            # the backup job then reports it cannot run, and Mark is told.
+            bash infra/backup/install-pg.sh || echo "WARNING: the Postgres copy tools could not be installed"
             [ -f server/public/news.html ] || cp /tmp/saf-prerender-keep/news.html server/public/ 2>/dev/null || true
             [ -f server/public/es/news.html ] || cp /tmp/saf-prerender-keep/es/news.html server/public/es/ 2>/dev/null || true
             export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -174,6 +177,9 @@ jobs:
             cp server/public/news.html /tmp/saf-prerender-keep/ 2>/dev/null || true
             cp server/public/es/news.html /tmp/saf-prerender-keep/es/ 2>/dev/null || true
             git reset --hard origin/dev
+            # The nightly backup's copy tools (infra/backup/). A failure here must not stop the site's deploy:
+            # the backup job then reports it cannot run, and Mark is told.
+            bash infra/backup/install-pg.sh || echo "WARNING: the Postgres copy tools could not be installed"
             [ -f server/public/news.html ] || cp /tmp/saf-prerender-keep/news.html server/public/ 2>/dev/null || true
             [ -f server/public/es/news.html ] || cp /tmp/saf-prerender-keep/es/news.html server/public/es/ 2>/dev/null || true
             export CI=true  # non-interactive: auto-confirm pnpm's modules purge over SSH (no TTY)
