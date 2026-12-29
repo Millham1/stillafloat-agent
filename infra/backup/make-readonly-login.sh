@@ -1,34 +1,24 @@
 #!/usr/bin/env bash
-# Create (or re-key) the backup's read-only database login and put its connection string in the box's shared.env.
+# The backup's read-only database login. No administrator password is needed on any box, and the login's own
+# password is generated on the box, written only into shared.env and never shown: the database is given just its
+# SCRAM verifier (the one-way form it would store anyway).
 #
-# Reads ONE line on stdin: an administrator connection string (postgresql://postgres.<ref>:<password>@<pooler>:5432/postgres).
-# It is used once and never written anywhere. The new login's password is generated here, on the box, and is never
-# shown: it exists only inside shared.env. Run on the box itself:  make-readonly-login.sh < (the string)
+#   make-readonly-login.sh prepare <pooler-host> <project-ref> [port]
+#       writes BACKUP_DATABASE_URL into shared.env and prints the SQL an administrator runs once (Supabase SQL
+#       editor or connector). Running it again re-keys the login.
+#   make-readonly-login.sh check
+#       connects with the saved setting and says whether the login works and can only read.
 set -euo pipefail
 umask 077
 shared="${SHARED_ENV_PATH:-/opt/stillafloat/shared.env}"
 psql=/usr/lib/postgresql/17/bin/psql
-[ -x "$psql" ] || { echo "install the Postgres tools first (infra/backup/install-pg.sh)"; exit 1; }
-IFS= read -r admin
-[ -n "$admin" ] || { echo "nothing was given"; exit 1; }
 
-# split the address into the variables psql reads, so no password is ever on a command line
-eval "$(ADMIN_URL="$admin" python3 - <<'PY'
-import os, shlex
-from urllib.parse import urlsplit, unquote
-u = urlsplit(os.environ["ADMIN_URL"])
-if u.scheme not in ("postgres", "postgresql") or not (u.hostname and u.username and u.password):
-    raise SystemExit("echo 'that is not a complete postgres:// connection string' >&2; exit 1")
-for k, v in {"PGHOST": u.hostname, "PGPORT": str(u.port or 5432), "PGUSER": unquote(u.username),
-             "PGPASSWORD": unquote(u.password), "PGDATABASE": u.path.lstrip("/") or "postgres", "PGSSLMODE": "require"}.items():
-    print(f"export {k}={shlex.quote(v)}")
-PY
-)"
-
-new=$(openssl rand -hex 24)
-# The database is given only the password's SCRAM verifier (what it would store anyway), never the password,
-# so the password cannot turn up in a statement log.
-verifier=$(NEW="$new" python3 - <<'PY'
+case "${1:-}" in
+  prepare)
+    host="${2:?pooler host}"; project="${3:?project ref}"; port="${4:-5432}"
+    [[ "$host" =~ ^[a-z0-9.-]+$ && "$project" =~ ^[a-z0-9]+$ && "$port" =~ ^[0-9]+$ ]] || { echo "that does not look like a pooler host, project ref and port" >&2; exit 1; }
+    new=$(openssl rand -hex 24)
+    verifier=$(NEW="$new" python3 - <<'PY'
 import base64, hashlib, hmac, os
 salt = os.urandom(16)
 salted = hashlib.pbkdf2_hmac("sha256", os.environ["NEW"].encode(), salt, 4096)
@@ -37,8 +27,13 @@ b64 = lambda b: base64.b64encode(b).decode()
 print(f"SCRAM-SHA-256$4096:{b64(salt)}${b64(hashlib.sha256(key(b'Client Key')).digest())}:{b64(key(b'Server Key'))}")
 PY
 )
-# fed on stdin, not as an argument, so it is not visible in the process list
-"$psql" -X -q -v ON_ERROR_STOP=1 >/dev/null <<SQL
+    touch "$shared"
+    cp -p "$shared" "$shared.bak-$(date -u +%Y%m%d%H%M%S)-backup"
+    # Supabase's pooler names a login "<role>.<project>"
+    { grep -v '^BACKUP_DATABASE_URL=' "$shared" || true; echo "BACKUP_DATABASE_URL=postgresql://saf_backup.$project:$new@$host:$port/postgres"; } > "$shared.tmp"
+    mv "$shared.tmp" "$shared"
+    chmod 600 "$shared"
+    cat <<SQL
 DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'saf_backup') THEN CREATE ROLE saf_backup LOGIN BYPASSRLS; END IF;
 END \$\$;
@@ -46,23 +41,24 @@ ALTER ROLE saf_backup WITH LOGIN BYPASSRLS PASSWORD '$verifier';
 ALTER ROLE saf_backup SET default_transaction_read_only = on;
 GRANT pg_read_all_data TO saf_backup;
 SQL
-
-# Supabase's pooler names a login "<role>.<project>"
-project="${PGUSER#*.}"
-login=saf_backup; [ "$project" != "$PGUSER" ] && login="saf_backup.$project"
-url="postgresql://$login:$new@$PGHOST:$PGPORT/$PGDATABASE"
-
-# the pooler can take a few seconds to learn a new login
-ok=""
-for _ in 1 2 3 4 5 6; do
-  if PGUSER="$login" PGPASSWORD="$new" "$psql" -X -q -A -t -c 'select 1' >/dev/null 2>&1; then ok=1; break; fi
-  sleep 10
-done
-[ -n "$ok" ] || { echo "the new login was created but cannot connect; shared.env was not changed"; exit 1; }
-
-touch "$shared"
-cp -p "$shared" "$shared.bak-$(date -u +%Y%m%d%H%M%S)-backup"
-{ grep -v '^BACKUP_DATABASE_URL=' "$shared" || true; echo "BACKUP_DATABASE_URL=$url"; } > "$shared.tmp"
-mv "$shared.tmp" "$shared"
-chmod 600 "$shared"
-echo "read-only backup login is in place and connects (setting length ${#url})"
+    ;;
+  check)
+    [ -x "$psql" ] || { echo "install the Postgres tools first (infra/backup/install-pg.sh)"; exit 1; }
+    url=$(grep '^BACKUP_DATABASE_URL=' "$shared" | tail -1 | cut -d= -f2-) || true
+    [ -n "$url" ] || { echo "no BACKUP_DATABASE_URL in shared.env"; exit 1; }
+    # split into the variables psql reads, so the password is never on a command line
+    eval "$(URL="$url" python3 - <<'PY'
+import os, shlex
+from urllib.parse import urlsplit
+u = urlsplit(os.environ["URL"])
+for k, v in {"PGHOST": u.hostname, "PGPORT": str(u.port), "PGUSER": u.username, "PGPASSWORD": u.password,
+             "PGDATABASE": u.path.lstrip("/"), "PGSSLMODE": "require"}.items():
+    print(f"export {k}={shlex.quote(v)}")
+PY
+)"
+    "$psql" -X -q -A -t -v ON_ERROR_STOP=1 -c "select 'login works; read-only: ' || current_setting('default_transaction_read_only') || '; public tables: ' || (select count(*) from pg_tables where schemaname='public') || '; sign-in records readable: ' || (select count(*) >= 0 from auth.users)::text"
+    ;;
+  *)
+    sed -n 2,11p "$0"; exit 2
+    ;;
+esac
