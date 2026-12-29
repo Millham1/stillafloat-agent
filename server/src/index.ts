@@ -23,6 +23,7 @@ import { startShipTracker } from "./lib/ship-tracker";
 import { runWatchSweep } from "./lib/wms-alerts";
 import { sendPendingReminders, archiveStaleUnconfirmed, purgeBounced } from "./lib/subscriber-hygiene";
 import { checkPushHealth } from "./lib/push-health";
+import { backupDue, runBackup, warnOfProblems } from "./lib/backup";
 import { registerJob, runJob, loadJobHealth } from "./lib/job-health";
 import { tick as groupJourneyTick } from "./lib/group-journey-run";
 import { journeyDeps } from "./lib/group-journey-wire";
@@ -75,6 +76,7 @@ app.listen(port, "0.0.0.0", () => {
   registerJob("scheduleLiveAisCredits", { every: "on boot + every 4h", everyMs: 4 * 3_600_000, disabled: !liveAisEnabled(), disabledWhy: liveAisEnabled() ? undefined : "no LIVEAIS_API_KEY on this box" });
   registerJob("scheduleSubscriberHygiene", { every: "daily at SUBSCRIBER_HYGIENE_HOUR (polled every 5 min)", everyMs: 24 * 3_600_000, disabled: Boolean(off("DISABLE_SUBSCRIBER_HYGIENE")), disabledWhy: off("DISABLE_SUBSCRIBER_HYGIENE") });
   registerJob("scheduleGroupJourney", { every: "daily at GROUP_JOURNEY_HOUR (polled every 5 min)", everyMs: 24 * 3_600_000, disabled: Boolean(off("DISABLE_GROUP_JOURNEY")), disabledWhy: off("DISABLE_GROUP_JOURNEY") });
+  registerJob("scheduleNightlyBackup", { every: "daily at 2:30 AM in TIMEZONE (polled every 5 min)", everyMs: 24 * 3_600_000, disabled: Boolean(off("DISABLE_BACKUP")), disabledWhy: off("DISABLE_BACKUP") });
   registerJob("scheduleVisaRequirements", { every: "on boot + daily (the visa table is reviewed every 90 days)", everyMs: 24 * 3_600_000 });
   void loadJobHealth();
   // Editorial/news is owned entirely by the standalone news agent
@@ -183,7 +185,33 @@ app.listen(port, "0.0.0.0", () => {
   // Mark 2026-10-31: the visa requirements table, loaded from the Passport Index dataset and reviewed every 90 days. Runs on
   // every box (it emails nothing and reads one public file).
   scheduleVisaRequirements();
+  if (process.env["DISABLE_BACKUP"] === "1") {
+    logger.info("Nightly backup DISABLED (DISABLE_BACKUP=1)");
+  } else {
+    scheduleNightlyBackup();
+  }
 });
+
+// ── Nightly backup (Mark 2026-12-29: "Yes, build it") ─────────────────────────
+// An unpaid Supabase invoice paused both databases that morning and the only copies of the data lived
+// inside Supabase. lib/backup.ts copies the database and every stored file to this server each night;
+// the AI box at home collects its own copy from here (infra/backup/). The tick also tells Mark when a
+// copy is old, missing or out of room: a box that is failing quietly is the thing this must never be.
+function scheduleNightlyBackup() {
+  const tick = async () => {
+    if (await backupDue()) {
+      await runJob("scheduleNightlyBackup", async () => {
+        const s = await runBackup();
+        return { id: s.id, databaseBytes: s.dumpBytes, tables: Object.keys(s.counts).length, files: s.files.count, fileBytes: s.files.bytes };
+      }, { logFail: "Nightly backup failed" });
+    }
+    await warnOfProblems();
+  };
+  const safe = () => { tick().catch((err: unknown) => logger.error({ err }, "Backup tick failed")); };
+  setTimeout(safe, 2 * 60_000);
+  setInterval(safe, 5 * 60_000);
+  logger.info("Nightly backup scheduler active — 2:30 AM, checked every 5 minutes");
+}
 
 // ── Visa requirements table (Mark 2026-10-31: "load a table in the DB and set a job to review every 3 months") ──
 // lib/visa-requirements.ts: what a U.S. passport needs at every destination, from the Passport Index dataset on GitHub. The

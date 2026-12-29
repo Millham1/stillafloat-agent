@@ -3,6 +3,7 @@ import { HealthCheckResponse } from "@workspace/api-zod";
 import { subscriptionCount, getVapidPublicKey } from "../lib/push";
 import { requireToken } from "../lib/http-auth";
 import { jobHealthReport } from "../lib/job-health";
+import { backupReport } from "../lib/backup";
 import { getSupabase } from "../lib/persistence";
 import { countriesOf } from "../lib/entry-requirements";
 import { itineraryPorts } from "../lib/travel-advisories";
@@ -55,6 +56,19 @@ router.get("/healthz/jobs", requireToken, (_req: Request, res: Response) => {
   const report = jobHealthReport();
   res.set("Cache-Control", "no-store");
   res.status(report.ok ? 200 : 503).json({ success: true, ...report });
+});
+
+// ── Nightly backup ────────────────────────────────────────────────────────────
+// How old the newest copy is, what was in it, what the home AI box last collected and anything wrong
+// (lib/backup.ts). Token-gated; counts and times only, never a file name. 503 when anything is wrong.
+router.get("/healthz/backup", requireToken, async (_req: Request, res: Response) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const report = await backupReport();
+    res.status(report.problems.length ? 503 : 200).json({ success: true, ...report });
+  } catch (err) {
+    res.status(503).json({ success: false, error: err instanceof Error ? err.message : String(err) });
+  }
 });
 
 // ── The visa requirements table (Mark 2026-10-31) ─────────────────────────────
