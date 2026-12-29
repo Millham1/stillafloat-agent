@@ -19,8 +19,8 @@ has under 15 GB free, the AI box's drive reports failing, or more than half the 
 
 ## Setting up a box
 1. The deploy installs the Postgres 17 copy tools (`install-pg.sh`).
-2. `make-readonly-login.sh` creates the read-only login and writes `BACKUP_DATABASE_URL` into `shared.env`.
-   (Dev needs neither: its deploy already provides a connection.)
+2. `make-readonly-login.sh prepare <pooler-host> <project-ref>` writes `BACKUP_DATABASE_URL` into `shared.env`
+   and prints the SQL that creates the read-only login (run it once in Supabase). `... check` proves it.
 3. On the AI box: `sudo aibox/install.sh prod=root@<server>`, then add the printed key to the server's
    `/root/.ssh/authorized_keys` with `command="/root/saf-full/infra/backup/serve-aibox.sh",restrict`.
 4. On the live box only, set `BACKUP_SECOND_COPY=1` in `shared.env`.

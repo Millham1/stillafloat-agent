@@ -7,6 +7,8 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 [ $# -ge 1 ] || { echo "usage: $0 name=user@host [...]"; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
+# this box runs the local AI model: list services that could restart, never restart them during an install
+export NEEDRESTART_MODE=l
 
 bash "$here/../install-pg.sh" postgresql-17
 # this box only restores into throwaway databases: no standing Postgres service
@@ -22,7 +24,7 @@ sources=""
 for s in "$@"; do
   sources="$sources --source $s"
   host=${s#*=}; host=${host#*@}
-  ssh-keygen -F "$host" >/dev/null || ssh-keyscan -T 10 -t ed25519 "$host" >> /root/.ssh/known_hosts 2>/dev/null
+  ssh-keygen -F "$host" >/dev/null 2>&1 || ssh-keyscan -T 10 -t ed25519 "$host" >> /root/.ssh/known_hosts 2>/dev/null
 done
 
 cat > /etc/systemd/system/saf-backup-pull.service <<EOF
