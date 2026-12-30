@@ -95,11 +95,29 @@ def check_files(root, sample):
     return len(manifest), len(chosen), against_supabase, bad
 
 
+def check_settings(root, copy_id, expected):
+    """The server's sealed settings beside this copy: (ok, words). This box has no key that opens them, by design,
+    so the proof here is that the file arrived whole; opening it is proven on Mark's Mac (open-settings.mjs)."""
+    sealed = root / "settings" / f"{copy_id}.sealed"
+    if not sealed.is_file():
+        any_sealed = any((root / "settings").glob("*.sealed"))
+        return (not expected and not any_sealed), f"Settings: no sealed settings beside {copy_id}" + (" (this server seals none yet)" if not any_sealed else "")
+    try:
+        s = json.loads(sealed.read_text())
+        whole = s.get("v") == 1 and all(isinstance(s.get(k), str) and s[k] for k in ("alg", "keyId", "epk", "iv", "tag", "data"))
+    except (ValueError, OSError):
+        whole, s = False, {}
+    if not whole:
+        return False, f"Settings: the sealed file beside {copy_id} is damaged"
+    return True, f"Settings: sealed file beside {copy_id}, {sealed.stat().st_size} bytes, sealed to key {s['keyId']}; no key on this box opens it"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--from", dest="root", required=True)
     ap.add_argument("--id")
     ap.add_argument("--sample", type=int, default=40)
+    ap.add_argument("--expect-settings", action="store_true", help="fail when the copy has no sealed settings beside it")
     a = ap.parse_args()
     root = Path(a.root)
     copy_id = a.id or sorted(p.stem for p in (root / "db").glob("*.dump"))[-1]
@@ -125,7 +143,9 @@ def main():
     for e in errors[:15]:
         print(f"    {e[:200]}")
     print(f"Files: {total} in the copy; {checked} opened ({against_supabase} also against Supabase's checksum); {len(bad)} differ {bad[:5]}")
-    ok = not wrong and not bad and len(expected) > 0
+    settings_ok, settings_words = check_settings(root, copy_id, a.expect_settings)
+    print(settings_words)
+    ok = not wrong and not bad and len(expected) > 0 and settings_ok
     print("RESULT: PASS" if ok else "RESULT: FAIL")
     return 0 if ok else 1
 

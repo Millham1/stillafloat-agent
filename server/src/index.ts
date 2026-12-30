@@ -23,7 +23,7 @@ import { startShipTracker } from "./lib/ship-tracker";
 import { runWatchSweep } from "./lib/wms-alerts";
 import { sendPendingReminders, archiveStaleUnconfirmed, purgeBounced } from "./lib/subscriber-hygiene";
 import { checkPushHealth } from "./lib/push-health";
-import { backupDue, runBackup, warnOfProblems } from "./lib/backup";
+import { backupDue, runBackup, sealSettingsIfMissing, warnOfProblems } from "./lib/backup";
 import { registerJob, runJob, loadJobHealth } from "./lib/job-health";
 import { tick as groupJourneyTick } from "./lib/group-journey-run";
 import { journeyDeps } from "./lib/group-journey-wire";
@@ -205,9 +205,13 @@ function scheduleNightlyBackup() {
         return { id: s.id, databaseBytes: s.dumpBytes, tables: Object.keys(s.counts).length, files: s.files.count, fileBytes: s.files.bytes };
       }, { logFail: "Nightly backup failed" });
     }
+    // a copy taken before the sealing key was set up gets its sealed settings now, not tomorrow night
+    if (await sealSettingsIfMissing()) logger.info("Backup: sealed the server's settings beside the newest copy");
     await warnOfProblems();
   };
   const safe = () => { tick().catch((err: unknown) => logger.error({ err }, "Backup tick failed")); };
+  // right after a start (a deploy that first brings the sealing key, say), so the report is whole at once
+  setTimeout(() => { sealSettingsIfMissing().catch((err: unknown) => logger.error({ err }, "Backup: sealing the settings failed")); }, 5_000);
   setTimeout(safe, 2 * 60_000);
   setInterval(safe, 5 * 60_000);
   logger.info("Nightly backup scheduler active — 2:30 AM, checked every 5 minutes");
