@@ -60,7 +60,7 @@ const EMPTY: BackupStatus = {
 export const backupDir = () => process.env["BACKUP_DIR"] || "/var/backups/saf";
 const timeZone = () => process.env["TIMEZONE"] || "America/New_York";
 const pgBin = (tool: string) => path.join(process.env["BACKUP_PG_BIN"] || "/usr/lib/postgresql/17/bin", tool);
-// the read-only login Mark's setup creates; dev's deploy already provides DATABASE_URL
+// the read-only login infra/backup/make-readonly-login.sh creates; no deploy provides DATABASE_URL any more
 const databaseUrl = () => process.env["BACKUP_DATABASE_URL"] || process.env["DATABASE_URL"] || "";
 export const secondCopyExpected = () => process.env["BACKUP_SECOND_COPY"] === "1";
 
