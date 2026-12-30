@@ -146,7 +146,6 @@ jobs:
       - name: Deploy to Dev VPS
         uses: appleboy/ssh-action@v1.0.3
         env:
-          DEV_DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           USPS_CLIENT_ID: ${{ secrets.USPS_CLIENT_ID }}
           USPS_CLIENT_SECRET: ${{ secrets.USPS_CLIENT_SECRET }}
@@ -157,7 +156,7 @@ jobs:
           username: root
           key: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
           command_timeout: 20m
-          envs: DEV_DATABASE_URL,YOUTUBE_API_KEY,USPS_CLIENT_ID,USPS_CLIENT_SECRET,SMARTY_AUTH_ID,SMARTY_AUTH_TOKEN
+          envs: YOUTUBE_API_KEY,USPS_CLIENT_ID,USPS_CLIENT_SECRET,SMARTY_AUTH_ID,SMARTY_AUTH_TOKEN
           script: |
             set -e
             export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -226,8 +225,13 @@ jobs:
               case "$line" in ''|\#*) continue;; esac
               export "${line%%=*}=${line#*=}"
             done < "$SHARED"
-            # monorepo-specific overrides (DB from encrypted GitHub secret)
-            export DATABASE_URL="$DEV_DATABASE_URL"
+            # monorepo-specific overrides
+            # No main database login here (2026-12-30): nothing in the running site reads one (it talks to
+            # Supabase through its API keys, and the nightly backup has its own read-only login), the live
+            # deploy has never carried one, and the password this job used to inject from the
+            # DEV_DATABASE_URL secret was refused by Supabase. The empty value overwrites the old login that
+            # pm2 still remembers from earlier deploys; pm2 cannot drop a variable, only replace it.
+            export DATABASE_URL=""
             export PORT=5000
             export BASE_PATH=/
             # Dev ops-manager (saf-webhook) is gated + runs on :5001 (monorepo owns
@@ -243,7 +247,7 @@ jobs:
             # (applied dev-first, then prod) — NOT drizzle. The drizzle schema is
             # empty, so "db push --force" DROPPED every table on the dev DB and wiped
             # it. Removed — do NOT reinstate. See supabase/migrations/README.md.
-            # start/restart with the full env injected (CI always has DATABASE_URL now)
+            # start/restart with the full env injected
             # Atomic swap via symlink: nginx (dashboard + brief static files) and the
             # running app keep serving the previous build until the new one is
             # complete. The build directory KEEPS its name — the pino esbuild plugin
