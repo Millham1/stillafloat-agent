@@ -33,6 +33,11 @@ export default [
       t.atLeast(r.last.rows, 1000, "rows counted in the database copy");
       t.atLeast(r.last.files?.count, 100, "stored files in the copy");
       t.atLeast(r.freeGb, r.minFreeGb, "free disk on the server, GB");
+      // the settings and keys a rebuilt server needs, sealed to a key only Mark holds (Mark 2026-12-30)
+      t.ok(r.settingsExpected === true, "this box has no key set up to seal the server's settings into the backup (BACKUP_SEAL_PUBLIC_KEY)");
+      t.ok(r.last.settings && typeof r.last.settings === "object", `the newest backup does not hold the server's sealed settings${r.last.settingsError ? ` (${r.last.settingsError})` : ""}`);
+      t.atLeast(r.last.settings?.files, 5, "settings files sealed into the copy");
+      t.ok(/^[0-9a-f]{16}$/.test(String(r.last.settings?.keyId)), "the sealed settings do not say which key sealed them");
       // the live box must keep its second copy switched on; a day is allowed for the very first one
       if (t.mode === "prod") t.ok(r.secondCopy?.expected === true, "the live box is not expecting the second copy on the AI box (BACKUP_SECOND_COPY)");
       if (r.secondCopy?.expected && r.firstOkAt && t.now() - Date.parse(r.firstOkAt) > MAX_AGE_HOURS * 3_600_000) {
@@ -41,6 +46,7 @@ export default [
       t.observe("backup report keys", keysOf(r));
       t.observe("tables in the database copy", r.last.tables, "min");
       t.observe("stored files in the copy", r.last.files.count, "info");
+      t.observe("settings files sealed into the copy", r.last.settings.files, "min");
       t.observe("database copy megabytes", Math.round(r.last.dumpBytes / 1e6), "info");
     },
   },

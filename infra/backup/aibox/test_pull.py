@@ -6,7 +6,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-from pull import aside_to_remove, copies_to_remove, newest_complete
+from pull import aside_to_remove, copies_to_remove, newest_complete, stale_sealed
 
 
 def nightly(start, n):
@@ -37,6 +37,20 @@ class Retention(unittest.TestCase):
             self.assertEqual(newest_complete(db), "20261229T073000Z")
             self.assertTrue((db / "20261230T073000Z.damaged").exists())
 
+
+    def test_sealed_settings_go_with_their_copy_and_the_newest_two_always_stay(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "db").mkdir()
+            (root / "settings").mkdir()
+            for i in ("20261101T073000Z", "20261201T073000Z", "20261229T073000Z", "20261230T073000Z"):
+                (root / "settings" / f"{i}.sealed").write_text("{}")
+            (root / "db" / "20261201T073000Z.dump").write_text("x")
+            # the November copy is gone from this box, so its settings go; December 1 is kept with its copy;
+            # the newest two stay even though their database copies are not here yet
+            self.assertEqual([p.name for p in stale_sealed(root)], ["20261101T073000Z.sealed"])
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(stale_sealed(Path(d)), [], "a server that seals nothing leaves nothing to tidy")
 
 if __name__ == "__main__":
     unittest.main()

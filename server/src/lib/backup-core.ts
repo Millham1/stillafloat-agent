@@ -137,6 +137,9 @@ export interface HealthInput {
   suspiciousFiles: boolean;
   /** When this box first tried — a box that has never succeeded is a fault only after a day. */
   firstTriedAt: string | null;
+  /** A sealing key is set up, yet the newest copy holds no sealed settings. */
+  settingsMissing?: boolean;
+  settingsError?: string | null;
 }
 
 export interface Problem { code: string; text: string }
@@ -167,6 +170,7 @@ export function assessHealth(i: HealthInput, now: number): Problem[] {
     if (i.secondCopy?.drive === "failing") out.push({ code: "home-drive", text: "The AI box reports that its disk drive is failing." });
   }
   if (i.freeGb != null && i.freeGb < MIN_FREE_GB) out.push({ code: "server-space", text: `The server has only ${Math.round(i.freeGb)} GB of disk free.` });
+  if (i.settingsMissing) out.push({ code: "settings-missing", text: `The newest backup does not hold the server's settings and keys.${i.settingsError ? ` Reason: ${i.settingsError}` : ""}` });
   if (i.suspiciousFiles) out.push({ code: "files-vanished", text: "More than half of the stored files disappeared from Supabase at once. The backup kept its copies; please check Supabase." });
   return out;
 }

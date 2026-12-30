@@ -6,6 +6,7 @@
 //   files/<bucket>/…  the current copy of every stored file
 //   files.json        what each file is, with its checksum
 //   aside/<date>/…    files that were replaced or deleted in Supabase, held 14 days
+//   settings/<id>.sealed  this server's settings and keys, sealed to a key only Mark holds (backup-seal.ts)
 //   status.json       the last run; second-copy.json  what the home AI box last collected
 // The AI box collects its own copy from here and keeps the long history (infra/backup/).
 //
@@ -14,9 +15,11 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readFile, writeFile, rename, readdir, rm, stat, statfs, chmod } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, readdir, rm, stat, statfs, chmod, lstat, readlink } from "node:fs/promises";
+import { hostname } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { readPublicKey, sealSettings, type SettingsFile } from "./backup-seal";
 import { logger } from "./logger";
 import { notifyMark } from "./notify";
 import {
@@ -50,6 +53,10 @@ export interface CopySummary {
   sha256: string;
   counts: Record<string, number>;
   files: { count: number; bytes: number };
+  /** The sealed settings beside this copy; null when this box has no sealing key. */
+  settings?: { files: number; bytes: number; keyId: string } | null;
+  /** Why the settings could not be sealed, when they could not. */
+  settingsError?: string;
 }
 
 const EMPTY: BackupStatus = {
@@ -63,6 +70,23 @@ const pgBin = (tool: string) => path.join(process.env["BACKUP_PG_BIN"] || "/usr/
 // the read-only login Mark's setup creates; dev's deploy already provides DATABASE_URL
 const databaseUrl = () => process.env["BACKUP_DATABASE_URL"] || process.env["DATABASE_URL"] || "";
 export const secondCopyExpected = () => process.env["BACKUP_SECOND_COPY"] === "1";
+// What a rebuilt server needs beside the database and the files: the shared keys, each service's own .env,
+// the web server, network, firewall and scheduler settings, the server's own ssh keys and certificates.
+// An entry is a file, a folder (taken whole) or a name with a * in it; one that is not on this box is skipped.
+const DEFAULT_SETTINGS_FILES = [
+  "/opt/stillafloat/shared.env", "/opt/stillafloat/yt_upload_token.json", "/opt/stillafloat/aibox-unlock.key",
+  "/opt/stillafloat/*.py", "/opt/stillafloat/*.sh",
+  "/root/saf-full/server/.env", "/root/stillafloat-newsagent/.env", "/opt/saf-ops-manager/.env", "/root/stillafloat-agent/.env",
+  "/root/.pm2/dump.pm2", "/root/.ssh",
+  "/etc/nginx/sites-available", "/etc/nginx/sites-enabled", "/etc/nginx/conf.d", "/etc/nginx/snippets",
+  "/etc/wireguard", "/etc/letsencrypt", "/etc/fail2ban/jail.local", "/etc/fail2ban/jail.d", "/etc/ufw/user.rules", "/etc/ufw/user6.rules",
+  "/etc/systemd/system/saf-*", "/etc/systemd/system/pm2-root.service",
+];
+const MAX_SETTINGS_FILE = 2_000_000;
+const MAX_SETTINGS_TOTAL = 25_000_000;
+const settingsFiles = () => (process.env["BACKUP_SETTINGS_FILES"] || DEFAULT_SETTINGS_FILES.join(":")).split(":").filter(Boolean);
+/** The public key the settings are sealed to (one line of base64 in shared.env); empty when not set up. */
+export const sealingKey = () => (process.env["BACKUP_SEAL_PUBLIC_KEY"] || "").trim();
 
 async function readJsonFile<T>(file: string, fallback: T): Promise<T> {
   try { return JSON.parse(await readFile(file, "utf8")) as T; } catch { return fallback; }
@@ -217,10 +241,71 @@ async function thin(dir: string, now: Date): Promise<void> {
   for (const id of copiesToRemove(ids, Number(process.env["BACKUP_KEEP_NIGHTLY"] || 14))) {
     await rm(path.join(db, `${id}.dump`), { force: true });
     await rm(path.join(db, `${id}.json`), { force: true });
+    await rm(path.join(dir, "settings", `${id}.sealed`), { force: true });
   }
   for (const n of names.filter((n) => n.endsWith(".partial"))) await rm(path.join(db, n), { force: true });
   const aside = path.join(dir, "aside");
   for (const f of asideToRemove(await readdir(aside).catch(() => [] as string[]), now, ASIDE_DAYS)) await rm(path.join(aside, f), { recursive: true, force: true });
+}
+
+const escapeRe = (s: string) => s.replace(/[.+?^$(){}|[\]\\]/g, "\\$&");
+
+/** Every settings file the entries name, each once, in a steady order. A link is kept as its target. */
+export async function collectSettings(entries: string[]): Promise<SettingsFile[]> {
+  const out = new Map<string, SettingsFile>();
+  const add = async (p: string, depth: number): Promise<void> => {
+    let st;
+    try {
+      st = await lstat(p);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw new Error(`the settings file ${p} could not be read`);
+    }
+    if (st.isSymbolicLink()) { out.set(p, { path: p, mode: 0, body: Buffer.alloc(0), link: await readlink(p) }); return; }
+    if (st.isDirectory()) {
+      if (depth >= 8) return;
+      for (const n of (await readdir(p)).sort()) await add(path.join(p, n), depth + 1);
+      return;
+    }
+    if (!st.isFile()) return;
+    if (st.size > MAX_SETTINGS_FILE) throw new Error(`the settings file ${p} is far larger than a settings file should be (${st.size} bytes)`);
+    out.set(p, { path: p, mode: st.mode & 0o777, body: await readFile(p) });
+  };
+  for (const e of entries) {
+    const name = path.basename(e);
+    if (!name.includes("*")) { await add(e, 0); continue; }
+    const match = new RegExp("^" + name.split("*").map(escapeRe).join(".*") + "$");
+    for (const n of (await readdir(path.dirname(e)).catch(() => [] as string[])).sort()) if (match.test(n)) await add(path.join(path.dirname(e), n), 1);
+  }
+  const files = [...out.values()];
+  const total = files.reduce((n, f) => n + f.body.length, 0);
+  if (total > MAX_SETTINGS_TOTAL) throw new Error(`the settings come to ${total} bytes, far more than settings should`);
+  return files;
+}
+
+/** Seal this box's settings beside copy `id`. Null when no sealing key is set up; throws when one is and nothing could be sealed. */
+export async function sealSettingsFor(dir: string, id: string, now: Date): Promise<NonNullable<CopySummary["settings"]> | null> {
+  const line = sealingKey();
+  if (!line) return null;
+  const key = readPublicKey(line);
+  const all = await collectSettings(settingsFiles());
+  const files = all.filter((f) => f.link === undefined);
+  if (!files.length) throw new Error("none of the server's settings files could be read");
+  const sealed = sealSettings(all, now.toISOString(), hostname(), key);
+  await mkdir(path.join(dir, "settings"), { recursive: true, mode: 0o700 });
+  await writeJsonFile(path.join(dir, "settings", `${id}.sealed`), sealed);
+  return { files: files.length, bytes: files.reduce((n, f) => n + f.body.length, 0), keyId: sealed.keyId };
+}
+
+/** The same, for the nightly run: a settings problem is recorded and told, and never costs the database copy. */
+async function sealOrExplain(dir: string, id: string, now: Date): Promise<Pick<CopySummary, "settings" | "settingsError">> {
+  try {
+    return { settings: await sealSettingsFor(dir, id, now) };
+  } catch (err) {
+    const reason = String((err as Error).message ?? err).slice(0, 200);
+    logger.error({ reason }, "backup: the server's settings could not be sealed");
+    return { settings: null, settingsError: reason };
+  }
 }
 
 /** One full copy. Throws with a plain reason when anything is missing from it. */
@@ -240,9 +325,11 @@ export async function takeBackup(now = new Date()): Promise<CopySummary> {
   await chmod(`${dump}.partial`, 0o600);
   await rename(`${dump}.partial`, dump);
   const { manifest, suspicious } = await copyFiles(dir, objects, now.toISOString().slice(0, 10));
+  const sealed = await sealOrExplain(dir, id, now);
   const summary: CopySummary = {
     id, takenAt: now.toISOString(), dumpBytes: (await stat(dump)).size, sha256: await sha256Of(dump), counts,
     files: { count: manifest.length, bytes: manifest.reduce((n, e) => n + e.size, 0) },
+    ...sealed,
   };
   await writeJsonFile(path.join(dir, "db", `${id}.json`), summary);
   const status = await readStatus();
@@ -258,6 +345,8 @@ export interface BackupReport {
   firstOkAt: string | null;
   last: (CopySummary & { ageHours: number; tables: number; rows: number }) | null;
   secondCopy: { expected: boolean; id: string | null; ageHours: number | null; freeGb: number | null; drive: string | null };
+  /** Is a sealing key set up on this box, so every copy should hold the sealed settings? */
+  settingsExpected: boolean;
   freeGb: number | null;
   minFreeGb: number;
   problems: Problem[];
@@ -276,11 +365,13 @@ export async function backupReport(now = Date.now()): Promise<BackupReport> {
     firstOkAt: status.firstOkAt,
     last: last ? { ...last, ageHours: age(last.id), tables: Object.keys(last.counts).length, rows: Object.values(last.counts).reduce((n, c) => n + c, 0) } : null,
     secondCopy: { expected: secondCopyExpected(), id: second?.id ?? null, ageHours: second ? age(second.id) : null, freeGb: second?.freeGb ?? null, drive: second?.drive ?? null },
+    settingsExpected: Boolean(sealingKey()),
     freeGb: free == null ? null : Math.round(free * 10) / 10,
     minFreeGb: MIN_FREE_GB,
     problems: assessHealth({
       firstOkAt: status.firstOkAt, lastOkId: last ? status.lastOkId : null, lastError: status.lastError, freeGb: free,
       secondCopyExpected: secondCopyExpected(), secondCopy: second, suspiciousFiles: status.suspiciousFiles, firstTriedAt: status.firstTriedAt,
+      settingsMissing: Boolean(sealingKey()) && Boolean(last) && !last?.settings, settingsError: last?.settingsError ?? null,
     }, now),
   };
 }
@@ -305,6 +396,27 @@ export async function warnOfProblems(now = new Date()): Promise<number> {
 }
 
 let running = false;
+
+/**
+ * A copy taken before the sealing key was set up (or before this code) has no sealed settings. The settings
+ * are this box's files as they are now, not part of the database snapshot, so they are sealed beside the
+ * newest copy as soon as the key is there instead of waiting for the next night. Returns true when it sealed.
+ */
+export async function sealSettingsIfMissing(now = new Date()): Promise<boolean> {
+  if (running || !sealingKey()) return false;
+  const dir = backupDir();
+  const id = (await readStatus()).lastOkId;
+  if (!id) return false;
+  const file = path.join(dir, "db", `${id}.json`);
+  const summary = await readJsonFile<CopySummary | null>(file, null);
+  if (!summary || summary.settings) return false;
+  const { settings, settingsError } = await sealOrExplain(dir, id, now);
+  if (!settings && settingsError === summary.settingsError) return false;   // the same trouble as before: nothing new to write
+  delete summary.settingsError;
+  Object.assign(summary, { settings }, settingsError ? { settingsError } : {});
+  await writeJsonFile(file, summary);
+  return Boolean(settings);
+}
 
 /** Is it time for a copy? (2:30 AM Eastern, caught up after a restart, retried hourly after a failure.) */
 export async function backupDue(now = new Date()): Promise<boolean> {

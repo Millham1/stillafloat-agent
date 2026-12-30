@@ -47,6 +47,13 @@ def aside_to_remove(folders, today, days=ASIDE_DAYS):
     return sorted(out)
 
 
+def stale_sealed(root):
+    """Sealed settings whose database copy this box no longer keeps (never the newest two, whatever they belong to)."""
+    kept = {p.stem for p in (root / "db").glob("*.dump")}
+    sealed = sorted((root / "settings").glob("*.sealed"))
+    return [p for p in sealed[:-2] if p.stem not in kept]
+
+
 def sha256_of(path):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -94,6 +101,9 @@ def pull(name, host, dest, key):
     today = date.today().isoformat()
     subprocess.run(base + ["--delete", "--backup", f"--backup-dir={root}/removed/{today}", f"{host}:files/", f"{root}/files/"], check=True)
     subprocess.run(base + [f"{host}:files.json", f"{host}:status.json", f"{root}/"], check=True)
+    # the server's settings and keys, sealed to a key this box does not have (server/src/lib/backup-seal.ts).
+    # Taken by filter from the top, so a server that seals nothing yet is not an error.
+    subprocess.run(base + ["--ignore-existing", "--include=/settings/", "--include=/settings/*.sealed", "--exclude=*", f"{host}:./", f"{root}/"], check=True)
 
     held = newest_complete(root / "db")
     if not held:
@@ -105,6 +115,8 @@ def pull(name, host, dest, key):
     for i in copies_to_remove(ids):
         (root / "db" / f"{i}.dump").unlink(missing_ok=True)
         (root / "db" / f"{i}.json").unlink(missing_ok=True)
+    for stale in stale_sealed(root):
+        stale.unlink(missing_ok=True)
     for f in aside_to_remove([p.name for p in (root / "removed").iterdir()], date.today()):
         shutil.rmtree(root / "removed" / f)
     print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%MZ} {name}: holds {held}, {free_gb:.0f} GB free")
