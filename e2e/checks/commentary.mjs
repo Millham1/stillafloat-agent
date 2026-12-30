@@ -416,7 +416,13 @@ export default [
       for (const p of hidden) t.ok(!pubIds.has(p.id), `post ${p.id} is unpublished but on the public list`);
       for (const p of hidden.slice(0, 2)) {
         const r = await t.get(`/api/commentary?id=${encodeURIComponent(p.id)}`);
-        t.ok(r.status === 404, `unpublished post ${p.id} can be read by a stranger: ${r.describe()}`);
+        // A copy taken down because the same piece is published under another id (the 2026-10-28 double
+        // publish, withdrawn 2026-12-26) forwards its old address to the published copy, so links already
+        // out in the world still open. That is the one answer besides "not found" a stranger may get: a post
+        // with a DIFFERENT id that is on the public list. The hidden post itself is never served.
+        const got = r.status === 200 && r.json && r.json.post ? r.json.post : null;
+        const forwarded = !!got && got.id !== p.id && got.status === "published" && pubIds.has(got.id);
+        t.ok(r.status === 404 || forwarded, `unpublished post ${p.id} can be read by a stranger: ${r.describe()}`);
       }
       // the approved draft is the piece on the site
       if (draft.status === "published") {
