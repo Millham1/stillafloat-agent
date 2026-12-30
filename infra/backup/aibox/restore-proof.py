@@ -104,7 +104,11 @@ def main():
     root = Path(a.root)
     copy_id = a.id or sorted(p.stem for p in (root / "db").glob("*.dump"))[-1]
     expected = json.loads((root / "db" / f"{copy_id}.json").read_text())["counts"]
-    work = Path(tempfile.mkdtemp(prefix="saf-restore-", dir="/var/tmp"))
+    # the throwaway database holds real rows while it lives, so it is built beside the copy, inside the
+    # encrypted compartment, never on the box's plain disk
+    scratch = root.parent / ".scratch"
+    scratch.mkdir(mode=0o711, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="saf-restore-", dir=scratch))
     try:
         got, errors, log = restore(root / "db" / f"{copy_id}.dump", work)
     finally:

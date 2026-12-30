@@ -24,6 +24,29 @@ has under 15 GB free, the AI box's drive reports failing, or more than half the 
 3. On the AI box: `sudo aibox/install.sh prod=root@<server>`, then add the printed key to the server's
    `/root/.ssh/authorized_keys` with `command="/root/saf-full/infra/backup/serve-aibox.sh",restrict`.
 4. On the live box only, set `BACKUP_SECOND_COPY=1` in `shared.env`.
+5. The encrypted compartment on the AI box: see the next section.
+
+## The encrypted compartment on the AI box
+The AI box is a laptop in a house. Its copy sits inside one encrypted file, `/srv/saf-backup.luks`, opened at
+`/srv/saf-backup` (`aibox/unlock.sh`). Stolen, the laptop holds a file nobody can open.
+
+- **The everyday key is on the live server, not on the laptop:** `/opt/stillafloat/aibox-unlock.key` (root
+  only, never in the backup folder). The laptop asks for it with a key that can do nothing else. The line
+  in the server's `/root/.ssh/authorized_keys` is
+  `command="/bin/cat /opt/stillafloat/aibox-unlock.key",restrict ssh-ed25519 AAAA… saf-backup-aibox-unlock`.
+  It is asked for only when the compartment has to be opened: after the laptop restarts. The key is piped
+  straight into `cryptsetup` and never written on the laptop.
+- **The recovery key** opens it too. It is with Mark (password manager) and in the Mac's secrets folder
+  (`~/.config/saf-secrets/aibox-backup-recovery.key`), never on the laptop or a server. It is what opens
+  the copy if the live server is gone: `cryptsetup open --key-file <that file> /srv/saf-backup.luks saf-backup`.
+- **If the laptop is lost or stolen:** remove BOTH `saf-backup-aibox` lines from the live server's
+  `authorized_keys` (`saf-ops-tools/aibox-cutoff.sh` on the Mac does it). From then on the compartment can
+  never be opened without the recovery key, and the laptop's collection key reads nothing. Until that is
+  done, someone who takes the disk apart could still ask the server for the key.
+- **First time:** allow the unlock key on the server, put a new random key in `aibox-unlock.key`, then on the
+  laptop `sudo /usr/local/lib/saf-backup/unlock.sh create < recovery-key` and let the next collection fill it.
+- The hourly collection opens the compartment itself if it is closed, and collects nothing if it cannot.
+  The restore proof builds its throwaway database inside the compartment (`/srv/saf-backup/.scratch`).
 
 `DISABLE_BACKUP=1` switches the job off.
 
