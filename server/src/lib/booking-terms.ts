@@ -461,7 +461,11 @@ function checkCategory(c: CabinCategoryLine, text: string, flat: string, groupDe
       for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) {
         if (eq(fare + row[i]! + row[j]!, total) && !pairs.some((p) => eq(p[0], row[i]!) && eq(p[1], row[j]!))) pairs.push([row[i]!, row[j]!]);
       }
-      return pairs;
+      // A guest who sails at a $0 fare pays the fees and the tax alone, so that guest's total is printed on the row too, and "$0 + that
+      // total" adds up as well as the real pair does (Mark's MSC Seashore quote, 2027-01-01: $0 child fare, $88 + $61.79 = $149.79).
+      // Two printed amounts win over a zero and their sum; a zero pair stands only when it is the one way the row adds up.
+      const printed = pairs.filter((p) => p[0] > 0 && p[1] > 0);
+      return printed.length ? printed : pairs;
     };
     // The total is the row figure the fare adds up to; prefer the model's when it works.
     const totals = [out.price_per_person, ...row].filter((t): t is number => t !== null && t > fare && inRow(t) && sums(t).length === 1);
@@ -477,7 +481,18 @@ function checkCategory(c: CabinCategoryLine, text: string, flat: string, groupDe
       // Extra-guest totals: the other figures on the row that are a fare plus the same fees.
       const extra = row.filter((p, i) => !eq(p, total) && row.indexOf(p) === i
         && row.some((f) => f > 0 && !eq(f, p) && (eq(f + ncf + tax, p) || (row.some((z) => z === 0) && eq(f + tax, p)))));
-      if (extra.length === 3) {
+      // The row prints its parts, then the totals: fares, fees, tax, then one total per kind of guest. When the three figures after the
+      // 1st/2nd guest's total are each a printed fare + a printed fee + the tax, they are the 3rd/4th adult, child and junior child
+      // totals, a $0 fare or a $0 fee included (a child at a $0 fare pays fees + tax; a junior child at $0 and $0 pays the tax alone).
+      const iNcf = row.findIndex((v) => eq(v, ncf));
+      const iTax = row.findIndex((v, k) => k > iNcf && eq(v, tax));
+      const iTotal = iTax < 0 ? -1 : row.findIndex((v, k) => k > iTax && eq(v, total));
+      const after = iTotal < 0 ? [] : row.slice(iTotal + 1);
+      const fares = row.slice(0, Math.max(iNcf, 0)), fees = iTax < 0 ? [] : row.slice(iNcf, iTax);
+      const adds = (p: number) => fares.some((f) => fees.some((n) => eq(f + n + tax, p)));
+      if (after.length === 3 && after.every(adds)) {
+        [out.price_third_fourth_adult, out.price_child, out.price_junior_child] = [after[0]!, after[1]!, after[2]!];
+      } else if (extra.length === 3) {
         [out.price_third_fourth_adult, out.price_child, out.price_junior_child] = [extra[0]!, extra[1]!, extra[2]!];
       }
     }
