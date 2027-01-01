@@ -858,13 +858,13 @@ export default [
     id: "editorial.newsletter-brief-queue-writes-refuse",
     basis: "code: server/src/routes/newsletter.ts — the newsletter generate/edit/send/notify, legacy send, brief run and the brief's resolve/approve/dismiss/close/keep buttons refuse a missing key and empty or unknown input, and do nothing to items that do not exist",
     title: "On dev, the newsletter generate/edit/send/notify, legacy send, brief run, and the brief's resolve/approve/dismiss/close/keep buttons refuse requests without the key, reject empty or unknown input, and do nothing to items that do not exist",
-    covers: ["POST /api/newsletter/draft", "POST /api/newsletter/draft/update", "POST /api/newsletter/send", "POST /api/newsletter/notify", "POST /api/send-newsletter",
+    covers: ["POST /api/newsletter/draft", "POST /api/newsletter/draft/update", "POST /api/newsletter/send", "POST /api/newsletter/notify", "POST /api/newsletter/video-choice", "POST /api/send-newsletter",
       "POST /api/brief/run", "POST /api/actions", "POST /api/actions/:id/resolve", "POST /api/proposals/:id/approve", "POST /api/proposals/:id/dismiss", "POST /api/tasks/:id/close", "POST /api/tasks/:id/keep",
       "GET /api/newsletter/draft"],
     modes: ["dev"],
     devOnlyBecause: "it sends POST requests (refusal and no-op paths only); prod is read-only",
     run: async (t) => {
-      for (const p of ["/api/newsletter/draft", "/api/newsletter/draft/update", "/api/newsletter/send", "/api/newsletter/notify", "/api/send-newsletter", "/api/brief/run",
+      for (const p of ["/api/newsletter/draft", "/api/newsletter/draft/update", "/api/newsletter/send", "/api/newsletter/notify", "/api/newsletter/video-choice", "/api/send-newsletter", "/api/brief/run",
         "/api/actions", `/api/actions/${NOBODY}/resolve`, `/api/proposals/${NOBODY}/approve`, `/api/proposals/${NOBODY}/dismiss`, `/api/tasks/${NOBODY}/close`, `/api/tasks/${NOBODY}/keep`]) {
         await refusesWithoutKey(t, "POST", p);
       }
@@ -875,6 +875,15 @@ export default [
         const r = await t.send("POST", "/api/actions", { auth: true, body });
         t.equal(r.status, 400, `filing an action with ${JSON.stringify(body)} must be refused`);
       }
+
+      // The brief's Accept button for the newsletter's video (2027-01-01): with the key, a tap that names
+      // no video, or a video that is not one of the four latest long ones, is refused and nothing is saved
+      // (409 instead of 400 when this week's issue has already gone out: then every tap is refused).
+      const v0 = await t.send("POST", "/api/newsletter/video-choice", { auth: true, body: {} });
+      t.ok(v0.status === 400 && v0.json?.success === false, `accepting a newsletter video without naming one should be refused (400): ${v0.describe()}`);
+      const v1 = await t.send("POST", "/api/newsletter/video-choice?videoId=notAvideo00", { auth: true, body: {} });
+      t.ok([400, 409].includes(v1.status) && v1.json?.success === false && String(v1.json?.error || "").length > 20,
+        `accepting a video that is not on the list should be refused in plain words (400/409): ${v1.describe()}`);
 
       // Newsletter edit: an edit that would empty the issue is refused BEFORE anything is saved.
       // Should that ever answer 200, the original fields are put back at once and the check fails.

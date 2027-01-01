@@ -46,6 +46,12 @@ export interface NotifyButton {
   href?: string;
   /** An explicit "Ignore": resolves the action as dismissed instead of done. */
   dismiss?: boolean;
+  /**
+   * A choice list (2027-01-01, the newsletter's video): when a button carries a detail, the brief
+   * draws the action's buttons as a list, one line per button, the detail on the left and the
+   * button beside it. Answered on the brief only, so it never becomes a link in a notification.
+   */
+  detail?: string;
 }
 
 export interface Notification {
@@ -238,7 +244,7 @@ async function deliver(shaped: Shaped, n: Notification, deps: NotifyDeps): Promi
     try {
       // NO CREDENTIALS IN A NOTIFICATION: action buttons are "view" links into the dashboard,
       // where the browser's own session authorises the approve/reject.
-      const actions = (n.buttons ?? []).filter((b) => !b.dismiss).slice(0, 2).map((b) => {
+      const actions = (n.buttons ?? []).filter((b) => !b.dismiss && !b.detail).slice(0, 2).map((b) => {
         const target = b.href ?? b.path ?? "/";
         const url = /^https?:/i.test(target) ? target : `${dashboardBase()}${target.startsWith("/") ? target : `/${target}`}`;
         return `view, ${b.label.replace(/,/g, "")}, ${url}, clear=true`;

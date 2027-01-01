@@ -87,6 +87,17 @@ export async function findPendingActionId(type: string, sourceRef: string): Prom
   return ((data ?? [])[0] as { id?: string } | undefined)?.id;
 }
 
+/** Has an action ever been filed for this source, whatever became of it? Lets a once-per-source question stay answered after Mark clears it. */
+export async function actionExistsForSource(type: string, sourceRef: string): Promise<boolean> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("actions").select("id")
+    .eq("type", type).eq("source_ref", sourceRef)
+    .limit(1);
+  if (error) throw new Error(`actionExistsForSource: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 export async function listPendingActions(): Promise<ActionRow[]> {
   const supabase = getSupabase();
   // Every pending action, newest first. Until 2026-10-08 this stopped at 30: with 54 waiting, a

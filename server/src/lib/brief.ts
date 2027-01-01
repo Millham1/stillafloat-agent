@@ -5,6 +5,7 @@ import { listActivity, pruneActivity, type ActivityItem } from "./activity";
 import { logger } from "./logger";
 import { recentClickTotal } from "./affiliate-clicks";
 import { reviewUrl } from "./notify";
+import { askWhichVideo, type IssueView } from "./newsletter-video-desk";
 
 // ── Daily brief assembler + delivery ───────────────────────────────────────────
 // One readable, actionable brief, assembled on our own box. Ops data (calendar,
@@ -504,6 +505,15 @@ export function renderBriefPage(brief: Brief, conflicts: ConflictItem[], token: 
 export async function runAndDeliverBrief(opts: { update?: boolean } = {}): Promise<{
   brief: Brief; push: { sent: number; pruned: number; pushed: boolean; added: number }; emailed: boolean;
 }> {
+  // Wednesday to Friday: ask which of the four latest videos leads this week's newsletter (Mark
+  // 2027-01-01). Filed before the brief is assembled so the morning count includes it.
+  try {
+    const saved = await readJson<IssueView | null>("newsletter-draft", null);
+    const asked = await askWhichVideo(saved);
+    if (asked !== "not now") logger.info({ asked }, "brief: the newsletter video question");
+  } catch (err) {
+    logger.warn({ err }, "brief: could not ask which video leads the newsletter");
+  }
   const brief = await assembleBrief();
   const r = await pushWaiting({
     items: brief.sections.waiting,
