@@ -10,7 +10,10 @@ import {
   gatherApprovedStories,
   type NewsletterDraft,
   sendWeeklyIssue,
+  setDraftVideo,
 } from "../lib/newsletter";
+import { acceptIssueVideo } from "../lib/newsletter-video-desk";
+import { draftOpenForIssue } from "../lib/newsletter-video";
 import { SPANISH_FOLLOWS_ENGLISH, SPANISH_NEEDS_ENGLISH } from "../lib/newsletter-editions";
 import { issueHasStories, EMPTY_ISSUE_MESSAGE } from "../lib/newsletter-freshness";
 import { deliveryCounts } from "../lib/newsletter-delivery";
@@ -197,6 +200,34 @@ router.post("/newsletter/send", requireToken, async (req: Request, res: Response
     // the English one (drafted first if it has to be) — one issue, two editions.
     const issue = await sendWeeklyIssue();
     res.json({ success: true, lang, started: true, total: issue.en?.total ?? 0, minutes: issue.en?.minutes ?? 0, es: issue.es, plan: issue.plan.reason });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+// POST /api/newsletter/video-choice?videoId= — Mark tapped Accept beside a video on the brief
+// (2027-01-01: "have the daily brief ask me which of the 4 latest videos to publish"). The video
+// leads this week's issue; when the issue is already drafted and not yet sent, it is changed there too.
+router.post("/newsletter/video-choice", requireToken, async (req: Request, res: Response) => {
+  try {
+    const videoId = String((req.query["videoId"] as string) ?? (req.body as { videoId?: string })?.videoId ?? "").trim();
+    if (!videoId) {
+      res.status(400).json({ success: false, error: "videoId required" });
+      return;
+    }
+    const draft = await loadDraft("en");
+    const out = await acceptIssueVideo(videoId, draft);
+    if (!out.ok) {
+      res.status(out.status).json({ success: false, error: out.error });
+      return;
+    }
+    let changedDraft = false;
+    if (draft && draftOpenForIssue(new Date(), process.env["TIMEZONE"] || "America/New_York", draft) && draft.video?.id !== out.video.id) {
+      setDraftVideo(draft, out.video);
+      await saveDraft(draft);
+      changedDraft = true;
+    }
+    res.json({ success: true, issue: out.issue, videoId: out.video.id, title: out.video.title, changedDraft });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }

@@ -19,8 +19,8 @@ import {
   type NewsletterDelivery,
 } from "./newsletter-delivery";
 import { readJson, writeJson, PATHS, getSupabase } from "./persistence";
-import { buildUtm, fetchChannelVideos, type Lang } from "./social-agent";
-import { fetchVideoLanguages, inLanguage, titleIn } from "./youtube-api";
+import { buildUtm, type Lang } from "./social-agent";
+import { issueVideo, recordVideoLed, spanishTitleOf } from "./newsletter-video-desk";
 import { storySlug } from "./prerender-news";
 import { selectFreshStories, issueHasStories, EMPTY_ISSUE_MESSAGE } from "./newsletter-freshness";
 import { planWeeklySend, SPANISH_NEEDS_ENGLISH, type EditionState, type WeeklySendPlan } from "./newsletter-editions";
@@ -201,49 +201,12 @@ async function approvedStoriesById(ids: string[], lang: Lang): Promise<Story[]> 
   })).filter((s) => s.id && s.title);
 }
 
-async function gatherFeaturedVideo(lang: Lang): Promise<{ id: string; title: string; thumbnail: string } | null> {
-  // Prefer the manually featured video; else the latest upload IN THIS
-  // EDITION'S LANGUAGE (the 2026-07-09 EN issue featured the Spanish site-tour
-  // video because "latest upload" was language-blind). The language is the one
-  // YouTube has on record (lib/youtube-api.ts), never read from the title — an
-  // accent-free Spanish title used to pass as English (2026-10-20).
-  const ch = await readJson<{ featuredId?: string; videos?: Array<Record<string, unknown>> }>(
-    "youtube-channel",
-    {},
-  );
-  type Pick = { id: string; title: string; thumbnail: string; lang?: unknown; titleEs?: string };
-  // One video, two languages (2026-11-02): an English long-form carrying our Spanish title leads the Spanish edition under it.
-  const strip = (v: Pick): { id: string; title: string; thumbnail: string } => ({ id: v.id, title: titleIn(v, lang), thumbnail: v.thumbnail });
-  const stored: Pick[] = (ch.videos ?? []).map((v) => ({
-    id: String(v["id"] ?? ""),
-    title: String(v["title"] ?? ""),
-    thumbnail: String(v["thumbnail"] ?? ""),
-    lang: v["lang"],
-    ...(typeof v["titleEs"] === "string" ? { titleEs: v["titleEs"] as string } : {}),
-  }));
-  // Mark's pin wins only in the edition whose language it matches (2026-10-08: a pinned video
-  // used to feature in BOTH editions, so a Spanish pin led the English letter and vice versa).
-  if (ch.featuredId) {
-    const v = stored.find((x) => x.id === ch.featuredId);
-    if (v && inLanguage(v, lang)) return strip(v);
-  }
-  // A video with no recorded language is never featured: the wrong language is worse than none.
-  const pickFrom = (list: Pick[]) => {
-    const v = list.find((x) => x.id && inLanguage(x, lang));
-    return v ? strip(v) : null;
-  };
-  const fromStore = pickFrom(stored);
-  if (fromStore) return fromStore;
-  try {
-    const apiKey = process.env["YOUTUBE_API_KEY"];
-    if (!apiKey) return null;
-    const latest = await fetchChannelVideos(5);
-    const langs = await fetchVideoLanguages(latest.map((v) => v.id), apiKey);
-    return pickFrom(latest.map((v) => ({ id: v.id, title: v.title, thumbnail: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, lang: langs.get(v.id) })));
-  } catch (err) {
-    logger.warn({ err }, "newsletter: channel video fetch failed");
-  }
-  return null;
+// This issue's video: the one Mark accepted on the brief, else the newest long video that has not led
+// an issue. Never the home page pin (the Shokz video, pinned in October, led every issue through
+// 2027-01-01), never a Short. The rules are lib/newsletter-video.ts; the record is lib/newsletter-video-desk.ts.
+async function gatherFeaturedVideo(): Promise<{ id: string; title: string; thumbnail: string } | null> {
+  // The English issue on file is last week's when the Thursday job asks: its video has had its turn.
+  return issueVideo(await loadDraft("en"));
 }
 
 async function gatherFeaturedAffiliate(): Promise<{ id: string; title: string; description: string; imageUrl: string; affiliateLink: string; hasClickableLink: boolean } | null> {
@@ -477,7 +440,7 @@ export async function draftNewsletter(edition: Lang = "en"): Promise<NewsletterD
   const lang = edition as Lang;
   const [stories, video, affiliate, commentary, photo] = await Promise.all([
     gatherApprovedStories(lang),
-    gatherFeaturedVideo(lang),
+    gatherFeaturedVideo(),
     gatherFeaturedAffiliate(),
     gatherLatestCommentary(lang),
     fetchCruisePhoto(),
@@ -648,6 +611,13 @@ export async function draftNewsletter(edition: Lang = "en"): Promise<NewsletterD
     "Drafted newsletter",
   );
   return draft;
+}
+
+/** Put a different video on a saved issue (Mark accepted one on the brief after the draft was written).
+ *  The description the model wrote was about the other video, so it goes; the title and picture carry it. */
+export function setDraftVideo(draft: NewsletterDraft, video: { id: string; title: string; thumbnail: string }): void {
+  if (draft.video?.id === video.id) return;
+  draft.video = { id: video.id, title: video.title, blurb: "", url: utm(`https://www.youtube.com/watch?v=${video.id}`, "video"), thumbnail: video.thumbnail };
 }
 
 export async function saveDraft(draft: NewsletterDraft): Promise<void> {
@@ -917,6 +887,7 @@ export async function startNewsletterSend(
     draft.status = "sent";
     draft.sentAt = new Date().toISOString();
     await saveDraft(draft);
+    if (lang === "en") await recordVideoLed(draft);
     return { total: 0, minutes: 0 };
   }
 
@@ -924,6 +895,8 @@ export async function startNewsletterSend(
   if (opts.auto) draft.delivery.auto = true;
   draft.status = "sending";
   await saveDraft(draft);
+  // The English issue is on its way: its video has led an issue and is not picked again.
+  if (lang === "en") await recordVideoLed(draft);
   enqueueDelivery(lang);
   return { total: list.length, minutes: Math.ceil(((list.length - 1) * PACE_MS + SETTLE_MS) / 60_000) };
 }
@@ -997,7 +970,7 @@ export async function sendWeeklyIssue(opts: { auto?: boolean } = {}): Promise<We
 // newsletter. The ES commentary is a translation of the EN commentary, so the ES newsletter is
 // built from ES versions of commentary and news stories that already exist and it is just a build."
 // Structure is copied one-to-one from the English draft (same stories, same commentary post, same
-// gear pick, same photo, the Spanish featured video); the only model call is a translation of the
+// gear pick, same photo, same video); the only model call is a translation of the
 // text Mark wrote or edited (subject, letter, quick hits, booking pitch, sunny side, P.S.). No new
 // editorial choices are made here.
 const TRANSLATE_SYSTEM = `You translate Still Afloat's weekly newsletter from English into Latin American Spanish (es-419) for its Spanish-speaking readers.
@@ -1035,9 +1008,9 @@ function spanishStoryUrl(url: string | undefined): string | undefined {
 }
 
 export async function buildSpanishEdition(en: NewsletterDraft): Promise<NewsletterDraft> {
-  const [stories, video, commentary] = await Promise.all([
+  const [stories, videoTitleEs, commentary] = await Promise.all([
     approvedStoriesById(en.storyIds ?? [], "es"),
-    gatherFeaturedVideo("es"),
+    en.video ? spanishTitleOf(en.video.id) : Promise.resolve(null),
     en.commentary ? commentaryById(en.commentary.id) : Promise.resolve(null),
   ]);
   const hits = (en.quickHits ?? []).map((h) => (typeof h === "string" ? { text: h, url: undefined } : h));
@@ -1078,10 +1051,11 @@ export async function buildSpanishEdition(en: NewsletterDraft): Promise<Newslett
   if (en.pps) draft.pps = t(tr.pps, en.pps);
   if (en.photo) { draft.photo = en.photo; if (en.photoCaption) draft.photoCaption = t(tr.photoCaption, en.photoCaption); }
   if (en.video) {
-    // The Spanish channel's own featured video when there is one; else the English one, blurb translated.
-    draft.video = video
-      ? { id: video.id, title: video.title, blurb: t(tr.videoBlurb, en.video.blurb), url: utm(`https://www.youtube.com/watch?v=${video.id}`, "video"), thumbnail: video.thumbnail }
-      : { ...en.video, title: t(tr.videoTitle, en.video.title), blurb: t(tr.videoBlurb, en.video.blurb) };
+    // The same video as the English issue, always (the 2027-01-01 Spanish issue showed the November
+    // drink package video over a translated description of the Shokz one: the Spanish edition picked
+    // its own video and borrowed the English words). Under our Spanish title when YouTube carries one,
+    // else the English title translated; YouTube's dubbing gives the sound.
+    draft.video = { ...en.video, title: videoTitleEs ?? t(tr.videoTitle, en.video.title), blurb: t(tr.videoBlurb, en.video.blurb) };
   }
   if (en.affiliate) {
     draft.affiliate = { ...en.affiliate, blurb: t(tr.affiliateBlurb, en.affiliate.blurb), link: en.affiliate.link.replace("&l=en", "&l=es").replace("?l=en", "?l=es") };

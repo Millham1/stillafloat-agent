@@ -56,6 +56,11 @@
   .btns button.b1{background:#2f6df0;border-color:#2f6df0;color:#fff}
   .btns button.ghost{flex:0 1 auto;min-width:0;background:none;border:1px solid #2a3a63;color:#8fa0c6;padding:12px 14px}
   .btns button:disabled{opacity:.5}
+  .btns.list{flex-direction:column;flex-wrap:nowrap}
+  .btns .choice{display:flex;align-items:center;gap:12px;border:1px solid #2a3a63;border-radius:10px;padding:10px 12px}
+  .btns .choice span{flex:1;font-size:15px;line-height:1.4;color:#e9eefb}
+  .btns .choice button{flex:0 0 auto;min-width:0;padding:12px 16px}
+  .btns.list button.ghost{align-self:flex-start}
   .btn-link{display:inline-block;margin-top:10px;background:#2f6df0;color:#fff;border-radius:10px;padding:10px 16px;font-weight:600;font-size:14px}
   .alerts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .alerts .msg{flex:1;min-width:12rem;font-size:14px;color:#9fb0d4}
@@ -154,7 +159,11 @@
     var btns=btn.closest(".aitem").querySelectorAll("button");
     btns.forEach(function(b){b.disabled=true;}); btn.textContent="…";
     fetch(API+path,{method:method||"POST",headers:Object.assign({"Content-Type":"application/json"},authHeaders())})
-      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json().catch(function(){return{};}); })
+      .then(function(r){
+        // A refused tap says why in the server's own words (Mark 2026-11-10: a blocked button says what to fix).
+        if(!r.ok) return r.json().catch(function(){return{};}).then(function(j){ throw new Error((j&&j.error)||("HTTP "+r.status)); });
+        return r.json().catch(function(){return{};});
+      })
       .then(function(){ // endpoint succeeded → make sure the row is closed, then reload live
         return fetch(API+"/api/actions/"+actionId+"/resolve",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},authHeaders()),body:JSON.stringify({status:finalStatus||"done"})}).catch(function(){});
       })
@@ -201,7 +210,14 @@
       // just open), and dismiss (an explicit "Ignore" that resolves as dismissed and
       // replaces the generic Clear).
       var hasDismiss = (a.buttons||[]).some(function(b){ return !!b.dismiss; });
+      // A choice list (2027-01-01, the newsletter's video): buttons that carry a detail are drawn
+      // one to a line, what is being chosen on the left and its own button beside it.
+      var isList = (a.buttons||[]).some(function(b){ return !!b.detail; });
       var btns = (a.buttons||[]).map(function(b,i){
+        if(isList && b.detail && !b.href){
+          return '<div class="choice"><span>'+esc(b.detail)+'</span>'+
+            '<button class="b1" onclick="__act(\''+esc(a.id)+'\',\''+esc(b.method||"POST")+'\',\''+esc(b.path||"")+'\',this,\'done\')">'+esc(b.label)+'</button></div>';
+        }
         if(b.href){
           var h = /^https?:/i.test(b.href) ? b.href : (DASH + b.href);
           return '<a class="btn-link" href="'+esc(h)+'" target="_blank" rel="noopener">'+esc(b.label)+'</a>';
@@ -213,7 +229,7 @@
       if(!hasDismiss) btns += '<button class="ghost" onclick="__clearAction(\''+esc(a.id)+'\',this)">Clear</button>';
       return '<div class="aitem"><div><b>'+esc(a.title)+'</b></div>'+
         (a.body?'<div class="sub">'+esc(a.body)+'</div>':"")+
-        '<div class="btns">'+btns+'</div></div>';
+        '<div class="btns'+(isList?' list':'')+'">'+btns+'</div></div>';
     }).join("") + extra, "action");
   }
 

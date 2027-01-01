@@ -645,8 +645,8 @@ export default [
   },
   {
     id: "commentary.youtube-featured-pick",
-    basis: "ruling: stillafloat-newsletter.md — the newsletter's featured video pick is language-aware (7/9 incident: the English issue featured a Spanish video); Mark's 'Feature on Homepage' pin is honoured only in its own language",
-    title: "The video Mark pins with \"Feature on Homepage\" is a real video, the homepage shows it, and the newsletter's featured video is in each edition's own language",
+    basis: "ruling: stillafloat-newsletter.md — Mark's 'Feature on Homepage' pin is honoured on the home page only in its own language; the newsletter does not read the pin (Mark 2027-01-01, after the pinned Shokz video led every issue since October): its English issue carries an English video, and the Spanish edition carries the same video as the English issue",
+    title: "The video Mark pins with \"Feature on Homepage\" is a real video and the homepage shows it; the newsletter's video is an English one, and the Spanish edition of an issue carries the same video as the English",
     covers: ["GET /api/youtube-featured", "GET /api/youtube-top", "GET /api/newsletter/draft", "page /index.html", "page /es/index.html"],
     modes: ["dev", "prod"],
     incident: "2026-07-09: the English newsletter featured a Spanish video (language-blind pick); since 7e4fd05 (2026-06-18) the homepage no longer reads the pick",
@@ -673,8 +673,8 @@ export default [
 
       const problems = [];
       // Since 2026-10-08 the pick is language-aware: /api/youtube-featured?lang=es answers Mark's pin
-      // only when the pin is a Spanish video, else the newest Spanish upload (same for en), and the
-      // newsletter honours the pin only in its own edition. Each language's answer must be in that language.
+      // only when the pin is a Spanish video, else the newest Spanish upload (same for en). Each
+      // language's answer must be in that language. The newsletter stopped reading the pin on 2027-01-01.
       t.observe("featured pick is Mark's pin (manual)", Boolean(f.manual), "info");
       for (const lang of ["en", "es"]) {
         const fl = t.json(await t.get(`/api/youtube-featured?lang=${lang}`));
@@ -682,21 +682,36 @@ export default [
         if (fl.lang !== lang) problems.push(`the ${lang} featured video (${fl.videoId}, "${String(fl.title).slice(0, 50)}") is in the other language${fl.manual ? " — Mark's pin leaked into the wrong language" : ""}`);
         if (pinned && pickLang === lang) t.ok(fl.videoId === f.videoId && fl.manual === true, `the ${lang} featured video should be Mark's pin ${f.videoId}, got ${fl.videoId} (manual=${fl.manual})`);
       }
-      // the saved drafts (the issue in review or the last one sent) — their video must match the edition
+      // the saved issues (the one in review or the last one sent). English: its video is recorded as
+      // English. Spanish: the same video as the English issue it was built from (2027-01-01: the Spanish
+      // edition picked its own video and showed it over a translated description of the English one).
+      // An issue that already went out is not rewritten, so the same-video rule is held to issues not yet sent.
       const rowLang = new Map();
-      for (const r of HOME_ROWS) for (const v of t.json(await t.get(rowUrl(r, 10))).videos ?? []) rowLang.set(v.id, v.lang);
+      for (const r of HOME_ROWS.filter((r) => r.lang === "en")) for (const v of t.json(await t.get(rowUrl(r, 10))).videos ?? []) rowLang.set(v.id, v.lang);
       let drafts = 0;
+      const saved = {};
       for (const lang of ["en", "es"]) {
         const nd = t.success(await t.get(`/api/newsletter/draft?lang=${lang}`, { auth: true }));
-        const v = nd.draft?.video;
         if (!nd.draft) continue;
         drafts++;
+        saved[lang] = nd.draft;
+        const v = nd.draft.video;
         if (!v) continue;
         t.matches(v.id, YT_ID, `the ${lang} newsletter's featured video id`);
-        // the draft stores id/title only; its language is the one the site's rows record for that id
-        const recorded = rowLang.get(v.id);
-        if (!recorded) t.note(`the ${lang.toUpperCase()} newsletter's video ${v.id} is not in the homepage pools, so its language was not compared`);
-        else if (recorded !== lang) problems.push(`the saved ${lang.toUpperCase()} newsletter features video ${v.id}, which is recorded as ${recorded}`);
+        t.ok(String(v.thumbnail || "").includes(`/vi/${v.id}/`), `the ${lang} newsletter's video picture belongs to another video`);
+      }
+      const enVideo = saved.en?.video;
+      if (enVideo) {
+        // the issue stores id/title only; its language is the one the site's English rows record for that id
+        const recorded = rowLang.get(enVideo.id);
+        if (!recorded) t.note(`the EN newsletter's video ${enVideo.id} is not in the homepage pools, so its language was not compared`);
+        else if (recorded !== "en") problems.push(`the saved EN newsletter features video ${enVideo.id}, which is recorded as ${recorded}`);
+      }
+      if (saved.es && saved.en && saved.es.builtFrom === saved.en.generatedAt) {
+        t.observe("the Spanish edition carries the English issue's video", (saved.es.video?.id ?? null) === (enVideo?.id ?? null), "info");
+        if (saved.es.status !== "sent" && (saved.es.video?.id ?? null) !== (enVideo?.id ?? null)) {
+          problems.push(`the Spanish edition features video ${saved.es.video?.id ?? "(none)"} but the English issue it was built from features ${enVideo?.id ?? "(none)"}`);
+        }
       }
       t.require(drafts > 0, "there is no saved newsletter draft in either language on this box, so the newsletter's use of the pick cannot be checked");
 
