@@ -454,6 +454,39 @@ test("a dollar-sign quote reads as before: rows by the sums, no quotator rules",
   assert.equal(x.sail_date, "2027-05-10");
 });
 
+test("a $0 child fare does not hide the row's real fees: the non-commissionable fare and the 3rd/4th adult price come off the row (Mark's MSC Seashore quote, 2027-01-01)", () => {
+  // The three rate rows as the PDF prints them. A child sails at a $0 fare, so the child's total ($149.79) is the fees plus the tax,
+  // and "$0 + $149.79" added up as well as "$88 + $61.79": the row was left as the AI box read it, with the 3rd/4th adult FARE in the
+  // non-commissionable box and three warnings that the figures do not reach the price per person.
+  const text = `GROUP ALLOCATION AND GROUP RATES
+IB Interior Bella   2   $139   $69   $0   $0   $88   $0   $61.79   $288.79   $218.79   $149.79   $61.79
+OB Ocean View Bella   2   $249   $119   $0   $0   $88   $0   $61.79   $398.79   $268.79   $149.79   $61.79
+BR2 Deluxe Balcony   6   $319   $159   $0   $0   $88   $0   $61.79   $468.79   $308.79   $149.79   $61.79
+Ship Name:   MSC SEASHORE
+Sailing Date:   03 October 2027
+Nights   4
+For any Interior, Ocean View, Balcony, and Suite bookings, a deposit equal to   $99   per passenger is due at time of Booking.`;
+  // What the AI box returned on prod (intake a7257c9b, 2027-01-01).
+  const read = (category: string, code: string, count: number, fare: number, ncf: number, price: number) => ({
+    category, code, count, price_per_person: price, deposit_per_person: 99, commissionable_fare: fare, ncf, taxes: 61.79,
+    price_third_fourth_adult: 149.79, price_child: 149.79, price_junior_child: 61.79,
+  });
+  const x = verifyExtraction(normalizeExtraction({
+    ship_name: "MSC SEASHORE", sail_date: "2027-10-03", nights: 4, deposit_per_person: 99,
+    cabin_categories: [read("IB Interior Bella", "IB", 2, 139, 69, 288.79), read("OB Ocean View Bella", "OB", 2, 249, 119, 398.79), read("BR2 Deluxe Balcony", "BR2", 6, 319, 159, 468.79)],
+  }), text);
+  assert.deepEqual(
+    x.cabin_categories.map((c) => [c.commissionable_fare, c.ncf, c.taxes, c.price_per_person, c.price_third_fourth_adult, c.price_child, c.price_junior_child]),
+    [[139, 88, 61.79, 288.79, 218.79, 149.79, 61.79], [249, 88, 61.79, 398.79, 268.79, 149.79, 61.79], [319, 88, 61.79, 468.79, 308.79, 149.79, 61.79]],
+  );
+  assert.deepEqual(x.warnings, [], "the rows add up: nothing for Mark to check");
+  // A row whose fees column really is $0 still reads: the zero pair is the only way it adds up.
+  const noFees = verifyExtraction(normalizeExtraction({
+    sail_date: "2027-10-03", cabin_categories: [{ category: "Interior", code: "IN1", count: 4, price_per_person: 461.79, commissionable_fare: 400, ncf: 61.79, taxes: 0 }],
+  }), "IN1 Interior   4   $400   $0   $61.79   $461.79\nSailing Date:   03 October 2027");
+  assert.deepEqual([noFees.cabin_categories[0]!.ncf, noFees.cabin_categories[0]!.taxes, noFees.cabin_categories[0]!.price_per_person], [0, 61.79, 461.79]);
+});
+
 
 test("normalizeExtraction: a category whose code and name were filled the wrong way round is put right (MSC quotator, 2026-10-19)", () => {
   const x = normalizeExtraction({ cabin_categories: [
