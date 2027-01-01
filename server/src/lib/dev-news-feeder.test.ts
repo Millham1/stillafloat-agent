@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { devNewsFeederEnabled, pickStoriesToFeed, MIN_FRESH } from "./dev-news-feeder";
+import { approveUrl, devNewsFeederEnabled, pickStoriesToFeed, FEEDER_NAME, MIN_FRESH } from "./dev-news-feeder";
 
 const NOW = Date.parse("2026-10-22T13:00:00Z"); // a Thursday 09:00 Eastern draft
 const HOUR = 3_600_000;
@@ -58,5 +58,17 @@ describe("which candidates get approved", () => {
     assert.deepEqual(pickStoriesToFeed([cand("x")], approved, NOW, 48), []);
     // an approved story with no readable date is stale, never grandfathered
     assert.deepEqual(pickStoriesToFeed([cand("x")], [{ id: "a" }, { id: "b" }, { id: "c" }], NOW, 48), ["x"]);
+  });
+});
+
+describe("the feeder says who it is", () => {
+  it("names itself on every approval, so the decision record never takes its approvals for Mark's", () => {
+    const url = new URL(approveUrl("three-ships-move-up-arrivals-https-www", "http://127.0.0.1:3003"));
+    assert.equal(url.pathname, "/api/agent-action");
+    assert.deepEqual([url.searchParams.get("action"), url.searchParams.get("id"), url.searchParams.get("by")], ["approve", "three-ships-move-up-arrivals-https-www", FEEDER_NAME]);
+    assert.equal(FEEDER_NAME, "dev-news-feeder");
+  });
+  it("keeps a story id with odd characters whole", () => {
+    assert.equal(new URL(approveUrl("a&by=mark id", "http://127.0.0.1:3003")).searchParams.get("id"), "a&by=mark id");
   });
 });

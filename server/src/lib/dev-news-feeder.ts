@@ -72,6 +72,20 @@ export function pickStoriesToFeed(
   return picks;
 }
 
+/**
+ * The name the feeder gives when it uses the approve action. The approve action is Mark's button,
+ * so without a name the decision record could not tell the feeder's approvals from his: by
+ * 2026-12-31 dev's record held 104 of them, and the news agent's Story Chooser, which learns from
+ * his decisions, would have read them as his. The news agent keeps the name with the decision
+ * (`&by=`) and leaves such decisions out of what it learns from.
+ */
+export const FEEDER_NAME = "dev-news-feeder";
+
+/** The news agent's approve action for one story, saying who is asking. */
+export function approveUrl(id: string, newsAgent: string = NEWS_AGENT): string {
+  return `${newsAgent}/api/agent-action?action=approve&id=${encodeURIComponent(id)}&by=${FEEDER_NAME}`;
+}
+
 /** Approve what the pool is short of, through the news agent. Returns the ids it approved. */
 export async function feedDevNewsPool(fetchImpl: typeof fetch = fetch): Promise<string[]> {
   if (!devNewsFeederEnabled()) return [];
@@ -87,7 +101,7 @@ export async function feedDevNewsPool(fetchImpl: typeof fetch = fetch): Promise<
   const picks = pickStoriesToFeed(cand.stories ?? [], appr.stories ?? [], Date.now(), STORY_MAX_AGE_HOURS - LOOK_AHEAD_HOURS);
   const done: string[] = [];
   for (const id of picks) {
-    const res = await fetchImpl(`${NEWS_AGENT}/api/agent-action?action=approve&id=${encodeURIComponent(id)}`, {
+    const res = await fetchImpl(approveUrl(id), {
       headers: { "x-affiliate-token": token },
     });
     if (res.ok) done.push(id);
