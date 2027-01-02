@@ -673,9 +673,9 @@ export default function GroupIntake() {
                 <thead><tr className="border-b bg-muted/30 text-muted-foreground">
                   <th className="text-left px-3 py-2">Type</th><th className="text-left px-3 py-2">Code</th><th className="text-right px-3 py-2">Cabins</th>
                   <th className="text-right px-3 py-2">Price per person</th>
-                  {extraPrices && <><th className="text-right px-3 py-2">3rd/4th adult</th><th className="text-right px-3 py-2">3rd/4th child</th><th className="text-right px-3 py-2">Junior child</th>
-                    <th className="text-right px-3 py-2">Commissionable fare</th><th className="text-right px-3 py-2">Non-comm. fare</th><th className="text-right px-3 py-2">Taxes</th></>}
+                  {extraPrices && <><th className="text-right px-3 py-2">3rd/4th adult</th><th className="text-right px-3 py-2">3rd/4th child</th><th className="text-right px-3 py-2">Junior child</th></>}
                   {!individual && <th className="text-right px-3 py-2">Prepaid gratuities</th>}
+                  {extraPrices && <><th className="text-right px-3 py-2">Commissionable fare</th><th className="text-right px-3 py-2">Non-comm. fare</th><th className="text-right px-3 py-2">Taxes</th></>}
                   <th className="text-right px-3 py-2">Deposit per person</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
@@ -683,10 +683,10 @@ export default function GroupIntake() {
                   {cats.map((c, i) => (
                     <tr key={i}><td className="px-3 py-2">{c.category ?? "—"}</td><td className="px-3 py-2">{c.code ?? "—"}</td><td className="px-3 py-2 text-right">{c.count ?? "—"}</td>
                       <td className="px-3 py-2 text-right font-medium">{usd(withGratuity(c.price_per_person, i))}</td>
-                      {extraPrices && <><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_third_fourth_adult, i))}</td><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_child, i))}</td><td className="px-3 py-2 text-right">{usd(c.price_junior_child)}</td>
-                        <td className="px-3 py-2 text-right text-muted-foreground">{usd(c.commissionable_fare)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.ncf)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.taxes)}</td></>}
+                      {extraPrices && <><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_third_fourth_adult, i))}</td><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_child, i))}</td><td className="px-3 py-2 text-right">{usd(c.price_junior_child)}</td></>}
                       {!individual && <td className="px-3 py-2 text-right"><input className="w-24 px-2 py-1 text-sm text-right rounded-md border bg-card text-foreground" type="number" step="0.01" min="0" placeholder="0.00"
                         aria-label={`Prepaid gratuities per person, ${c.category ?? c.code ?? `row ${i + 1}`}`} value={gratuities[i] ?? ""} onChange={(e) => setGratuity(i, e.target.value)} /></td>}
+                      {extraPrices && <><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.commissionable_fare)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.ncf)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.taxes)}</td></>}
                       <td className="px-3 py-2 text-right">{usd(c.deposit_per_person)}</td></tr>
                   ))}
                 </tbody>
