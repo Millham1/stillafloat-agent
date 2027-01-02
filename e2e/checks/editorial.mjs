@@ -17,8 +17,10 @@
 //               Here: a draft Mark has not approved must never reach the public list.
 //   Risk        A button in Mark's brief that points at a storm already sent, an event already
 //               handled, or nothing at all — or a storm waiting for approval with no button at all.
-//   2026-07-09  The English issue featured the Spanish video (language-blind pick): each email's video
-//               title must be in its own language, and EN and ES must be drafted the same week.
+//   2026-07-09  The English issue featured the Spanish video (language-blind pick): the English email's
+//               video must be recorded as English, and EN and ES must be drafted the same week.
+//   2027-01-01  The Spanish edition picked a video of its own and showed it over a translated description
+//               of the English one. It now carries the English issue's video, and the check holds it to that.
 //   2026-07     @Review leaked marketing mail into "Waiting on you"; 2026-09-30 calendar events landed on
 //               the wrong day. The brief's mail labels, task filter and event dates are checked.
 //   Risk        The action queue shows 30 rows, newest first: a storm decision older than the 30th row
@@ -121,7 +123,7 @@ async function refusesWithoutKey(t, method, path, body = {}) {
 // Cited source for each language's issue check (Mark 2026-10-09: a gate check tests a property of the site, never a state of the world).
 const NEWSLETTER_BASIS = {
   "en": "ruling: stillafloat-newsletter.md — Still Afloat Weekly drafts every Thursday; the review page wraps the exact email, every link opens a real page in the reader's language, the unsubscribe link is signed, and the featured video is in the edition's own language",
-  "es": "ruling: stillafloat-es-first-class.md — the Spanish issue is first-class: drafted the same week as the English one, Spanish links and video, no English fallback (7/9 and 10/3 incidents); it is a build of the English issue that goes out right behind it and is never put in front of Mark (mark-en-approval-implies-es-translation.md, 10/8 and 10/16), so its review page is a preview with no edit panel and no send button"
+  "es": "ruling: stillafloat-es-first-class.md — the Spanish issue is first-class: drafted the same week as the English one, Spanish links, no English fallback (7/9 and 10/3 incidents); it is a build of the English issue that goes out right behind it and is never put in front of Mark (mark-en-approval-implies-es-translation.md, 10/8 and 10/16), so its review page is a preview with no edit panel and no send button, and it carries the same video as the English issue (stillafloat-newsletter.md, Mark 2027-01-01)"
 };
 
 function newsletterCheck(lang) {
@@ -173,6 +175,10 @@ function newsletterCheck(lang) {
       if (d.video?.id) t.ok(hrefs.some((u) => u.includes(`watch?v=${d.video.id}`)), `the ${name} issue features a video but its email has no link to it`);
       if (d.affiliate) t.ok(hrefs.some((u) => /\/api\/go\//.test(u)), `the ${name} issue has a gear pick but its email has no link to it`);
       if (d.commentary?.url) t.ok(hrefs.some((u) => /commentary-post\.html\?id=/.test(u)), `the ${name} issue quotes Mark's commentary but its email has no link to it`);
+
+      // The Spanish edition is a build of the English issue and carries its video (2027-01-01), so the
+      // English issue is read before the links: the Spanish email's video is held against it.
+      const enIssue = lang === "es" ? t.success(await t.get("/api/newsletter/draft?lang=en", { auth: true })).draft : null;
 
       let affiliateItems = null;
       let opened = 0;
@@ -249,6 +255,10 @@ function newsletterCheck(lang) {
           // site-tour video). Its language is the one YouTube has on record, as the site's video answers
           // carry it (`lang`) — never read from the title (2026-10-20: an accent-free Spanish title passed as English).
           t.ok(vt.length > 0, `no title could be read for the ${name} email's video`);
+          // The Spanish edition carries the English issue's video (2027-01-01), and that video's language is
+          // the English check's to compare. A Spanish email with a video of its own (an issue that went out
+          // before that rule) is still held to Spanish.
+          if (lang === "es" && enIssue?.video?.id === v) continue;
           let recorded = null;
           for (const l of ["en", "es"]) {
             const pick = t.json(await t.get(`/api/youtube-featured?lang=${l}`));
@@ -291,11 +301,16 @@ function newsletterCheck(lang) {
       // English and Spanish go out the same week: a Spanish issue that stopped being drafted while
       // the English one carries on is the "Spanish path broken, English fine" failure.
       if (lang === "es") {
-        const en = t.success(await t.get("/api/newsletter/draft?lang=en", { auth: true })).draft;
+        const en = enIssue;
         t.ok(en && en.generatedAt, "there is a Spanish newsletter issue but no English one");
         const gapH = Math.abs(ms(en.generatedAt) - ms(d.generatedAt)) / 3_600_000;
         t.ok(gapH <= 36, `the English and Spanish newsletter issues were drafted ${Math.round(gapH)} hours apart — one language has stopped being drafted`);
-        t.ok(!(d.video?.id && en.video?.id) || d.video.id !== en.video.id, "the Spanish issue features the same video as the English one");
+        // The Spanish edition carries the English issue's video (Mark 2027-01-01: it had picked its own and shown
+        // it over a translated description of the English one). An issue that already went out is not rewritten,
+        // so the rule is held to a Spanish edition not yet sent that was built from the English issue on file.
+        if (d.status !== "sent" && d.builtFrom === en.generatedAt) {
+          t.equal(d.video?.id ?? null, en.video?.id ?? null, "the Spanish edition's video, which is the English issue's video");
+        }
       }
 
       t.observe(`${lang} issue status`, d.status, "info");
