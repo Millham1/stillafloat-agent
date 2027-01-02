@@ -703,7 +703,7 @@ export default function GroupIntake() {
                 </tbody>
               </table>
             </div>
-            <p className="px-3 py-2 text-xs text-muted-foreground">Prices are per person with taxes and fees in{anyGratuity ? ", and the prepaid gratuities you typed" : ""}. {individual && typeof form.total_price === "number" && form.total_price > 0 ? <>The booking is saved at the document's own total, <b className="text-foreground">{usd(form.total_price)}</b>.</> : "On the file each cabin is priced for two guests."} Adjust {individual ? "it" : "any cabin"} afterward.</p>
+            <p className="px-3 py-2 text-xs text-muted-foreground">Prices are per person with taxes and fees in{anyGratuity ? ", and the prepaid gratuities in the boxes above" : ""}. {individual && typeof form.total_price === "number" && form.total_price > 0 ? <>The booking is saved at the document's own total, <b className="text-foreground">{usd(form.total_price)}</b>.</> : "On the file each cabin is priced for two guests."} Adjust {individual ? "it" : "any cabin"} afterward.</p>
           </Card>
 
           <Card>
