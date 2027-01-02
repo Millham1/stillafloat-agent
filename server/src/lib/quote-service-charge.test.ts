@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import type { CabinCategoryLine } from "./booking-extract";
-import { readServiceCharges, setServiceCharge, withServiceCharges } from "./quote-service-charge";
+import { readServiceCharges, serviceChargeFill, setServiceCharge, withServiceCharges } from "./quote-service-charge";
 
 // Mark's MSC Seashore group contract (REQ669593-27, sailing 2027-10-03, 4 nights), as the reader gives its three rows.
 const row = (code: string, category: string, count: number, fare: number, total: number, adult: number): CabinCategoryLine => ({
@@ -78,4 +78,32 @@ test("a figure that is not a dollar amount is refused in plain words, never save
   assert.equal(tooMany.ok, false);
   if (!tooMany.ok) assert.match(tooMany.error, /4 cabin categories, but this quote has 3/);
   assert.equal(readServiceCharges("68", 3).ok, false);
+});
+
+// Mark, 2027-01-02: "Fill the box with $17 a night for MSC".
+test("an MSC group contract opens with $17 a night filled in: $68 per person for his 4-night Seashore sailing, on every row", () => {
+  const fill = serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: SEASHORE });
+  assert.deepEqual(fill, { line: "MSC", per_night: 17, nights: 4, amounts: [68, 68, 68] });
+  // and what the page then sends on Save gives the prices his Friends and Family quote printed for the balcony: 468.79 + 68
+  assert.equal(withServiceCharges(SEASHORE, fill!.amounts)[2]!.price_per_person, 536.79);
+});
+
+test("the fill follows the nights of the sailing: 7 nights is $119", () => {
+  assert.deepEqual(serviceChargeFill({ cruise_line: "MSC CRUISES", nights: 7, cabin_categories: SEASHORE })?.amounts, [119, 119, 119]);
+});
+
+test("nothing is filled for another cruise line, or when the quote prints no nights", () => {
+  assert.equal(serviceChargeFill({ cruise_line: "Norwegian Cruise Line", nights: 4, cabin_categories: SEASHORE }), null);
+  assert.equal(serviceChargeFill({ cruise_line: null, nights: 4, cabin_categories: SEASHORE }), null);
+  assert.equal(serviceChargeFill({ cruise_line: "MSC Cruises", nights: null, cabin_categories: SEASHORE }), null);
+  assert.equal(serviceChargeFill({ cruise_line: "MSC Cruises", nights: 0, cabin_categories: SEASHORE }), null);
+});
+
+test("a row that already carries the gratuities is never filled again: the quotator sheet's rows, and a row saved with an amount", () => {
+  // MSC's quotator sheet: the double rate holds the non-commissionable fare, so the row prints none, and its 68 column is already in the price
+  const quotator: CabinCategoryLine = { category: "Balcony Bella", code: "BB", count: 6, price_per_person: 536.79, deposit_per_person: 99,
+    commissionable_fare: 468.79, ncf: null, taxes: 68, price_third_fourth_adult: 149.79, price_child: 149.79, price_junior_child: 61.79 };
+  assert.equal(serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: [quotator] }), null);
+  const saved = withServiceCharges(SEASHORE, [68, null, null]);
+  assert.deepEqual(serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: saved })?.amounts, [null, 68, 68]);
 });

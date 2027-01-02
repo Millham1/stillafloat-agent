@@ -11,7 +11,7 @@ import {
 } from "../lib/booking-extract";
 import { confirmationTerms, paymentRowsFromConfirmation, travelerNote } from "../lib/ncl-confirmation";
 import { registerPdfReader } from "../lib/line-protection";
-import { readServiceCharges, withServiceCharges } from "../lib/quote-service-charge";
+import { readServiceCharges, serviceChargeFill, withServiceCharges } from "../lib/quote-service-charge";
 import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusions";
 import { CABIN_STATUS_OF, LEAD_STATUS_OF, isStage, type Stage } from "../lib/bookings";
 import { mergePayments } from "../lib/booking-path";
@@ -25,7 +25,7 @@ import { leadFromBooking } from "../lib/lead-store";
 // the group as its contract document on accept.
 //
 //   POST /api/groups/intake            { booking_kind, lang, filename, data (base64 PDF) } → { intake }
-//   GET  /api/groups/intake/:id        → { intake, found, group_name } (poll until status ready | failed)
+//   GET  /api/groups/intake/:id        → { intake, found, group_name, gratuity_fill } (poll until status ready | failed)
 //   POST /api/groups/intake/:id/retry  → re-run the reader
 //   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...], stage?, client?, lead_id?, service_charges?: [...] } → { group, lead_id }
 //        service_charges (a group quote): prepaid gratuities per person, one per cabin category in the order read; they go into the prices
@@ -307,7 +307,9 @@ router.get("/groups/intake/:id", requireToken, async (req: Request, res: Respons
     if (!data) return res.status(404).json({ success: false, error: "Intake not found" });
     const read = data.extracted ? normalizeExtraction(data.extracted) : null;
     // group_name: the name the quote prints, for the form to offer as the file's name (also for a read made before the reader had a field for it).
-    return res.json({ success: true, intake: data, found: read ? foundFields(read) : [], group_name: read?.group_name ?? null });
+    // gratuity_fill: the prepaid gratuities the check page opens with for a group quote that prints none (MSC: $17 a night, Mark 2027-01-02).
+    const gratuity_fill = read && data.booking_kind !== "individual" ? serviceChargeFill(read) : null;
+    return res.json({ success: true, intake: data, found: read ? foundFields(read) : [], group_name: read?.group_name ?? null, gratuity_fill });
   } catch (err) {
     return fail(req, res, err, "booking intake read failed");
   }
