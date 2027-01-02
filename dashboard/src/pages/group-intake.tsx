@@ -15,7 +15,7 @@ import { bookingsWith, nearTrip, someoneElse } from "@/lib/same-person";
 
 type Row = Record<string, any>;
 /** The prepaid gratuities the server offers for a group quote that prints none: the cruise line's nightly rate times the nights, one amount per cabin category. */
-type GratuityFill = { line: string; per_night: number; nights: number; amounts: Array<number | null> };
+type GratuityFill = { line: string; per_night: number; nights: number; amounts: Array<number | null>; higher?: Array<{ name: string; per_night: number }> };
 type Intake = {
   id: string; booking_kind: "group" | "individual"; lang: "en" | "es" | "both"; filename: string;
   status: "queued" | "reading" | "extracting" | "ready" | "accepted" | "failed";
@@ -669,11 +669,11 @@ export default function GroupIntake() {
             {!individual && cats.length > 0 && (
               <div className="px-4 py-3 border-b bg-amber-50/60 dark:bg-amber-950/20" data-testid="intake-gratuities">
                 <label className="text-sm font-medium block">Prepaid gratuities per person ($)
-                  <input className={`${inputCls} max-w-[10rem] block`} type="number" step="0.01" min="0" placeholder="0.00" value={sameGratuity}
+                  <input className={`${inputCls} max-w-[10rem] block`} type="number" step="0.01" min="0" placeholder={anyGratuity && !sameGratuity ? "by cabin" : "0.00"} value={sameGratuity}
                     onChange={(e) => setGratuities(cats.map(() => e.target.value))} data-testid="intake-gratuities-all" />
                 </label>
                 <p className="text-xs text-muted-foreground mt-1" data-testid="intake-gratuities-note">{asFilled && fill
-                  ? `Filled in for you at $${fill.per_night} a night for ${fill.nights} ${fill.nights === 1 ? "night" : "nights"}, because ${fill.line} prints no amount on a group contract. Check it, and change or clear it if this sailing is different. The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table.`
+                  ? `Filled in for you at $${fill.per_night} a night for ${fill.nights} ${fill.nights === 1 ? "night" : "nights"}${(fill.higher ?? []).map((h) => `, and $${h.per_night} a night for ${h.name}`).join("")}, because ${fill.line} prints no amount on a group contract. Check it, and change or clear it if this sailing is different. The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table.`
                   : anyGratuity
                   ? "The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table."
                   : "The cruise line's price does not include prepaid gratuities, and a group contract prints no amount for them. Type what you prepay per person for the whole cruise and it is added into each price below. Leave it empty when the group's price does not include gratuities."}</p>
