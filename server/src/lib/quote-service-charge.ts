@@ -22,6 +22,10 @@
 // goes into the prices. Nothing is filled for a quote whose rows already carry the gratuities (MSC's quotator sheet
 // prints them in its own column and the reader adds that column in), for another cruise line, or for an individual
 // booking.
+//
+// Mark, 2027-01-02, told that a Yacht Club row would fill at $17 like the rest while his Friends and Family quote
+// printed $23 a night for Yacht Club (92 for 4 nights): "increase for yacht club". So a Yacht Club row fills at $23
+// a night.
 
 import type { CabinCategoryLine } from "./booking-extract";
 
@@ -32,17 +36,25 @@ export const MAX_SERVICE_CHARGE = 2000;
 
 export type ServiceChargeAmounts = Array<number | null>;
 
+/** A cabin type that is charged more per night than the rest of the ship: told by its name on the quote, or by its code. */
+export interface HigherServiceCharge { name: string; category: RegExp; code: RegExp; per_night: number }
+
 /** What a cruise line charges per person per night when the guest prepays the service charges, by Mark's word. One line per cruise line. */
-export const SERVICE_CHARGE_PER_NIGHT: Array<{ name: string; line: RegExp; per_night: number }> = [
-  { name: "MSC", line: /\bmsc\b/i, per_night: 17 },   // Mark 2027-01-02
+export const SERVICE_CHARGE_PER_NIGHT: Array<{ name: string; line: RegExp; per_night: number; higher: HigherServiceCharge[] }> = [
+  { name: "MSC", line: /\bmsc\b/i, per_night: 17,   // Mark 2027-01-02
+    // "YC1 MSC Yacht Club Deluxe Suite" on his quotes; MSC's Yacht Club codes are YC…, YIN (interior) and YJD (duplex).
+    higher: [{ name: "Yacht Club", category: /yacht\s*club/i, code: /^(YC[A-Z0-9]*|YIN|YJD)$/i, per_night: 23 }] },   // Mark 2027-01-02
 ];
 
-/** The amounts the quote check page opens with: which cruise line's rate, for how many nights, and one amount per cabin category (null = left empty). */
-export interface ServiceChargeFill { line: string; per_night: number; nights: number; amounts: ServiceChargeAmounts }
+/**
+ * The amounts the quote check page opens with: which cruise line's rate, for how many nights, and one amount per cabin category
+ * (null = left empty). `higher` names the cabin types on THIS quote that were filled at their own, higher rate.
+ */
+export interface ServiceChargeFill { line: string; per_night: number; nights: number; amounts: ServiceChargeAmounts; higher: Array<{ name: string; per_night: number }> }
 
 /**
  * The prepaid gratuities to offer on the check page for a group quote that prints none: the cruise line's nightly rate
- * times the nights. A row is filled only when it prints its own non-commissionable fare (the group contract's layout,
+ * times the nights, or the cabin type's own higher rate (MSC Yacht Club). A row is filled only when it prints its own non-commissionable fare (the group contract's layout,
  * whose Total Guest Price is fare + non-commissionable fare + taxes and nothing else) and carries no gratuities yet.
  * Null when there is nothing to offer: another cruise line, no nights on the quote, or no such row.
  */
@@ -50,11 +62,16 @@ export function serviceChargeFill(read: { cruise_line: string | null; nights: nu
   const rate = SERVICE_CHARGE_PER_NIGHT.find((r) => r.line.test(read.cruise_line ?? ""));
   const nights = read.nights;
   if (!rate || typeof nights !== "number" || !Number.isInteger(nights) || nights < 1 || nights > 60) return null;
-  const amount = round2(rate.per_night * nights);
-  if (amount > MAX_SERVICE_CHARGE) return null;
-  const amounts: ServiceChargeAmounts = read.cabin_categories.map((c) =>
-    c.price_per_person !== null && c.ncf !== null && c.ncf !== undefined && !((c.service_charge ?? 0) > 0) ? amount : null);
-  return amounts.some((a) => a !== null) ? { line: rate.name, per_night: rate.per_night, nights, amounts } : null;
+  const higher: Array<{ name: string; per_night: number }> = [];
+  const amounts: ServiceChargeAmounts = read.cabin_categories.map((c) => {
+    if (c.price_per_person === null || c.ncf === null || c.ncf === undefined || (c.service_charge ?? 0) > 0) return null;
+    const own = rate.higher.find((h) => h.category.test(c.category ?? "") || h.code.test((c.code ?? "").trim()));
+    const amount = round2((own ? own.per_night : rate.per_night) * nights);
+    if (amount > MAX_SERVICE_CHARGE) return null;
+    if (own && !higher.some((h) => h.name === own.name)) higher.push({ name: own.name, per_night: own.per_night });
+    return amount;
+  });
+  return amounts.some((a) => a !== null) ? { line: rate.name, per_night: rate.per_night, nights, amounts, higher } : null;
 }
 
 /**

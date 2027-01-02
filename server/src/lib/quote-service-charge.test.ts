@@ -83,7 +83,7 @@ test("a figure that is not a dollar amount is refused in plain words, never save
 // Mark, 2027-01-02: "Fill the box with $17 a night for MSC".
 test("an MSC group contract opens with $17 a night filled in: $68 per person for his 4-night Seashore sailing, on every row", () => {
   const fill = serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: SEASHORE });
-  assert.deepEqual(fill, { line: "MSC", per_night: 17, nights: 4, amounts: [68, 68, 68] });
+  assert.deepEqual(fill, { line: "MSC", per_night: 17, nights: 4, amounts: [68, 68, 68], higher: [] });
   // and what the page then sends on Save gives the prices his Friends and Family quote printed for the balcony: 468.79 + 68
   assert.equal(withServiceCharges(SEASHORE, fill!.amounts)[2]!.price_per_person, 536.79);
 });
@@ -106,4 +106,23 @@ test("a row that already carries the gratuities is never filled again: the quota
   assert.equal(serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: [quotator] }), null);
   const saved = withServiceCharges(SEASHORE, [68, null, null]);
   assert.deepEqual(serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: saved })?.amounts, [null, 68, 68]);
+});
+
+// Mark, 2027-01-02: "increase for yacht club". His Friends and Family 2027 quote printed 92 for the Yacht Club row: 4 nights at $23.
+test("a Yacht Club row fills at $23 a night: $92 for 4 nights, beside $68 for the other cabins", () => {
+  const yc = row("YC1", "MSC Yacht Club Deluxe Suite", 1, 2079, 2228.79, 1088.79);
+  const fill = serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: [...SEASHORE, yc] });
+  assert.deepEqual(fill, { line: "MSC", per_night: 17, nights: 4, amounts: [68, 68, 68, 92], higher: [{ name: "Yacht Club", per_night: 23 }] });
+  // saved as the page sends it, the Yacht Club price per person is the printed 2,228.79 plus 92: the 2,320.79 his Friends and Family quote printed
+  assert.equal(withServiceCharges([...SEASHORE, yc], fill!.amounts)[3]!.price_per_person, 2320.79);
+});
+
+test("Yacht Club is told by its name or by its code, and no other cabin is taken for it", () => {
+  const amount = (code: string, category: string) => serviceChargeFill({ cruise_line: "MSC Cruises", nights: 4, cabin_categories: [row(code, category, 1, 100, 249.79, 149.79)] })!.amounts[0];
+  assert.equal(amount("YIN", "Interior Suite"), 92, "the Yacht Club interior, by its code");
+  assert.equal(amount("YJD", "Duplex Suite"), 92);
+  assert.equal(amount("yc3", "Royal Suite"), 92);
+  assert.equal(amount("", "MSC YACHT CLUB Owner's Suite"), 92, "by its name alone");
+  assert.equal(amount("SR1", "Suite Aurea"), 68, "an Aurea suite is not Yacht Club");
+  assert.equal(amount("BR2", "Deluxe Balcony"), 68);
 });
