@@ -193,6 +193,10 @@ export default function GroupIntake() {
   const [form, setForm] = useState<Row>({});
   // The intake's updated_at when the form was filled from it: a later one means the server read the quote again.
   const [seededAt, setSeededAt] = useState<string | null>(null);
+  // Prepaid gratuities per person, one box per cabin category of a group quote (Mark 2027-01-01). Typed here, because the cruise line's
+  // group contract prints no amount; on Save the server puts them into the prices (lib/quote-service-charge.ts). A new read starts empty.
+  const [gratuities, setGratuities] = useState<string[]>([]);
+  useEffect(() => { setGratuities([]); }, [intakeId]);
   const [saving, setSaving] = useState(false);
   // What Save answered: the opened group (a link to it stays on the page if the jump to it does not happen) or the server's refusal.
   const [saved, setSaved] = useState<string | null>(null);
@@ -313,6 +317,8 @@ export default function GroupIntake() {
   // Another client's document on this trip (Mark 2026-12-17): said in red before anything is saved, and saving it takes a press that says so.
   const onDocument = (Array.isArray(form.travelers) ? (form.travelers as Row[]) : []).map((t) => [t.first_name, t.middle_name, t.last_name].filter(Boolean).join(" ")).filter(Boolean);
   const wrongClient = individual && !!booking && !same && !saved && someoneElse(onTrip ?? [], onDocument);
+  /** The prepaid gratuities typed for one cabin category, in dollars per person (0 when the box is empty or not an amount). */
+  const gratuityOf = (i: number): number => { const n = Number(gratuities[i]); return gratuities[i] && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
   const save = async (how?: { onto?: string; second?: boolean }) => {
     if (!intakeId) return;
     const onto = how?.onto ?? booking;
@@ -337,7 +343,8 @@ export default function GroupIntake() {
       group.inclusions = form.guest_inclusions ?? [];
       const travel = travelRows(tp);
       const extra = individual ? { stage, client, lead_id: leadId, ...(onto ? { booking_id: onto } : {}), ...(how?.second ? { new_booking: true } : {}) } : {};
-      const r = await api<{ group: Row; cabins: number; payments: number; travel: number; lead_id?: string | null; updated?: boolean; notes?: string[] }>(`/groups/intake/${intakeId}/accept`, "POST", { group, travel, ...extra });
+      const service_charges = individual ? undefined : (Array.isArray(form.cabin_categories) ? form.cabin_categories : []).map((_: unknown, i: number) => gratuityOf(i) || null);
+      const r = await api<{ group: Row; cabins: number; payments: number; travel: number; lead_id?: string | null; updated?: boolean; notes?: string[] }>(`/groups/intake/${intakeId}/accept`, "POST", { group, travel, ...(service_charges ? { service_charges } : {}), ...extra });
       // The group exists from here on. Keep a link to it on the page, then go there; if the jump does not happen the link is what is left.
       setSaved(String(r.group.id));
       if (r.updated) {
@@ -407,6 +414,11 @@ export default function GroupIntake() {
   const penalties = list("cancellation_schedule");
   const deadlines = list("deadlines");
   const extraPrices = cats.some((c) => c.commissionable_fare != null || c.price_third_fourth_adult != null);
+  // A price with the typed gratuities in it, as it will be saved. The junior child (under 2) pays none.
+  const withGratuity = (price: unknown, i: number): unknown => (typeof price === "number" ? Math.round((price + gratuityOf(i)) * 100) / 100 : price);
+  const anyGratuity = !individual && cats.some((_, i) => gratuityOf(i) > 0);
+  const setGratuity = (i: number, v: string) => setGratuities((g) => { const next = cats.map((_, k) => g[k] ?? ""); next[i] = v; return next; });
+  const sameGratuity = cats.length > 0 && cats.every((_, i) => (gratuities[i] ?? "") === (gratuities[0] ?? "")) ? (gratuities[0] ?? "") : "";
   // Why a date field is blank, when the document explains it.
   const hint = (key: string): string | null =>
     key === "deposit_due" && form.deposit_timing === "at_booking" ? "due when each cabin is booked; the document sets no calendar date"
@@ -645,6 +657,17 @@ export default function GroupIntake() {
 
           <Card>
             <div className="px-4 py-3 border-b"><h3 className="font-semibold">Cabin categories and prices {found.has("cabin_categories") ? <span className="text-xs text-green-600 font-normal">· from the document</span> : <span className="text-xs text-amber-600 font-normal">· not found</span>}</h3></div>
+            {!individual && cats.length > 0 && (
+              <div className="px-4 py-3 border-b bg-amber-50/60 dark:bg-amber-950/20" data-testid="intake-gratuities">
+                <label className="text-sm font-medium block">Prepaid gratuities per person ($)
+                  <input className={`${inputCls} max-w-[10rem] block`} type="number" step="0.01" min="0" placeholder="0.00" value={sameGratuity}
+                    onChange={(e) => setGratuities(cats.map(() => e.target.value))} data-testid="intake-gratuities-all" />
+                </label>
+                <p className="text-xs text-muted-foreground mt-1">{anyGratuity
+                  ? "The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table."
+                  : "The cruise line's price does not include prepaid gratuities, and a group contract prints no amount for them. Type what you prepay per person for the whole cruise and it is added into each price below. Leave it empty when the group's price does not include gratuities."}</p>
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="border-b bg-muted/30 text-muted-foreground">
@@ -652,21 +675,24 @@ export default function GroupIntake() {
                   <th className="text-right px-3 py-2">Price per person</th>
                   {extraPrices && <><th className="text-right px-3 py-2">3rd/4th adult</th><th className="text-right px-3 py-2">3rd/4th child</th><th className="text-right px-3 py-2">Junior child</th>
                     <th className="text-right px-3 py-2">Commissionable fare</th><th className="text-right px-3 py-2">Non-comm. fare</th><th className="text-right px-3 py-2">Taxes</th></>}
+                  {!individual && <th className="text-right px-3 py-2">Prepaid gratuities</th>}
                   <th className="text-right px-3 py-2">Deposit per person</th>
                 </tr></thead>
                 <tbody className="divide-y divide-border">
-                  {cats.length === 0 && <tr><td colSpan={11} className="px-3 py-4 text-muted-foreground">None listed. {kind === "group" ? `${form.cabins_held || 0} held cabin(s) will be opened without a type.` : "One cabin will be opened."}</td></tr>}
+                  {cats.length === 0 && <tr><td colSpan={12} className="px-3 py-4 text-muted-foreground">None listed. {kind === "group" ? `${form.cabins_held || 0} held cabin(s) will be opened without a type.` : "One cabin will be opened."}</td></tr>}
                   {cats.map((c, i) => (
                     <tr key={i}><td className="px-3 py-2">{c.category ?? "—"}</td><td className="px-3 py-2">{c.code ?? "—"}</td><td className="px-3 py-2 text-right">{c.count ?? "—"}</td>
-                      <td className="px-3 py-2 text-right font-medium">{usd(c.price_per_person)}</td>
-                      {extraPrices && <><td className="px-3 py-2 text-right">{usd(c.price_third_fourth_adult)}</td><td className="px-3 py-2 text-right">{usd(c.price_child)}</td><td className="px-3 py-2 text-right">{usd(c.price_junior_child)}</td>
+                      <td className="px-3 py-2 text-right font-medium">{usd(withGratuity(c.price_per_person, i))}</td>
+                      {extraPrices && <><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_third_fourth_adult, i))}</td><td className="px-3 py-2 text-right">{usd(withGratuity(c.price_child, i))}</td><td className="px-3 py-2 text-right">{usd(c.price_junior_child)}</td>
                         <td className="px-3 py-2 text-right text-muted-foreground">{usd(c.commissionable_fare)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.ncf)}</td><td className="px-3 py-2 text-right text-muted-foreground">{usd(c.taxes)}</td></>}
+                      {!individual && <td className="px-3 py-2 text-right"><input className="w-24 px-2 py-1 text-sm text-right rounded-md border bg-card text-foreground" type="number" step="0.01" min="0" placeholder="0.00"
+                        aria-label={`Prepaid gratuities per person, ${c.category ?? c.code ?? `row ${i + 1}`}`} value={gratuities[i] ?? ""} onChange={(e) => setGratuity(i, e.target.value)} /></td>}
                       <td className="px-3 py-2 text-right">{usd(c.deposit_per_person)}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="px-3 py-2 text-xs text-muted-foreground">Prices are per person with taxes and fees in. {individual && typeof form.total_price === "number" && form.total_price > 0 ? <>The booking is saved at the document's own total, <b className="text-foreground">{usd(form.total_price)}</b>.</> : "On the file each cabin is priced for two guests."} Adjust {individual ? "it" : "any cabin"} afterward.</p>
+            <p className="px-3 py-2 text-xs text-muted-foreground">Prices are per person with taxes and fees in{anyGratuity ? ", and the prepaid gratuities you typed" : ""}. {individual && typeof form.total_price === "number" && form.total_price > 0 ? <>The booking is saved at the document's own total, <b className="text-foreground">{usd(form.total_price)}</b>.</> : "On the file each cabin is priced for two guests."} Adjust {individual ? "it" : "any cabin"} afterward.</p>
           </Card>
 
           <Card>

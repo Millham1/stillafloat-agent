@@ -35,6 +35,9 @@ export interface CabinCategoryLine {
   price_third_fourth_adult: number | null;
   price_child: number | null;
   price_junior_child: number | null;
+  /** Prepaid gratuities per person that Mark put INTO the prices above on the quote check page (lib/quote-service-charge.ts): inside
+   *  price_per_person, price_third_fourth_adult and price_child, never the junior child's. Absent or null: the prices are the quote's own. */
+  service_charge?: number | null;
 }
 
 /** `includes…`: what the package of this name includes, from our own table (lib/package-inclusions.ts), not from the document. */
@@ -413,6 +416,7 @@ export function normalizeExtraction(raw: unknown): BookingExtraction {
       price_third_fourth_adult: normalizeMoney(x["price_third_fourth_adult"]),
       price_child: normalizeMoney(x["price_child"]),
       price_junior_child: normalizeMoney(x["price_junior_child"]),
+      ...(normalizeMoney(x["service_charge"]) !== null ? { service_charge: normalizeMoney(x["service_charge"]) } : {}),
     }))
     .filter((x) => x.category || x.code)
     // A model sometimes fills the two labels the wrong way round ("code": "Interior Bella", "category": "IB" —

@@ -11,6 +11,7 @@ import {
 } from "../lib/booking-extract";
 import { confirmationTerms, paymentRowsFromConfirmation, travelerNote } from "../lib/ncl-confirmation";
 import { registerPdfReader } from "../lib/line-protection";
+import { readServiceCharges, withServiceCharges } from "../lib/quote-service-charge";
 import { applyPackageInclusions, type PackageRow } from "../lib/package-inclusions";
 import { CABIN_STATUS_OF, LEAD_STATUS_OF, isStage, type Stage } from "../lib/bookings";
 import { mergePayments } from "../lib/booking-path";
@@ -26,7 +27,8 @@ import { leadFromBooking } from "../lib/lead-store";
 //   POST /api/groups/intake            { booking_kind, lang, filename, data (base64 PDF) } → { intake }
 //   GET  /api/groups/intake/:id        → { intake, found, group_name } (poll until status ready | failed)
 //   POST /api/groups/intake/:id/retry  → re-run the reader
-//   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...], stage?, client?, lead_id? } → { group, lead_id }
+//   POST /api/groups/intake/:id/accept { group: {...}, cabins?: [...], stage?, client?, lead_id?, service_charges?: [...] } → { group, lead_id }
+//        service_charges (a group quote): prepaid gratuities per person, one per cabin category in the order read; they go into the prices
 //                                       an individual booking also takes stage ("sale" | "prospect", Mark 2026-12-09), the client's
 //                                       { first_name, last_name, email, phone }, and the lead it was opened from.
 //                                       booking_id: the document belongs to that booking, which is brought up to date instead of a second one
@@ -419,6 +421,13 @@ router.post("/groups/intake/:id/accept", requireToken, async (req: Request, res:
     const leadId = typeof body["lead_id"] === "string" && /^[0-9a-f-]{36}$/i.test(body["lead_id"]) ? body["lead_id"] : null;
 
     const extracted: BookingExtraction = normalizeExtraction(intake.extracted ?? {});
+    // A group quote: the prepaid gratuities Mark typed beside each cabin category go INTO its prices (Mark 2027-01-01: "the price is not
+    // taking the PPD gratuities into account so the price is wrong"). From here the file's terms, its cabins and every page read the one price.
+    if (!individual) {
+      const sc = readServiceCharges(body["service_charges"], extracted.cabin_categories.length);
+      if (!sc.ok) return res.status(400).json({ success: false, field: "service_charges", error: sc.error });
+      extracted.cabin_categories = withServiceCharges(extracted.cabin_categories, sc.amounts);
+    }
     const target = onto ? (/^[0-9a-f-]{36}$/i.test(onto) ? await readBooking(onto) : null) : null;
     if (onto && !target) return res.status(404).json({ success: false, error: "That booking is no longer on My Bookings." });
     if (target && isClosed(target.group)) return res.status(409).json({ success: false, error: CLOSED_REFUSAL });

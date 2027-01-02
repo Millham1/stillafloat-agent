@@ -512,9 +512,11 @@ function checkCategory(c: CabinCategoryLine, text: string, flat: string, groupDe
       (out[k] as number | null) = null;
     }
   }
+  // Prepaid gratuities Mark put into the price (lib/quote-service-charge.ts) are part of it, so a row that carries them still adds up.
+  const gratuities = out.service_charge ?? 0;
   if (out.commissionable_fare !== null && out.ncf !== null && out.taxes !== null && out.price_per_person !== null
-    && !eq(out.commissionable_fare + out.ncf + out.taxes, out.price_per_person)) {
-    warnings.push(`${label}: fare ${out.commissionable_fare} + non-commissionable ${out.ncf} + tax ${out.taxes} does not equal the price per person ${out.price_per_person}. Check this row against the PDF.`);
+    && !eq(out.commissionable_fare + out.ncf + out.taxes + gratuities, out.price_per_person)) {
+    warnings.push(`${label}: fare ${out.commissionable_fare} + non-commissionable ${out.ncf} + tax ${out.taxes}${gratuities ? ` + prepaid gratuities ${gratuities}` : ""} does not equal the price per person ${out.price_per_person}. Check this row against the PDF.`);
   }
   return out;
 }

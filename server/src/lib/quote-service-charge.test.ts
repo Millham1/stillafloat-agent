@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import type { CabinCategoryLine } from "./booking-extract";
+import { readServiceCharges, setServiceCharge, withServiceCharges } from "./quote-service-charge";
+
+// Mark's MSC Seashore group contract (REQ669593-27, sailing 2027-10-03, 4 nights), as the reader gives its three rows.
+const row = (code: string, category: string, count: number, fare: number, total: number, adult: number): CabinCategoryLine => ({
+  category, code, count, price_per_person: total, deposit_per_person: 99, commissionable_fare: fare, ncf: 88, taxes: 61.79,
+  price_third_fourth_adult: adult, price_child: 149.79, price_junior_child: 61.79,
+});
+const SEASHORE = [
+  row("IB", "Interior Bella", 2, 139, 288.79, 218.79),
+  row("OB", "Ocean View Bella", 2, 249, 398.79, 268.79),
+  row("BR2", "Deluxe Balcony", 6, 319, 468.79, 308.79),
+];
+
+test("Mark's MSC Seashore quote: $68 of prepaid gratuities per person goes into every price but the junior child's", () => {
+  const out = withServiceCharges(SEASHORE, [68, 68, 68]);
+  assert.deepEqual(out.map((c) => [c.price_per_person, c.price_third_fourth_adult, c.price_child, c.price_junior_child, c.service_charge]), [
+    [356.79, 286.79, 217.79, 61.79, 68],
+    [466.79, 336.79, 217.79, 61.79, 68],
+    [536.79, 376.79, 217.79, 61.79, 68],
+  ]);
+});
+
+test("the fare, the non-commissionable fare, the taxes and the deposit are not touched: commission is paid on the fare alone", () => {
+  const out = withServiceCharges(SEASHORE, [68, 68, 68]);
+  for (let i = 0; i < out.length; i++) {
+    const a = out[i]!, b = SEASHORE[i]!;
+    assert.deepEqual([a.commissionable_fare, a.ncf, a.taxes, a.deposit_per_person, a.count, a.code, a.category],
+      [b.commissionable_fare, b.ncf, b.taxes, b.deposit_per_person, b.count, b.code, b.category]);
+  }
+});
+
+test("each row still adds up: fare + non-commissionable fare + taxes + prepaid gratuities is the price per person", () => {
+  for (const c of withServiceCharges(SEASHORE, [68, 68, 68])) {
+    assert.equal(Math.round((c.commissionable_fare! + c.ncf! + c.taxes! + c.service_charge!) * 100) / 100, c.price_per_person);
+  }
+});
+
+test("setting the amount twice, changing it and clearing it never adds it twice", () => {
+  const once = setServiceCharge(SEASHORE[2]!, 68);
+  assert.equal(setServiceCharge(once, 68).price_per_person, 536.79);
+  const changed = setServiceCharge(once, 72);
+  assert.deepEqual([changed.price_per_person, changed.price_third_fourth_adult, changed.price_child, changed.service_charge], [540.79, 380.79, 221.79, 72]);
+  const cleared = setServiceCharge(changed, null);
+  assert.deepEqual(cleared, { ...SEASHORE[2]!, service_charge: null });
+  assert.deepEqual(setServiceCharge(changed, 0), { ...SEASHORE[2]!, service_charge: null });
+});
+
+test("a category can carry its own amount (MSC Yacht Club is charged more), and one with none keeps its printed prices", () => {
+  const out = withServiceCharges(SEASHORE, [68, null, 92]);
+  assert.deepEqual(out.map((c) => [c.price_per_person, c.service_charge]), [[356.79, 68], [398.79, null], [560.79, 92]]);
+});
+
+test("amounts sent for fewer categories than the quote has leave the rest as they are; a price the quote did not print stays blank", () => {
+  const blanks = { ...SEASHORE[0]!, price_third_fourth_adult: null, price_child: null };
+  const out = withServiceCharges([blanks, SEASHORE[1]!], [68]);
+  assert.deepEqual([out[0]!.price_per_person, out[0]!.price_third_fourth_adult, out[0]!.price_child], [356.79, null, null]);
+  assert.deepEqual(out[1], SEASHORE[1]);
+});
+
+test("what the check page sends is read as dollars per person; blanks and zero mean none", () => {
+  assert.deepEqual(readServiceCharges([68, "68.00", "", null, 0, " 92.5 "], 6), { ok: true, amounts: [68, 68, null, null, null, 92.5] });
+  assert.deepEqual(readServiceCharges(undefined, 3), { ok: true, amounts: [] });
+});
+
+test("a figure that is not a dollar amount is refused in plain words, never saved", () => {
+  for (const bad of [["sixty"], [-5], ["68.123"], [Number.NaN], ["$68"]]) {
+    const r = readServiceCharges(bad, 3);
+    assert.equal(r.ok, false, JSON.stringify(bad));
+    if (!r.ok) assert.match(r.error, /prepaid gratuities for cabin category 1 are not a dollar amount/);
+  }
+  const slip = readServiceCharges([6800], 3);
+  assert.equal(slip.ok, false);
+  if (!slip.ok) assert.match(slip.error, /more than \$2000/);
+  const tooMany = readServiceCharges([68, 68, 68, 68], 3);
+  assert.equal(tooMany.ok, false);
+  if (!tooMany.ok) assert.match(tooMany.error, /4 cabin categories, but this quote has 3/);
+  assert.equal(readServiceCharges("68", 3).ok, false);
+});
