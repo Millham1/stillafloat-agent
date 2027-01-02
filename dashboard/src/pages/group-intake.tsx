@@ -14,6 +14,8 @@ import { bookingsWith, nearTrip, someoneElse } from "@/lib/same-person";
 // Save opens the group file with cabins and the payment schedule built.
 
 type Row = Record<string, any>;
+/** The prepaid gratuities the server offers for a group quote that prints none: the cruise line's nightly rate times the nights, one amount per cabin category. */
+type GratuityFill = { line: string; per_night: number; nights: number; amounts: Array<number | null> };
 type Intake = {
   id: string; booking_kind: "group" | "individual"; lang: "en" | "es" | "both"; filename: string;
   status: "queued" | "reading" | "extracting" | "ready" | "accepted" | "failed";
@@ -193,10 +195,12 @@ export default function GroupIntake() {
   const [form, setForm] = useState<Row>({});
   // The intake's updated_at when the form was filled from it: a later one means the server read the quote again.
   const [seededAt, setSeededAt] = useState<string | null>(null);
-  // Prepaid gratuities per person, one box per cabin category of a group quote (Mark 2027-01-01). Typed here, because the cruise line's
-  // group contract prints no amount; on Save the server puts them into the prices (lib/quote-service-charge.ts). A new read starts empty.
+  // Prepaid gratuities per person, one box per cabin category of a group quote (Mark 2027-01-01). Set here, because the cruise line's
+  // group contract prints no amount; on Save the server puts them into the prices (lib/quote-service-charge.ts). A new read starts empty,
+  // or with the cruise line's nightly rate the server offers (MSC: $17 a night, Mark 2027-01-02), for him to check, change or clear.
   const [gratuities, setGratuities] = useState<string[]>([]);
   useEffect(() => { setGratuities([]); }, [intakeId]);
+  const fillGratuities = (fill: GratuityFill | null | undefined) => setGratuities(fill ? fill.amounts.map((a) => (typeof a === "number" && a > 0 ? String(a) : "")) : []);
   const [saving, setSaving] = useState(false);
   // What Save answered: the opened group (a link to it stays on the page if the jump to it does not happen) or the server's refusal.
   const [saved, setSaved] = useState<string | null>(null);
@@ -205,7 +209,7 @@ export default function GroupIntake() {
   const [saveField, setSaveField] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const { data, refetch } = useQuery<{ intake: Intake; found: string[]; group_name?: string | null }>({
+  const { data, refetch } = useQuery<{ intake: Intake; found: string[]; group_name?: string | null; gratuity_fill?: GratuityFill | null }>({
     queryKey: ["group-intake", intakeId],
     queryFn: () => api(`/groups/intake/${intakeId}`),
     enabled: !!intakeId,
@@ -265,6 +269,7 @@ export default function GroupIntake() {
     if (intake?.status === "ready" && intake.extracted && intake.extracted.reads !== "pieces" && Object.keys(form).length === 0) {
       setForm(seedForm(intake.extracted, data?.group_name));
       setSeededAt(intake.updated_at);
+      fillGratuities(intake.booking_kind === "individual" ? null : data?.gratuity_fill);
       // the first guest the confirmation names is the client, unless a lead already filled the name in
       const first = Array.isArray(intake.extracted.travelers) ? (intake.extracted.travelers as Row[])[0] : null;
       if (intake.booking_kind === "individual" && first) {
@@ -398,6 +403,7 @@ export default function GroupIntake() {
     if (d?.intake.status === "ready" && d.intake.extracted) {
       setForm(seedForm(d.intake.extracted, d.group_name));
       setSeededAt(d.intake.updated_at);
+      fillGratuities(d.intake.booking_kind === "individual" ? null : d.gratuity_fill);
     } else {
       toast({ variant: "destructive", title: "Not ready yet", description: "The server is still reading this quote. Try again in a moment." });
     }
@@ -418,6 +424,9 @@ export default function GroupIntake() {
   const withGratuity = (price: unknown, i: number): unknown => (typeof price === "number" ? Math.round((price + gratuityOf(i)) * 100) / 100 : price);
   const anyGratuity = !individual && cats.some((_, i) => gratuityOf(i) > 0);
   const setGratuity = (i: number, v: string) => setGratuities((g) => { const next = cats.map((_, k) => g[k] ?? ""); next[i] = v; return next; });
+  // The boxes still hold exactly what was filled in for him: say where the figure came from.
+  const fill = !individual ? data?.gratuity_fill ?? null : null;
+  const asFilled = !!fill && anyGratuity && cats.every((_, i) => gratuityOf(i) === (fill.amounts[i] ?? 0));
   const sameGratuity = cats.length > 0 && cats.every((_, i) => (gratuities[i] ?? "") === (gratuities[0] ?? "")) ? (gratuities[0] ?? "") : "";
   // Why a date field is blank, when the document explains it.
   const hint = (key: string): string | null =>
@@ -663,7 +672,9 @@ export default function GroupIntake() {
                   <input className={`${inputCls} max-w-[10rem] block`} type="number" step="0.01" min="0" placeholder="0.00" value={sameGratuity}
                     onChange={(e) => setGratuities(cats.map(() => e.target.value))} data-testid="intake-gratuities-all" />
                 </label>
-                <p className="text-xs text-muted-foreground mt-1">{anyGratuity
+                <p className="text-xs text-muted-foreground mt-1" data-testid="intake-gratuities-note">{asFilled && fill
+                  ? `Filled in for you at $${fill.per_night} a night for ${fill.nights} ${fill.nights === 1 ? "night" : "nights"}, because ${fill.line} prints no amount on a group contract. Check it, and change or clear it if this sailing is different. The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table.`
+                  : anyGratuity
                   ? "The prices below have the prepaid gratuities in them, and that is how they are saved. A junior child (under 2) pays none. A cabin type with its own amount, such as a Yacht Club suite: change its box in the table."
                   : "The cruise line's price does not include prepaid gratuities, and a group contract prints no amount for them. Type what you prepay per person for the whole cruise and it is added into each price below. Leave it empty when the group's price does not include gratuities."}</p>
               </div>

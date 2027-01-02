@@ -4,7 +4,7 @@
 // SO THE PRICE IS WRONG." His group price per person is what the guest pays him for the cruise: the cruise line's
 // Total Guest Price (fare + non-commissionable fare + government taxes) PLUS the service charges he prepays for
 // the guest. MSC's group sales contract prints no amount for them ("Passengers (Ages 2+) may pre-pay Services
-// Charges … Pricing is subject to change"), so nothing in the PDF can be read: the amount per person is typed
+// Charges … Pricing is subject to change"), so nothing in the PDF can be read: the amount per person is set
 // on the quote check page, one per cabin category (MSC Yacht Club carries a higher charge than the other cabins).
 //
 // One rule, kept here and nowhere else:
@@ -15,6 +15,13 @@
 //     the amount again, changing it or clearing it never adds it twice.
 //
 // The fare, the non-commissionable fare and the taxes are never touched: commission is paid on the fare alone.
+//
+// Mark, 2027-01-02: "Fill the box with $17 a night for MSC". So for an MSC group contract the check page opens with
+// the box already filled: $17 a night times the nights of the sailing (his Friends and Family 2027 quote printed 68
+// for 4 nights). It is an offer for him to check: he can change or clear it, and only what the page sends on Save
+// goes into the prices. Nothing is filled for a quote whose rows already carry the gratuities (MSC's quotator sheet
+// prints them in its own column and the reader adds that column in), for another cruise line, or for an individual
+// booking.
 
 import type { CabinCategoryLine } from "./booking-extract";
 
@@ -24,6 +31,31 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 export const MAX_SERVICE_CHARGE = 2000;
 
 export type ServiceChargeAmounts = Array<number | null>;
+
+/** What a cruise line charges per person per night when the guest prepays the service charges, by Mark's word. One line per cruise line. */
+export const SERVICE_CHARGE_PER_NIGHT: Array<{ name: string; line: RegExp; per_night: number }> = [
+  { name: "MSC", line: /\bmsc\b/i, per_night: 17 },   // Mark 2027-01-02
+];
+
+/** The amounts the quote check page opens with: which cruise line's rate, for how many nights, and one amount per cabin category (null = left empty). */
+export interface ServiceChargeFill { line: string; per_night: number; nights: number; amounts: ServiceChargeAmounts }
+
+/**
+ * The prepaid gratuities to offer on the check page for a group quote that prints none: the cruise line's nightly rate
+ * times the nights. A row is filled only when it prints its own non-commissionable fare (the group contract's layout,
+ * whose Total Guest Price is fare + non-commissionable fare + taxes and nothing else) and carries no gratuities yet.
+ * Null when there is nothing to offer: another cruise line, no nights on the quote, or no such row.
+ */
+export function serviceChargeFill(read: { cruise_line: string | null; nights: number | null; cabin_categories: CabinCategoryLine[] }): ServiceChargeFill | null {
+  const rate = SERVICE_CHARGE_PER_NIGHT.find((r) => r.line.test(read.cruise_line ?? ""));
+  const nights = read.nights;
+  if (!rate || typeof nights !== "number" || !Number.isInteger(nights) || nights < 1 || nights > 60) return null;
+  const amount = round2(rate.per_night * nights);
+  if (amount > MAX_SERVICE_CHARGE) return null;
+  const amounts: ServiceChargeAmounts = read.cabin_categories.map((c) =>
+    c.price_per_person !== null && c.ncf !== null && c.ncf !== undefined && !((c.service_charge ?? 0) > 0) ? amount : null);
+  return amounts.some((a) => a !== null) ? { line: rate.name, per_night: rate.per_night, nights, amounts } : null;
+}
 
 /**
  * What the quote check page sent: one amount per cabin category, in the order the categories are shown; null, "" or 0
